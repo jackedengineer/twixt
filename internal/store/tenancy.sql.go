@@ -30,7 +30,7 @@ func (q *Queries) CreateOrganization(ctx context.Context, arg CreateOrganization
 const createProject = `-- name: CreateProject :one
 INSERT INTO projects (id, organization_id, name)
 VALUES ($1, $2, $3)
-RETURNING id, organization_id, name, created_at
+RETURNING id, organization_id, name, created_at, allowed_countries
 `
 
 type CreateProjectParams struct {
@@ -47,6 +47,7 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 		&i.OrganizationID,
 		&i.Name,
 		&i.CreatedAt,
+		&i.AllowedCountries,
 	)
 	return i, err
 }

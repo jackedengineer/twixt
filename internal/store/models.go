@@ -65,8 +65,46 @@ type Organization struct {
 }
 
 type Project struct {
+	ID               string
+	OrganizationID   string
+	Name             string
+	CreatedAt        time.Time
+	AllowedCountries []string
+}
+
+type Verification struct {
+	ID              string
+	ProjectID       string
+	Mode            string
+	Status          string
+	Reason          *string
+	ToPhone         *string
+	ToEmail         *string
+	RecipientKey    []byte
+	Channels        []string
+	CodeLength      int32
+	FailedChecks    int32
+	SendCount       int32
+	LastSentAt      *time.Time
+	VerifiedAddress *string
+	VerifiedChannel *string
+	VerifiedAt      *time.Time
+	Metadata        []byte
+	ExpiresAt       time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+type VerificationAttempt struct {
 	ID             string
-	OrganizationID string
-	Name           string
+	Seq            *int64
+	VerificationID string
+	Channel        string
+	Address        string
+	Status         string
+	Reason         *string
+	CostMicros     int64
+	SentAt         *time.Time
+	DeliveredAt    *time.Time
 	CreatedAt      time.Time
 }
