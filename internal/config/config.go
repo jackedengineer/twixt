@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strings"
 )
 
 // Env is the deployment environment.
@@ -30,7 +31,23 @@ type Config struct {
 	// DashboardOrigin is where the web app is served from. Only it may use
 	// the dashboard routes from a browser.
 	DashboardOrigin string
+	// PublicURL is this API's own address as browsers reach it. Identity
+	// providers send people back to it after sign-in.
+	PublicURL string
+	// Google and GitHub are this application's registrations with each
+	// provider. A provider with no client ID is switched off.
+	Google, GitHub OAuthClient
 }
+
+// OAuthClient is an application's registration with an identity provider.
+type OAuthClient struct {
+	ID string
+	// Secret must never be logged.
+	Secret string
+}
+
+// Enabled reports whether the provider is configured.
+func (c OAuthClient) Enabled() bool { return c.ID != "" }
 
 // Load reads configuration from environment variables.
 func Load() (Config, error) {
@@ -39,6 +56,12 @@ func Load() (Config, error) {
 		HTTPAddr:        getenv("TWIXT_HTTP_ADDR", ":8080"),
 		DatabaseURL:     os.Getenv("DATABASE_URL"),
 		DashboardOrigin: os.Getenv("TWIXT_DASHBOARD_ORIGIN"),
+		PublicURL:       strings.TrimRight(os.Getenv("TWIXT_PUBLIC_URL"), "/"),
+		Google:          OAuthClient{ID: os.Getenv("TWIXT_GOOGLE_CLIENT_ID"), Secret: os.Getenv("TWIXT_GOOGLE_CLIENT_SECRET")},
+		GitHub:          OAuthClient{ID: os.Getenv("TWIXT_GITHUB_CLIENT_ID"), Secret: os.Getenv("TWIXT_GITHUB_CLIENT_SECRET")},
+	}
+	if cfg.PublicURL == "" && cfg.Env == Development {
+		cfg.PublicURL = "http://localhost:8080"
 	}
 	if cfg.DashboardOrigin == "" && cfg.Env == Development {
 		cfg.DashboardOrigin = "http://localhost:5173"
@@ -53,6 +76,15 @@ func Load() (Config, error) {
 	if u, err := url.Parse(cfg.DashboardOrigin); cfg.DashboardOrigin == "" || err != nil || u.Host == "" || u.Path != "" ||
 		(u.Scheme != "https" && cfg.Env != Development) {
 		errs = append(errs, errors.New("TWIXT_DASHBOARD_ORIGIN must be the dashboard's origin, such as https://app.twixt.in, with no path"))
+	}
+	if u, err := url.Parse(cfg.PublicURL); cfg.PublicURL == "" || err != nil || u.Host == "" || u.Path != "" ||
+		(u.Scheme != "https" && cfg.Env != Development) {
+		errs = append(errs, errors.New("TWIXT_PUBLIC_URL must be this API's public address, such as https://api.twixt.in, with no path"))
+	}
+	for name, c := range map[string]OAuthClient{"GOOGLE": cfg.Google, "GITHUB": cfg.GitHub} {
+		if (c.ID == "") != (c.Secret == "") {
+			errs = append(errs, fmt.Errorf("TWIXT_%s_CLIENT_ID and TWIXT_%s_CLIENT_SECRET must be set together", name, name))
+		}
 	}
 	if cfg.DatabaseURL == "" {
 		errs = append(errs, errors.New("DATABASE_URL is required"))

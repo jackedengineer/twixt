@@ -138,6 +138,13 @@ type User struct {
 	CreatedAt time.Time
 }
 
+type UserIdentity struct {
+	Provider  string
+	Subject   string
+	UserID    string
+	CreatedAt time.Time
+}
+
 type Verification struct {
 	ID              string
 	ProjectID       string

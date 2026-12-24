@@ -169,6 +169,11 @@ cd web && pnpm install && pnpm dev   # http://localhost:5173
 Sign in with the development button. It opens the project `make seed`
 created.
 
+To try Google or GitHub sign-in locally, create an OAuth app with each
+provider, register `http://localhost:8080/dashboard/auth/<provider>/callback`
+as its callback URL, and put the client ID and secret in `.env` (see
+[`.env.example`](.env.example)). A provider with no client ID is hidden.
+
 ## How it is built
 
 - **Go**, one static binary: `twixt api`, `twixt worker`, `twixt migrate`,
@@ -203,6 +208,7 @@ created.
 | [`internal/verify`](internal/verify) | Verifications: create, check, resend, cancel, limits |
 | [`internal/webhook`](internal/webhook) | Webhook endpoints, signing, delivery and retries |
 | [`internal/session`](internal/session) | Dashboard sign-in: users and browser sessions |
+| [`internal/oauth`](internal/oauth) | Google and GitHub sign-in: authorization code with PKCE |
 | [`internal/store`](internal/store) | Generated database code |
 
 ## Develop
