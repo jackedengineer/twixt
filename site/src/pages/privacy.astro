@@ -1,0 +1,196 @@
+---
+import LegalHeader from "../components/LegalHeader.astro";
+import Page from "../layouts/Page.astro";
+import { legal, site } from "../site";
+
+const mail = legal.email;
+---
+
+<Page title="Privacy policy · Twixt" description="What information Twixt holds, why, for how long, and how to have it corrected or deleted.">
+  <article class="prose">
+    <LegalHeader title="Privacy policy" />
+
+    <p>
+      This page says what information Twixt holds, why, for how long, and what you can do about it. It is written to
+      be read. Where something is not built yet, it says so.
+    </p>
+
+    <h2>Who is responsible</h2>
+    <p>
+      {
+        legal.name ? (
+          <>
+            Twixt is operated by {legal.name}, {legal.address}.
+          </>
+        ) : (
+          <>The name and address of Twixt's operator will be published here.</>
+        )
+      }{" "}
+      {
+        mail ? (
+          <>
+            Questions, requests and complaints about personal information go to <a href={`mailto:${mail}`}>{mail}</a>.
+          </>
+        ) : (
+          <>A contact address for questions, requests and complaints will be published here.</>
+        )
+      }
+    </p>
+
+    <h2>Two kinds of people</h2>
+    <p>Twixt holds information about two kinds of people, in two different roles.</p>
+    <ul>
+      <li>
+        <strong>Customers</strong> are the developers and businesses with a Twixt account. For their account
+        information, Twixt decides how it is used and is responsible for it.
+      </li>
+      <li>
+        <strong>Recipients</strong> are the people a customer sends a verification code or an email to. Twixt handles
+        their information only on the customer's instructions, to send the message the customer asked for. The
+        customer decides who is contacted and why, and is responsible for having the right to do so.
+      </li>
+    </ul>
+    <p>
+      If you received a message through Twixt and want to know why, or want it to stop, ask the business that sent
+      it. {mail ? <>If you cannot reach them, write to {mail} and we will pass your request on.</> : null}
+    </p>
+
+    <h2>What Twixt holds about customers</h2>
+    <table>
+      <thead>
+        <tr><th>Information</th><th>Where it comes from</th><th>Why</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Name and email address</td>
+          <td>Google or GitHub, when you sign in</td>
+          <td>To identify your account and write to you about it</td>
+        </tr>
+        <tr>
+          <td>Your account identifier at Google or GitHub</td>
+          <td>The same sign-in</td>
+          <td>To recognise you next time. Twixt never sees your password and does not keep the provider's access token</td>
+        </tr>
+        <tr>
+          <td>A sign-in session</td>
+          <td>Created when you sign in</td>
+          <td>To keep you signed in to the dashboard for up to 30 days. Only a hash of the session token is stored</td>
+        </tr>
+        <tr>
+          <td>Projects, API keys, domains, webhook endpoints</td>
+          <td>You create them</td>
+          <td>To provide the service. API keys are stored only as a hash; webhook signing secrets are stored encrypted</td>
+        </tr>
+        <tr>
+          <td>Wallet balance and transactions</td>
+          <td>Money added, and messages charged</td>
+          <td>To bill accurately and to keep accounts as the law requires</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>What Twixt holds about recipients</h2>
+    <table>
+      <thead>
+        <tr><th>Information</th><th>Why</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>The phone number or email address a message was sent to</td>
+          <td>To send it, to show the customer what happened to it, and to enforce sending limits</td>
+        </tr>
+        <tr>
+          <td>For an email: its subject, body, headers and any tags or metadata the customer attached</td>
+          <td>To send it and to let the customer read it back</td>
+        </tr>
+        <tr>
+          <td>What happened to each message: sent, delivered, bounced, marked as spam, verified, and when</td>
+          <td>So the customer can see the outcome and fix problems</td>
+        </tr>
+        <tr>
+          <td>An address that bounced or complained, on the customer's suppression list</td>
+          <td>So that it is not emailed again by mistake</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>Some things Twixt deliberately does not keep:</p>
+    <ul>
+      <li>A live verification code is never stored and never returned by the API.</li>
+      <li>
+        If a customer sends the internet address of the person asking for a code, Twixt keeps only a hash of it, to
+        limit abuse from one address.
+      </li>
+      <li>Twixt's own request log records the path, the result and the time taken. It does not record request bodies, API keys, phone numbers, email addresses or internet addresses.</li>
+    </ul>
+
+    <h2>Cookies and tracking</h2>
+    <p>
+      The dashboard sets one cookie, which keeps you signed in. It is necessary for the dashboard to work and is not
+      used for anything else. This website sets no cookies. Its documentation remembers your light or dark preference
+      in your browser. Twixt uses no advertising or analytics trackers.
+    </p>
+
+    <h2>Who else handles the information</h2>
+    <p>Twixt uses a small number of providers to run the service. Each receives only what its job needs.</p>
+    <table>
+      <thead>
+        <tr><th>Provider</th><th>What it does</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Amazon Web Services</td><td>Runs the servers and the database, and delivers email</td></tr>
+        <tr><td>Cloudflare</td><td>Serves this website and the dashboard</td></tr>
+        <tr><td>Google and GitHub</td><td>Confirm who you are when you sign in to the dashboard</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Twixt does not sell personal information and does not use recipients' information for its own marketing. It
+      may disclose information when the law requires it.
+    </p>
+
+    <h2>How long it is kept</h2>
+    <table>
+      <thead>
+        <tr><th>Information</th><th>Kept for</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Sign-in sessions</td><td>30 days, or until you sign out</td></tr>
+        <tr><td>Stored responses for idempotent retries</td><td>24 hours</td></tr>
+        <tr><td>Messages, their content and their history</td><td>Until the customer's account is closed or the customer asks for them to be deleted</td></tr>
+        <tr><td>Account information</td><td>Until the account is closed</td></tr>
+        <tr><td>Wallet transactions</td><td>As long as tax and accounting law requires, which can be longer than the account exists</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Twixt does not yet delete old messages automatically, and there is no button to delete an account or its
+      messages. Both are done by a person, on request.
+    </p>
+
+    <h2>What you can ask for</h2>
+    <p>
+      You can ask for a copy of the personal information Twixt holds about you, for it to be corrected, or for it to
+      be deleted, and you can withdraw consent you have given. {
+        mail ? <>Write to {mail}.</> : <>The address to write to will be published here.</>
+      } Twixt will answer within 30 days. If you are a recipient, your request will usually need the business that
+      contacted you, since it decides how your information is used; Twixt will pass it on.
+    </p>
+    <p>If you are not satisfied with the answer, you may complain to the data protection authority where you live.</p>
+
+    <h2>How it is protected</h2>
+    <ul>
+      <li>Connections to the API, the dashboard and the database are encrypted.</li>
+      <li>API keys and session tokens are stored only as hashes. Webhook signing secrets are encrypted with a key that is not in the database.</li>
+      <li>Every request is limited to one customer's project, and tests check that one customer cannot read another's information.</li>
+      <li>Security problems can be reported privately, as described in the <a href={`${site.repo}/blob/main/SECURITY.md`}>security policy</a>.</li>
+    </ul>
+    <p>No system is perfectly secure. If a breach affects your information, Twixt will tell you and the authorities as the law requires.</p>
+
+    <h2>Children</h2>
+    <p>Twixt accounts are for businesses and developers, not for children. Twixt does not knowingly open accounts for anyone under 18.</p>
+
+    <h2>Changes</h2>
+    <p>
+      When this policy changes, the new version is published here with its date, and customers are told by email
+      before a change that affects how their information is used.
+    </p>
+  </article>
+</Page>

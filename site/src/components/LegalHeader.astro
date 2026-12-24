@@ -1,0 +1,22 @@
+---
+// The top of a legal page: its title, when it takes effect, and a plain
+// warning while the operator's details are not filled in.
+import { legal, legalReady } from "../site";
+
+interface Props {
+  title: string;
+}
+const { title } = Astro.props;
+---
+
+<h1>{title}</h1>
+{
+  legalReady ? (
+    <p class="meta">In effect from {legal.effective}.</p>
+  ) : (
+    <p class="note" data-draft>
+      <strong>Draft.</strong> This page is not in effect yet. The operator's name, address and contact details have not
+      been published, and the text has not had legal review.
+    </p>
+  )
+}

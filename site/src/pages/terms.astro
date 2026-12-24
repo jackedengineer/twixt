@@ -1,0 +1,130 @@
+---
+import LegalHeader from "../components/LegalHeader.astro";
+import Page from "../layouts/Page.astro";
+import { legal } from "../site";
+
+const who = legal.name ?? "the operator of Twixt";
+const mail = legal.email;
+---
+
+<Page title="Terms of service · Twixt" description="The agreement between you and Twixt: what you may send, how the wallet works, and what each side is responsible for.">
+  <article class="prose">
+    <LegalHeader title="Terms of service" />
+
+    <p>
+      These terms are the agreement between you and {who} ("Twixt") for using the Twixt API, dashboard and website.
+      By creating an account or using an API key you agree to them. If you use Twixt for a company, you agree on its
+      behalf.
+    </p>
+
+    <h2>1. The service</h2>
+    <p>
+      Twixt sends verification codes and transactional email on your instructions and tells you what happened to
+      them. It is a new service and is still changing. The <a href="/docs/guides/going-live/">documentation</a> says
+      what works today; anything not listed there is not part of the service.
+    </p>
+
+    <h2>2. Your account and keys</h2>
+    <ul>
+      <li>You must be at least 18 and able to enter into a contract.</li>
+      <li>Keep your API keys secret and on your servers. You are responsible for everything done with them.</li>
+      <li>Tell Twixt promptly if you believe a key or your account has been misused, and revoke the key.</li>
+    </ul>
+
+    <h2>3. Test mode and live mode</h2>
+    <p>
+      Test mode sends nothing and costs nothing. Live mode sends real messages and is charged. Twixt approves each
+      project before it can send in live mode, may ask what you intend to send, and may decline or withdraw approval.
+    </p>
+
+    <h2>4. What you may send</h2>
+    <p>You may use Twixt only for verification codes and transactional email: messages a person expects because of something they did, such as signing in, resetting a password or placing an order. You must not use Twixt to:</p>
+    <ul>
+      <li>send marketing, promotional or bulk messages, or anything the recipient did not ask for;</li>
+      <li>send to addresses or numbers that were bought, scraped or guessed;</li>
+      <li>send anything unlawful, deceptive, abusive or harmful, or pretend to be someone you are not;</li>
+      <li>send codes on behalf of a service you do not operate, or help anyone take over an account;</li>
+      <li>get around limits, test the service's security without permission, or disrupt it for others.</li>
+    </ul>
+    <p>
+      You are responsible for having the right to contact each recipient and for following the laws that apply to
+      your messages, including laws on consent and on unsolicited communication.
+    </p>
+    <p>
+      Twixt stops sending to an email address that bounces or reports a message as spam. Do not remove such an
+      address from your suppression list unless the person has asked to hear from you again.
+    </p>
+
+    <h2>5. Limits and suspension</h2>
+    <p>
+      Twixt applies limits on request rates, on messages to one recipient and on daily spending. It may suspend
+      sending, without notice where that is needed, if your messages are bouncing or being reported as spam at a high
+      rate, if your account appears to have been compromised, or if you break these terms. Twixt will tell you why
+      and what would put it right.
+    </p>
+
+    <h2>6. Paying</h2>
+    <ul>
+      <li>Live messages are paid for from a prepaid wallet, in Indian rupees. A message is refused if the wallet does not cover it.</li>
+      <li>The cost of a message is held when it is accepted and charged when it is handed over for delivery. If it is never handed over, the hold is returned. A message that is sent and later bounces is still charged.</li>
+      <li>Prices are shown to you before you send in live mode. Twixt will tell you before a price changes; the new price applies only to messages accepted afterwards.</li>
+      <li>Taxes are added where the law requires.</li>
+      <li>The wallet is not a bank account or a payment instrument. It earns no interest and can be used only to pay for Twixt.</li>
+      <li>If you close your account, or Twixt closes it other than for a breach of these terms, the unused balance you paid in is returned to you on request.</li>
+    </ul>
+
+    <h2>7. Your content and your recipients' information</h2>
+    <p>
+      Your messages and your recipients' details remain yours. You give Twixt permission to handle them only as
+      needed to provide the service. The <a href="/privacy/">privacy policy</a> says what is kept, for how long and
+      who else handles it.
+    </p>
+
+    <h2>8. Availability</h2>
+    <p>
+      Twixt works to keep the service running and messages delivered, but it does not promise that the service will
+      be uninterrupted or that any particular message will arrive. Delivery depends on telephone networks, mailbox
+      providers and recipients' devices, which Twixt does not control. There is no service-level agreement at
+      present. Do not rely on Twixt alone where a failed message could cause injury or serious loss.
+    </p>
+
+    <h2>9. Responsibility</h2>
+    <p>
+      The service is provided as it is. To the extent the law allows, Twixt gives no warranties beyond what these
+      terms say, and is not liable for indirect or consequential loss, or for lost profit, revenue or data.
+      Twixt's total liability to you in any twelve months is limited to the amount you paid Twixt in the three
+      months before the event that gave rise to the claim. Nothing here limits liability that the law does not allow
+      to be limited.
+    </p>
+    <p>
+      You agree to cover Twixt's losses and costs arising from messages you send, from your breach of these terms, or
+      from a claim by a recipient or regulator about your messages.
+    </p>
+
+    <h2>10. Ending the agreement</h2>
+    <p>
+      You may stop using Twixt and ask for your account to be closed at any time. Twixt may close an account that
+      breaks these terms, or with 30 days' notice for any other reason. When an account is closed, its API keys stop
+      working and its information is handled as the privacy policy describes.
+    </p>
+
+    <h2>11. Changes to these terms</h2>
+    <p>
+      Twixt may change these terms. The new version is published here with its date, and you will be told by email
+      at least 14 days before a change that reduces your rights. If you keep using Twixt after a change takes effect,
+      you accept it.
+    </p>
+
+    <h2>12. Law and disputes</h2>
+    <p>
+      These terms are governed by the laws of India. {
+        legal.courts ? <>The courts at {legal.courts} have exclusive jurisdiction over any dispute.</> : <>The courts with jurisdiction will be named here.</>
+      } Please write to Twixt first; most problems can be settled without a court.
+    </p>
+
+    <h2>13. Contact</h2>
+    <p>
+      {mail ? <>Write to <a href={`mailto:${mail}`}>{mail}</a>.</> : <>A contact address will be published here.</>}
+    </p>
+  </article>
+</Page>

@@ -64,6 +64,15 @@ for (const file of ["llms.txt", "llms-full.txt", "openapi.yaml", "_headers", "ro
   if (!existsSync(join(dist, file))) problems.push(`${file} was not built`);
 }
 
+// A release must not publish legal pages that still say they are drafts.
+if (process.env.SITE_RELEASE === "1") {
+  for (const page of ["privacy", "terms"]) {
+    if ((await readFile(join(dist, page, "index.html"), "utf8")).includes("data-draft")) {
+      problems.push(`/${page}/ is still a draft: set PUBLIC_LEGAL_NAME, PUBLIC_LEGAL_ADDRESS, PUBLIC_CONTACT_EMAIL, PUBLIC_LEGAL_COURTS and PUBLIC_LEGAL_EFFECTIVE`);
+    }
+  }
+}
+
 if (problems.length) {
   console.error(problems.join("\n"));
   console.error(`\n${problems.length} problem(s).`);
