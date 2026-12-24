@@ -24,6 +24,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
   the contract, and a page for every error code, which is where each
   error's `doc_url` leads. For coding agents it serves `/llms.txt`,
   `/llms-full.txt` and the contract itself at `/openapi.yaml`.
+- A privacy policy and terms of service on the site. Both are marked as
+  drafts until the operator's details are set, and a release build refuses
+  to publish them as drafts.
 - The dashboard builds for a static host: it emits its security headers
   (a content policy that allows scripts only from the app and connections
   only to the API) and refuses to build without the API's address.

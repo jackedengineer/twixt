@@ -42,3 +42,21 @@ pnpm serve    # dist/ with the production headers, as the host serves it
 | `SITE_URL` | This site's own address | `https://twixt.in` |
 | `PUBLIC_API_URL` | The API address shown in examples on the landing page | `https://api.twixt.in` |
 | `PUBLIC_DASHBOARD_URL` | Where "Get a test key" and "Sign in" lead | `https://app.twixt.in` |
+
+## Privacy policy and terms
+
+`/privacy/` and `/terms/` are drafts until the operator's details are set.
+While any of these is missing, both pages carry a "Draft" notice:
+
+| Variable | Example |
+|---|---|
+| `PUBLIC_LEGAL_NAME` | The legal name of whoever operates Twixt |
+| `PUBLIC_LEGAL_ADDRESS` | Their postal address |
+| `PUBLIC_CONTACT_EMAIL` | Where privacy requests and questions go |
+| `PUBLIC_LEGAL_COURTS` | The city whose courts hear disputes |
+| `PUBLIC_LEGAL_EFFECTIVE` | The date the pages take effect, such as `1 January 2027` |
+
+A deploy runs `SITE_RELEASE=1 pnpm check`, which fails while either page is
+still a draft. The privacy policy states what the code does: if you change
+what Twixt stores, who handles it or how long it is kept, change the page
+in the same pull request.
