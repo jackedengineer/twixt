@@ -17,19 +17,38 @@ type Querier interface {
 	ClaimIdempotencyKey(ctx context.Context, arg ClaimIdempotencyKeyParams) (time.Time, error)
 	// locked_at guards against finishing a claim that was since taken over.
 	CompleteIdempotencyKey(ctx context.Context, arg CompleteIdempotencyKeyParams) error
+	// Messages actually sent to either address in the last hour, across every
+	// verification in the project.
+	CountRecentSendsToRecipient(ctx context.Context, arg CountRecentSendsToRecipientParams) (int64, error)
 	CreateAPIKey(ctx context.Context, arg CreateAPIKeyParams) (CreateAPIKeyRow, error)
 	CreateLedgerEntry(ctx context.Context, arg CreateLedgerEntryParams) error
 	// Returns no row when the project has already recorded this (kind, reference).
 	CreateLedgerTransaction(ctx context.Context, arg CreateLedgerTransactionParams) (string, error)
 	CreateOrganization(ctx context.Context, arg CreateOrganizationParams) (Organization, error)
 	CreateProject(ctx context.Context, arg CreateProjectParams) (Project, error)
+	// Returns no row when the recipient already has a pending verification.
+	CreateVerification(ctx context.Context, arg CreateVerificationParams) (Verification, error)
+	CreateVerificationAttempt(ctx context.Context, arg CreateVerificationAttemptParams) error
 	DeleteExpiredIdempotencyKeys(ctx context.Context) (int64, error)
+	EndVerification(ctx context.Context, arg EndVerificationParams) (Verification, error)
 	EnsureProjectLedgerAccounts(ctx context.Context, arg EnsureProjectLedgerAccountsParams) error
+	// Run at the start of every operation, so no code path has to remember
+	// that a pending verification may have run out of time.
+	ExpireDueVerifications(ctx context.Context, arg ExpireDueVerificationsParams) error
 	GetAPIKeyByHash(ctx context.Context, keyHash []byte) (GetAPIKeyByHashRow, error)
 	GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyParams) (GetIdempotencyKeyRow, error)
 	// The amount a transaction moved into the given account.
 	GetLedgerTransactionAmount(ctx context.Context, arg GetLedgerTransactionAmountParams) (int64, error)
+	GetPendingVerificationForRecipient(ctx context.Context, arg GetPendingVerificationForRecipientParams) (Verification, error)
+	GetProjectAllowedCountries(ctx context.Context, id string) ([]string, error)
 	GetProjectLedgerAccounts(ctx context.Context, projectID *string) ([]GetProjectLedgerAccountsRow, error)
+	GetVerification(ctx context.Context, arg GetVerificationParams) (Verification, error)
+	GetVerificationForUpdate(ctx context.Context, arg GetVerificationForUpdateParams) (Verification, error)
+	ListVerificationAttempts(ctx context.Context, verificationIds []string) ([]VerificationAttempt, error)
+	ListVerifications(ctx context.Context, arg ListVerificationsParams) ([]Verification, error)
+	MarkVerificationVerified(ctx context.Context, arg MarkVerificationVerifiedParams) (Verification, error)
+	RecordFailedVerificationCheck(ctx context.Context, arg RecordFailedVerificationCheckParams) (Verification, error)
+	RecordVerificationSends(ctx context.Context, arg RecordVerificationSendsParams) (Verification, error)
 	// Used when the request failed on our side, so the client may retry it.
 	ReleaseIdempotencyKey(ctx context.Context, arg ReleaseIdempotencyKeyParams) error
 	RevokeAPIKey(ctx context.Context, arg RevokeAPIKeyParams) (int64, error)
