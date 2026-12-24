@@ -1,16 +1,98 @@
 # Twixt
 
-One API for phone verification (SMS, WhatsApp, email) and transactional
-email, priced in rupees. Twixt sits between your app and your users.
+**One API for phone verification and transactional email.**
 
-Status: early development. See [CHANGELOG.md](CHANGELOG.md) for what exists
-so far and [api/openapi.yaml](api/openapi.yaml) for the API contract.
+[![CI](https://github.com/jackedengineer/twixt/actions/workflows/ci.yml/badge.svg)](https://github.com/jackedengineer/twixt/actions/workflows/ci.yml)
+[![Go](https://img.shields.io/github/go-mod/go-version/jackedengineer/twixt)](go.mod)
+[![Status](https://img.shields.io/badge/status-early%20development-orange)](CHANGELOG.md)
+
+Twixt sits between your app and your users. Send a one-time code over SMS,
+WhatsApp or email with automatic fallback, or send a transactional email,
+through one small API with one key and one bill.
+
+> **Status:** early development. The foundation (API keys, authentication,
+> the error contract) is in place; verification and email are being built
+> next. See the [roadmap](#roadmap) and the [changelog](CHANGELOG.md).
+
+## Why
+
+Adding phone login or a password-reset email should take minutes. In
+practice it means choosing between providers with sprawling product
+catalogues, registration paperwork before the first message, and delivery
+reports that only say "failed".
+
+Twixt is built around three ideas:
+
+- **Verification is the product, not SMS.** You ask Twixt to verify a phone
+  number. It generates the code, picks the channel, falls back if the first
+  one does not deliver, enforces attempt limits and tells you the result.
+- **Every message explains itself.** Each one has a timeline of what
+  happened, what it cost and, if it failed, why and what to do about it.
+- **Built for developers and their coding agents.** A small, consistent API;
+  a test mode that never sends or charges; and errors that say what to do
+  next.
+
+## A quick look
+
+```bash
+curl https://api.twixt.in/v1/whoami \
+  -H "Authorization: Bearer sk_test_..."
+```
+
+```json
+{
+  "object": "identity",
+  "project_id": "proj_xtgmmtcavmksxcszjthg3n24",
+  "organization_id": "org_a5584rgq2gjc5q9hzw7g42s4",
+  "key_id": "key_kh1n67jh4d65zax2ccg6v7es",
+  "mode": "test"
+}
+```
+
+Every failure, on every endpoint, has the same shape:
+
+```json
+{
+  "error": {
+    "type": "authentication_error",
+    "code": "missing_api_key",
+    "message": "No API key was provided.",
+    "suggestion": "Send your key in the Authorization header: 'Authorization: Bearer sk_test_...'.",
+    "doc_url": "https://twixt.in/docs/errors/missing_api_key",
+    "request_id": "req_xg3k82w5rmf5jr1f941n4svf"
+  }
+}
+```
+
+`code` is stable and safe to branch on. `suggestion` is written for whoever
+is reading the response, person or agent. `request_id` also arrives as the
+`Twixt-Request-Id` header on every response.
+
+The full contract is in [`api/openapi.yaml`](api/openapi.yaml).
+
+## Roadmap
+
+| | |
+|---|---|
+| ✅ | Secret keys in test and live modes, stored only as hashes |
+| ✅ | Authentication and tenant isolation |
+| ✅ | One error format with stable codes and suggestions |
+| 🚧 | Idempotency keys on every write |
+| 🚧 | Message and event model with per-message timelines |
+| ⏳ | Verification API: SMS, WhatsApp and email with fallback |
+| ⏳ | Transactional email API with domain verification |
+| ⏳ | Signed webhooks with retries and replay |
+| ⏳ | Test mode with magic numbers and addresses |
+| ⏳ | Dashboard, CLI and SDKs |
+
+✅ done · 🚧 in progress · ⏳ planned
 
 ## Run it locally
 
-Needs Go 1.27+ and Docker.
+You need Go 1.27+ and Docker.
 
 ```bash
+git clone https://github.com/jackedengineer/twixt.git && cd twixt
 cp .env.example .env
 make up        # start Postgres
 make migrate   # create tables
@@ -22,24 +104,44 @@ make run       # API on :8080
 curl localhost:8080/v1/whoami -H "Authorization: Bearer sk_test_..."
 ```
 
-## Develop
+## How it is built
 
-```bash
-make test   # unit tests plus tests against a real Postgres
-make gen    # regenerate internal/store after editing db/queries
-make check  # vet + test
-```
-
-## Layout
+- **Go**, one static binary: `twixt api`, `twixt migrate`, `twixt seed`.
+- **PostgreSQL** as the single source of truth. Queries are plain SQL in
+  [`db/queries`](db/queries), compiled to typed Go by
+  [sqlc](https://sqlc.dev). Migrations are embedded, so the binary migrates
+  its own database.
+- **OpenAPI first.** The contract is written before the handler.
+- **Tested against a real database.** SQL, constraints and handlers are
+  exercised together; there are no database mocks.
 
 | Path | What lives there |
 |---|---|
-| `api/openapi.yaml` | The API contract. Change this first. |
-| `cmd/twixt` | The single binary: `api`, `migrate`, `seed` |
-| `db/migrations` | Schema, applied in order by `twixt migrate` |
-| `db/queries` | SQL that `sqlc` turns into typed Go |
-| `internal/api` | Routes and handlers |
-| `internal/auth` | API-key authentication |
-| `internal/apikey` | Key format, generation and hashing |
-| `internal/httpx` | Error shape, request IDs, shared middleware |
-| `internal/store` | Generated database code. Do not edit by hand. |
+| [`api/openapi.yaml`](api/openapi.yaml) | The API contract |
+| [`cmd/twixt`](cmd/twixt) | The binary and its subcommands |
+| [`db/migrations`](db/migrations) | Schema, applied in order |
+| [`db/queries`](db/queries) | SQL that becomes typed Go |
+| [`internal/api`](internal/api) | Routes and handlers |
+| [`internal/auth`](internal/auth) | API-key authentication |
+| [`internal/apikey`](internal/apikey) | Key format, generation and hashing |
+| [`internal/httpx`](internal/httpx) | Error shape, request IDs, shared middleware |
+| [`internal/store`](internal/store) | Generated database code |
+
+## Develop
+
+```bash
+make check   # vet, lint and all tests
+make gen     # regenerate internal/store after editing db/queries
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for conventions and the pull-request
+process.
+
+## Security
+
+Please report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
+
+## License
+
+A license has not been chosen yet. Until one is added, the code is published
+for reading and feedback, and all rights are reserved.
