@@ -50,6 +50,20 @@ type EmailEvent struct {
 	OccurredAt time.Time
 }
 
+type Event struct {
+	ID           string
+	Seq          *int64
+	ProjectID    string
+	Mode         string
+	Type         string
+	ObjectType   string
+	ObjectID     string
+	Sequence     int32
+	Data         []byte
+	CreatedAt    time.Time
+	DispatchedAt *time.Time
+}
+
 type IdempotencyKey struct {
 	ProjectID      string
 	Mode           string
@@ -137,4 +151,32 @@ type VerificationAttempt struct {
 	SentAt         *time.Time
 	DeliveredAt    *time.Time
 	CreatedAt      time.Time
+}
+
+type WebhookDelivery struct {
+	ID                 string
+	EventID            string
+	EndpointID         string
+	Status             string
+	Attempts           int32
+	NextAttemptAt      time.Time
+	LastResponseStatus *int32
+	LastError          *string
+	CreatedAt          time.Time
+	CompletedAt        *time.Time
+}
+
+type WebhookEndpoint struct {
+	ID             string
+	ProjectID      string
+	Mode           string
+	Url            string
+	Events         []string
+	Description    string
+	Secret         string
+	Status         string
+	DisabledReason *string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	DeletedAt      *time.Time
 }

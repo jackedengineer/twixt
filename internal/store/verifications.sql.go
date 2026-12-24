@@ -184,10 +184,67 @@ func (q *Queries) EndVerification(ctx context.Context, arg EndVerificationParams
 	return i, err
 }
 
-const expireDueVerifications = `-- name: ExpireDueVerifications :exec
+const expireAllDueVerifications = `-- name: ExpireAllDueVerifications :many
+UPDATE verifications
+SET status = 'expired', reason = 'ttl_elapsed', updated_at = now()
+WHERE id IN (
+    SELECT v.id FROM verifications v
+    WHERE v.status = 'pending' AND v.expires_at <= now()
+    ORDER BY v.expires_at
+    LIMIT $1
+    FOR UPDATE SKIP LOCKED
+)
+RETURNING id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at
+`
+
+// The worker's sweep across every tenant, so a verification nobody looks at
+// again still expires and still announces it.
+func (q *Queries) ExpireAllDueVerifications(ctx context.Context, limit int32) ([]Verification, error) {
+	rows, err := q.db.Query(ctx, expireAllDueVerifications, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Verification
+	for rows.Next() {
+		var i Verification
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.Mode,
+			&i.Status,
+			&i.Reason,
+			&i.ToPhone,
+			&i.ToEmail,
+			&i.RecipientKey,
+			&i.Channels,
+			&i.CodeLength,
+			&i.FailedChecks,
+			&i.SendCount,
+			&i.LastSentAt,
+			&i.VerifiedAddress,
+			&i.VerifiedChannel,
+			&i.VerifiedAt,
+			&i.Metadata,
+			&i.ExpiresAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const expireDueVerifications = `-- name: ExpireDueVerifications :many
 UPDATE verifications
 SET status = 'expired', reason = 'ttl_elapsed', updated_at = now()
 WHERE project_id = $1 AND mode = $2 AND status = 'pending' AND expires_at <= now()
+RETURNING id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at
 `
 
 type ExpireDueVerificationsParams struct {
@@ -197,9 +254,45 @@ type ExpireDueVerificationsParams struct {
 
 // Run at the start of every operation, so no code path has to remember
 // that a pending verification may have run out of time.
-func (q *Queries) ExpireDueVerifications(ctx context.Context, arg ExpireDueVerificationsParams) error {
-	_, err := q.db.Exec(ctx, expireDueVerifications, arg.ProjectID, arg.Mode)
-	return err
+func (q *Queries) ExpireDueVerifications(ctx context.Context, arg ExpireDueVerificationsParams) ([]Verification, error) {
+	rows, err := q.db.Query(ctx, expireDueVerifications, arg.ProjectID, arg.Mode)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Verification
+	for rows.Next() {
+		var i Verification
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.Mode,
+			&i.Status,
+			&i.Reason,
+			&i.ToPhone,
+			&i.ToEmail,
+			&i.RecipientKey,
+			&i.Channels,
+			&i.CodeLength,
+			&i.FailedChecks,
+			&i.SendCount,
+			&i.LastSentAt,
+			&i.VerifiedAddress,
+			&i.VerifiedChannel,
+			&i.VerifiedAt,
+			&i.Metadata,
+			&i.ExpiresAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getPendingVerificationForRecipient = `-- name: GetPendingVerificationForRecipient :one

@@ -10,19 +10,32 @@ import (
 )
 
 type Querier interface {
+	// Claims deliveries by pushing their next attempt into the future. If the
+	// worker dies mid-request the lease lapses and the delivery is tried again:
+	// at-least-once, never lost.
+	ClaimDueWebhookDeliveries(ctx context.Context, arg ClaimDueWebhookDeliveriesParams) ([]WebhookDelivery, error)
 	// Claims a key for the current request in one statement. A row is returned
 	// only when this request now owns the key: it is new, the previous use has
 	// expired, or an identical request was abandoned mid-flight (its process
 	// died; handlers are transactional, so nothing was applied).
 	ClaimIdempotencyKey(ctx context.Context, arg ClaimIdempotencyKeyParams) (time.Time, error)
+	// SKIP LOCKED lets several workers dispatch at once without blocking or
+	// double-handling.
+	ClaimUndispatchedEvents(ctx context.Context, limit int32) ([]Event, error)
 	// locked_at guards against finishing a claim that was since taken over.
 	CompleteIdempotencyKey(ctx context.Context, arg CompleteIdempotencyKeyParams) error
+	CompleteWebhookDelivery(ctx context.Context, arg CompleteWebhookDeliveryParams) error
 	// Messages actually sent to either address in the last hour, across every
 	// verification in the project.
 	CountRecentSendsToRecipient(ctx context.Context, arg CountRecentSendsToRecipientParams) (int64, error)
+	CountWebhookEndpoints(ctx context.Context, arg CountWebhookEndpointsParams) (int64, error)
 	CreateAPIKey(ctx context.Context, arg CreateAPIKeyParams) (CreateAPIKeyRow, error)
 	CreateEmail(ctx context.Context, arg CreateEmailParams) (Email, error)
-	CreateEmailEvent(ctx context.Context, arg CreateEmailEventParams) error
+	CreateEmailEvent(ctx context.Context, arg CreateEmailEventParams) (EmailEvent, error)
+	// The sequence is the object's next number. Callers hold the object's row
+	// lock, or create the object in the same transaction, so it cannot collide;
+	// the unique constraint turns any mistake into an error instead of a gap.
+	CreateEvent(ctx context.Context, arg CreateEventParams) error
 	CreateLedgerEntry(ctx context.Context, arg CreateLedgerEntryParams) error
 	// Returns no row when the project has already recorded this (kind, reference).
 	CreateLedgerTransaction(ctx context.Context, arg CreateLedgerTransactionParams) (string, error)
@@ -31,14 +44,22 @@ type Querier interface {
 	// Returns no row when the recipient already has a pending verification.
 	CreateVerification(ctx context.Context, arg CreateVerificationParams) (Verification, error)
 	CreateVerificationAttempt(ctx context.Context, arg CreateVerificationAttemptParams) error
+	CreateWebhookDelivery(ctx context.Context, arg CreateWebhookDeliveryParams) error
+	CreateWebhookEndpoint(ctx context.Context, arg CreateWebhookEndpointParams) (WebhookEndpoint, error)
 	DeleteExpiredIdempotencyKeys(ctx context.Context) (int64, error)
+	DeleteWebhookEndpoint(ctx context.Context, arg DeleteWebhookEndpointParams) (int64, error)
+	DisableWebhookEndpoint(ctx context.Context, arg DisableWebhookEndpointParams) error
 	EndVerification(ctx context.Context, arg EndVerificationParams) (Verification, error)
 	EnsureProjectLedgerAccounts(ctx context.Context, arg EnsureProjectLedgerAccountsParams) error
+	// The worker's sweep across every tenant, so a verification nobody looks at
+	// again still expires and still announces it.
+	ExpireAllDueVerifications(ctx context.Context, limit int32) ([]Verification, error)
 	// Run at the start of every operation, so no code path has to remember
 	// that a pending verification may have run out of time.
-	ExpireDueVerifications(ctx context.Context, arg ExpireDueVerificationsParams) error
+	ExpireDueVerifications(ctx context.Context, arg ExpireDueVerificationsParams) ([]Verification, error)
 	GetAPIKeyByHash(ctx context.Context, keyHash []byte) (GetAPIKeyByHashRow, error)
 	GetEmail(ctx context.Context, arg GetEmailParams) (Email, error)
+	GetEvent(ctx context.Context, arg GetEventParams) (Event, error)
 	GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyParams) (GetIdempotencyKeyRow, error)
 	// The amount a transaction moved into the given account.
 	GetLedgerTransactionAmount(ctx context.Context, arg GetLedgerTransactionAmountParams) (int64, error)
@@ -47,15 +68,24 @@ type Querier interface {
 	GetProjectLedgerAccounts(ctx context.Context, projectID *string) ([]GetProjectLedgerAccountsRow, error)
 	GetVerification(ctx context.Context, arg GetVerificationParams) (Verification, error)
 	GetVerificationForUpdate(ctx context.Context, arg GetVerificationForUpdateParams) (Verification, error)
+	GetWebhookDeliveryTarget(ctx context.Context, id string) (GetWebhookDeliveryTargetRow, error)
+	GetWebhookEndpoint(ctx context.Context, arg GetWebhookEndpointParams) (WebhookEndpoint, error)
 	ListEmailEvents(ctx context.Context, emailIds []string) ([]EmailEvent, error)
 	ListEmails(ctx context.Context, arg ListEmailsParams) ([]Email, error)
+	// Endpoints that should receive an event of this type.
+	ListEndpointsForEvent(ctx context.Context, arg ListEndpointsForEventParams) ([]WebhookEndpoint, error)
+	ListEvents(ctx context.Context, arg ListEventsParams) ([]Event, error)
 	ListVerificationAttempts(ctx context.Context, verificationIds []string) ([]VerificationAttempt, error)
 	ListVerifications(ctx context.Context, arg ListVerificationsParams) ([]Verification, error)
+	ListWebhookDeliveriesForEvents(ctx context.Context, eventIds []string) ([]WebhookDelivery, error)
+	ListWebhookEndpoints(ctx context.Context, arg ListWebhookEndpointsParams) ([]WebhookEndpoint, error)
+	MarkEventDispatched(ctx context.Context, id string) error
 	MarkVerificationVerified(ctx context.Context, arg MarkVerificationVerifiedParams) (Verification, error)
 	RecordFailedVerificationCheck(ctx context.Context, arg RecordFailedVerificationCheckParams) (Verification, error)
 	RecordVerificationSends(ctx context.Context, arg RecordVerificationSendsParams) (Verification, error)
 	// Used when the request failed on our side, so the client may retry it.
 	ReleaseIdempotencyKey(ctx context.Context, arg ReleaseIdempotencyKeyParams) error
+	RescheduleWebhookDelivery(ctx context.Context, arg RescheduleWebhookDeliveryParams) error
 	RevokeAPIKey(ctx context.Context, arg RevokeAPIKeyParams) (int64, error)
 	SetEmailStatus(ctx context.Context, arg SetEmailStatusParams) (Email, error)
 	SumLedgerEntries(ctx context.Context) (int64, error)
