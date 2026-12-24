@@ -40,6 +40,13 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 
 ### Changed
 
+- An error response no longer uses up an `Idempotency-Key`. Only a request
+  that succeeded is remembered; after any `4xx` or `5xx` the same key runs
+  the request afresh. Before, a refusal such as `insufficient_balance` was
+  replayed for 24 hours, even after money was added.
+- Reaching the limit of 10 webhook endpoints is now
+  `409 conflict_error`, like the limits on domains and API keys. It was a
+  `400`. The code, `webhook_endpoint_limit_reached`, is unchanged.
 - Webhook signing secrets are encrypted before they are stored, with a key
   that is not in the database (`TWIXT_SECRETS_KEYS`). A copy of the
   database is no longer enough to forge deliveries. Existing secrets are

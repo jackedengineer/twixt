@@ -18,7 +18,7 @@
     "type": "rate_limit_error",
     "status": 429,
     "meaning": "This live message would take today's spend over the project's daily limit. Nothing was stored, sent or charged.",
-    "fix": "Wait for the limit to reset at midnight India time, then send again with a new Idempotency-Key. If you did not expect this much traffic, check for abuse of your sign-up or sending flow."
+    "fix": "Wait for the limit to reset at midnight India time, then send the request again; the same Idempotency-Key can be reused. If this traffic is expected, ask Twixt to raise the limit. If you did not expect it, check for abuse of your sign-up or sending flow."
   },
   {
     "code": "domain_limit_reached",
@@ -66,7 +66,7 @@
     "code": "idempotency_key_reused",
     "type": "idempotency_error",
     "status": 422,
-    "meaning": "This Idempotency-Key was already used with a different request. The path and the exact bytes of the body must match the first request.",
+    "meaning": "This Idempotency-Key was already used for a different request that succeeded. The path and the exact bytes of the body must match the first request.",
     "fix": "Generate a new key for a new operation. Reuse a key only to retry the exact same request."
   },
   {
@@ -81,7 +81,7 @@
     "type": "payment_error",
     "status": 402,
     "meaning": "The wallet balance does not cover this live message. Nothing was stored, sent or charged.",
-    "fix": "Have money added to the wallet, then send again with a new Idempotency-Key. GET /v1/balance shows what is available."
+    "fix": "Have money added to the wallet, then send the same request again; the same Idempotency-Key can be reused. GET /v1/balance shows what is available."
   },
   {
     "code": "internal_error",
@@ -235,7 +235,7 @@
     "type": "rate_limit_error",
     "status": 429,
     "meaning": "A code was sent to this recipient a moment ago. Messages must be at least 30 seconds apart.",
-    "fix": "Wait until the verification's resend_available_at, or for the number of seconds in the Retry-After header, then try again with a new Idempotency-Key."
+    "fix": "Wait until the verification's resend_available_at, or for the number of seconds in the Retry-After header, then try again."
   },
   {
     "code": "revoked_api_key",

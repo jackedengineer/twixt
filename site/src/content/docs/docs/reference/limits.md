@@ -56,11 +56,11 @@ Generate one key for each operation and send the same key on every retry of it. 
 
 | Situation | Response |
 |---|---|
-| First request | Runs. Its response is stored for 24 hours. |
+| First request | Runs. If it succeeds, its response is stored for 24 hours. |
 | Same key, same request | The stored response, with the header `Idempotent-Replayed: true`. Nothing runs twice. |
 | Same key while the first is still running | `409` [`idempotency_request_in_progress`](/docs/errors/idempotency_request_in_progress/), with `Retry-After` |
-| Same key, different request | `422` [`idempotency_key_reused`](/docs/errors/idempotency_key_reused/) |
-| Same key after a `5xx` | Runs again. `5xx` responses are not stored. |
+| Same key, different request, after a success | `422` [`idempotency_key_reused`](/docs/errors/idempotency_key_reused/) |
+| Same key after an error | Runs again. Error responses, `4xx` and `5xx`, are not stored. |
 
 - "Same request" means the same path and exactly the same body, byte for byte. Keep the encoded body and resend it, rather than building it again.
 - Keys are scoped to a project and to test or live mode.
@@ -78,7 +78,7 @@ Generate one key for each operation and send the same key on every retry of it. 
 
 ### When to use a new key
 
-A `4xx` response is stored like any other, so repeating the request with the same key returns the same refusal even after you fix the cause. Send a new key when:
+Use a new key for a new operation, and only then. The usual case is a user asking for their code again: that is a new request, not a retry of the first.
 
 - money was added after `insufficient_balance`
 - you waited after `resend_too_soon`, `recipient_rate_limited` or `daily_spend_limit_reached`

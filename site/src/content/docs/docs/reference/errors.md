@@ -59,7 +59,7 @@ New codes may be added. When you meet one you do not know, fall back on `type` o
 |---|---|---|
 | `400` | The request is not valid. | No. Fix it first. |
 | `401` | The API key is missing, invalid or revoked. | No. Fix the key. |
-| `402` | The wallet does not cover the message. | After money is added. |
+| `402` | The wallet does not cover the message. | After money is added, with the same key. |
 | `403` | Not allowed for this project or mode. | No. |
 | `404` | No such object or route. | No. |
 | `405` | The path does not support this method. | No. |
@@ -69,7 +69,7 @@ New codes may be added. When you meet one you do not know, fall back on `type` o
 | `429` | A rate or sending limit. | After `Retry-After`, when the header is present. |
 | `500` | Something went wrong on Twixt's side. | Yes, with the same `Idempotency-Key`. |
 
-Before you retry a refused `POST`, read [when to use a new idempotency key](/docs/reference/limits/#when-to-use-a-new-key).
+An error never uses up an `Idempotency-Key`: once the cause is fixed, retry with the same one. See [when to use a new key](/docs/reference/limits/#when-to-use-a-new-key).
 
 ## Not errors
 
