@@ -137,7 +137,8 @@ The full contract is in [`api/openapi.yaml`](api/openapi.yaml).
 | ✅ | Email API in test mode: send, per-recipient events, bounce explanations |
 | 🚧 | Live email: queued sending through Amazon SES, charged on acceptance, daily spend limit |
 | ✅ | Sending domains: DNS records to publish, verified automatically; live email must come from one |
-| ⏳ | Suppression list, and delivery and bounce events for live email |
+| ✅ | Delivery, bounce and complaint events for live email, per recipient |
+| ✅ | Suppression list: hard bounces and complaints are added automatically and refused afterwards |
 | ✅ | Signed webhooks, retried for three days, with delivery status per event |
 | ⏳ | Webhook replay, secret rotation and failure alerts |
 | 🚧 | Dashboard: quickstart, messages with timelines, API keys, webhooks |
@@ -224,7 +225,7 @@ rehearse checking a code.
 | [`internal/billing`](internal/billing) | The checks before a live message may spend: approval, daily limit, wallet hold |
 | [`internal/domain`](internal/domain) | Sending domains: registering, verifying and releasing them |
 | [`internal/email`](internal/email) | Transactional email: send, validate, events, and the worker that delivers live email |
-| [`internal/email/ses`](internal/email/ses) | Sending through Amazon SES |
+| [`internal/email/ses`](internal/email/ses) | Amazon SES: sending, registering domains, and reading delivery reports from a queue |
 | [`internal/event`](internal/event) | Recording what happened, in the same transaction |
 | [`internal/httpx`](internal/httpx) | Error shape, request IDs, shared middleware |
 | [`internal/idempotency`](internal/idempotency) | Safe retries for write requests |
