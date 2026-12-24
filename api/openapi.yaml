@@ -1,0 +1,131 @@
+openapi: 3.1.0
+info:
+  title: Twixt API
+  version: 0.1.0
+  description: |
+    Verification and transactional email for developers.
+
+    Authenticate with a secret key in the `Authorization` header:
+    `Authorization: Bearer sk_test_...`. Test keys never send real messages
+    and are never charged. Every response carries a `Twixt-Request-Id` header.
+
+    All errors share one shape; see the `Error` schema.
+servers:
+  - url: https://api.twixt.in
+security:
+  - secretKey: []
+paths:
+  /healthz:
+    get:
+      operationId: getHealth
+      summary: Liveness check
+      security: []
+      responses:
+        "200":
+          description: The process is running.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Status" }
+              example: { status: ok }
+  /readyz:
+    get:
+      operationId: getReadiness
+      summary: Readiness check
+      security: []
+      responses:
+        "200":
+          description: The service can reach its database.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Status" }
+              example: { status: ok }
+        "503":
+          description: The service cannot serve traffic right now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Status" }
+              example: { status: unavailable }
+  /v1/whoami:
+    get:
+      operationId: getIdentity
+      summary: Identify the calling key
+      description: |
+        Returns the project, organization and mode of the key used. Has no
+        side effects, so it is the safest way to confirm a key works.
+      responses:
+        "200":
+          description: The caller's identity.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Identity" }
+              example:
+                object: identity
+                project_id: proj_xtgmmtcavmksxcszjthg3n24
+                organization_id: org_a5584rgq2gjc5q9hzw7g42s4
+                key_id: key_kh1n67jh4d65zax2ccg6v7es
+                mode: test
+        "401": { $ref: "#/components/responses/Unauthorized" }
+components:
+  securitySchemes:
+    secretKey:
+      type: http
+      scheme: bearer
+      description: A secret key starting with `sk_test_` or `sk_live_`.
+  responses:
+    Unauthorized:
+      description: The key is missing, invalid or revoked.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            error:
+              type: authentication_error
+              code: missing_api_key
+              message: No API key was provided.
+              suggestion: "Send your key in the Authorization header: 'Authorization: Bearer sk_test_...'."
+              doc_url: https://twixt.in/docs/errors/missing_api_key
+              request_id: req_xg3k82w5rmf5jr1f941n4svf
+  schemas:
+    Status:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ok, unavailable] }
+    Identity:
+      type: object
+      required: [object, project_id, organization_id, key_id, mode]
+      properties:
+        object: { type: string, const: identity }
+        project_id: { type: string }
+        organization_id: { type: string }
+        key_id: { type: string }
+        mode: { type: string, enum: [test, live] }
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error: { $ref: "#/components/schemas/Error" }
+    Error:
+      type: object
+      required: [type, code, message, doc_url, request_id]
+      properties:
+        type:
+          type: string
+          description: Broad category, for coarse handling.
+          enum: [invalid_request_error, authentication_error, not_found_error, rate_limit_error, api_error]
+        code:
+          type: string
+          description: Stable, specific identifier. Branch on this.
+        message:
+          type: string
+          description: Human-readable explanation. Wording may change.
+        param:
+          type: string
+          description: The request field at fault, when there is one.
+        suggestion:
+          type: string
+          description: What to do next.
+        doc_url: { type: string, format: uri }
+        request_id:
+          type: string
+          description: Quote this when contacting support.

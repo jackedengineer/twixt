@@ -1,0 +1,147 @@
+// Command twixt runs the Twixt API and its operational subcommands.
+//
+//	twixt api      serve HTTP
+//	twixt migrate  apply database migrations
+//	twixt seed     create a development project and print a test API key
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/jackedengineer/twixt/db"
+	"github.com/jackedengineer/twixt/internal/api"
+	"github.com/jackedengineer/twixt/internal/apikey"
+	"github.com/jackedengineer/twixt/internal/config"
+	"github.com/jackedengineer/twixt/internal/id"
+	"github.com/jackedengineer/twixt/internal/store"
+)
+
+func main() {
+	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	if err := run(log, os.Args[1:]); err != nil {
+		log.Error("fatal", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run(log *slog.Logger, args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: twixt <api|migrate|seed>")
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	switch args[0] {
+	case "api":
+		return serve(ctx, log, cfg)
+	case "migrate":
+		return migrate(ctx, cfg)
+	case "seed":
+		return seed(ctx, cfg)
+	}
+	return fmt.Errorf("unknown command %q", args[0])
+}
+
+func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
+	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("database: %w", err)
+	}
+	defer pool.Close()
+
+	srv := &http.Server{
+		Addr:              cfg.HTTPAddr,
+		Handler:           api.NewRouter(api.Deps{Log: log, DB: pool, Keys: store.New(pool)}),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    16 << 10,
+	}
+
+	errc := make(chan error, 1)
+	go func() {
+		log.Info("api listening", "addr", cfg.HTTPAddr, "env", cfg.Env)
+		errc <- srv.ListenAndServe()
+	}()
+
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+	}
+
+	// Let in-flight requests finish before the process exits.
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	log.Info("shutting down")
+	return srv.Shutdown(shutdownCtx)
+}
+
+func migrate(ctx context.Context, cfg config.Config) error {
+	return db.Migrate(ctx, cfg.DatabaseURL)
+}
+
+// seed creates an organization, a project and a test key for local work.
+// The key is printed once; only its hash is stored.
+func seed(ctx context.Context, cfg config.Config) error {
+	if cfg.Env != config.Development {
+		return errors.New("seed only runs when TWIXT_ENV=development")
+	}
+	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
+
+	q := store.New(tx)
+	org, err := q.CreateOrganization(ctx, store.CreateOrganizationParams{ID: id.New("org"), Name: "Development"})
+	if err != nil {
+		return err
+	}
+	proj, err := q.CreateProject(ctx, store.CreateProjectParams{ID: id.New("proj"), OrganizationID: org.ID, Name: "Default"})
+	if err != nil {
+		return err
+	}
+	key, err := apikey.Generate(apikey.Test)
+	if err != nil {
+		return err
+	}
+	if _, err := q.CreateAPIKey(ctx, store.CreateAPIKeyParams{
+		ID:        id.New("key"),
+		ProjectID: proj.ID,
+		Name:      "Local development",
+		Mode:      string(key.Mode),
+		KeyHash:   key.Hash,
+		LastFour:  key.LastFour,
+	}); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+
+	fmt.Printf("project: %s\ntest key (shown once): %s\n", proj.ID, key.Plaintext)
+	return nil
+}
