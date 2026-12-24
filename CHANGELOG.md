@@ -9,6 +9,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 
 ### Added
 
+- Dashboard: a Domains screen to add a sending domain, copy its DNS
+  records, check it and delete it.
 - Delivery reports for live email. An email gains a `delivered`, `bounced`
   or `complained` event for each recipient when the recipient's mail
   server answers, and the matching webhook is sent. A bounce says whether
