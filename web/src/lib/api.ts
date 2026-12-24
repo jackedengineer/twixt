@@ -4,6 +4,14 @@
 
 const BASE = (import.meta.env.VITE_API_URL ?? "") + "/dashboard";
 
+/** The address of a dashboard API route, for links the browser follows itself. */
+export const apiUrl = (path: string) => BASE + path;
+
+export interface AuthProviders {
+  providers: ("google" | "github")[];
+  dev_sign_in: boolean;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
