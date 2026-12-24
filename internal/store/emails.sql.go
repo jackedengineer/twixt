@@ -183,6 +183,43 @@ func (q *Queries) CreateEmailEvent(ctx context.Context, arg CreateEmailEventPara
 	return i, err
 }
 
+const createEmailOutcomeEvent = `-- name: CreateEmailOutcomeEvent :one
+INSERT INTO email_events (id, email_id, type, recipient, detail) VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (email_id, type, recipient) WHERE recipient IS NOT NULL DO NOTHING
+RETURNING id, seq, email_id, type, recipient, detail, occurred_at
+`
+
+type CreateEmailOutcomeEventParams struct {
+	ID        string
+	EmailID   string
+	Type      string
+	Recipient *string
+	Detail    []byte
+}
+
+// Records what happened to one recipient. Returns no row when that outcome
+// is already recorded.
+func (q *Queries) CreateEmailOutcomeEvent(ctx context.Context, arg CreateEmailOutcomeEventParams) (EmailEvent, error) {
+	row := q.db.QueryRow(ctx, createEmailOutcomeEvent,
+		arg.ID,
+		arg.EmailID,
+		arg.Type,
+		arg.Recipient,
+		arg.Detail,
+	)
+	var i EmailEvent
+	err := row.Scan(
+		&i.ID,
+		&i.Seq,
+		&i.EmailID,
+		&i.Type,
+		&i.Recipient,
+		&i.Detail,
+		&i.OccurredAt,
+	)
+	return i, err
+}
+
 const getEmail = `-- name: GetEmail :one
 SELECT id, project_id, mode, status, from_address, to_addresses, cc, bcc, reply_to, subject, html, text_body, headers, tags, metadata, created_at, updated_at, cost_micros, provider_message_id, send_attempts, next_attempt_at, leased_until FROM emails WHERE id = $1 AND project_id = $2 AND mode = $3
 `
@@ -344,6 +381,42 @@ func (q *Queries) LiveSpendToday(ctx context.Context, projectID string) (int64, 
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const lockEmailForWorker = `-- name: LockEmailForWorker :one
+SELECT id, project_id, mode, status, from_address, to_addresses, cc, bcc, reply_to, subject, html, text_body, headers, tags, metadata, created_at, updated_at, cost_micros, provider_message_id, send_attempts, next_attempt_at, leased_until FROM emails WHERE id = $1 FOR UPDATE
+`
+
+// For the worker that records provider reports, which serves every tenant
+// and knows an email only by the id the provider echoes back.
+func (q *Queries) LockEmailForWorker(ctx context.Context, id string) (Email, error) {
+	row := q.db.QueryRow(ctx, lockEmailForWorker, id)
+	var i Email
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.Mode,
+		&i.Status,
+		&i.FromAddress,
+		&i.ToAddresses,
+		&i.Cc,
+		&i.Bcc,
+		&i.ReplyTo,
+		&i.Subject,
+		&i.Html,
+		&i.TextBody,
+		&i.Headers,
+		&i.Tags,
+		&i.Metadata,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CostMicros,
+		&i.ProviderMessageID,
+		&i.SendAttempts,
+		&i.NextAttemptAt,
+		&i.LeasedUntil,
+	)
+	return i, err
 }
 
 const markEmailFailed = `-- name: MarkEmailFailed :one

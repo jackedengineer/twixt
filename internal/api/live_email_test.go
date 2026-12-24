@@ -107,8 +107,17 @@ func (p *provider) fail(err error) {
 // deliver runs the delivery worker once.
 func (c *client) deliver(p email.Sender) {
 	c.t.Helper()
-	if _, err := email.NewDeliverer(c.pool, p, slog.New(slog.NewTextHandler(io.Discard, nil))).RunOnce(context.Background()); err != nil {
-		c.t.Fatal(err)
+	d := email.NewDeliverer(c.pool, p, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	// The worker takes a bounded batch, and other tests leave emails
+	// queued, so run until nothing is due.
+	for {
+		n, err := d.RunOnce(context.Background())
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		if n == 0 {
+			return
+		}
 	}
 }
 

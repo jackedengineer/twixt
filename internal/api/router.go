@@ -133,6 +133,9 @@ func resources(r chi.Router, d Deps, sending bool) {
 	r.Get("/emails", e.list)
 	r.Get("/emails/{id}", e.get)
 	r.Get("/emails/{id}/content", e.content)
+	r.Post("/suppressions", e.suppress)
+	r.Get("/suppressions", e.listSuppressions)
+	r.Delete("/suppressions/{id}", e.unsuppress)
 
 	dom := domains{svc: d.Domains, log: d.Log}
 	r.Post("/domains", dom.create)

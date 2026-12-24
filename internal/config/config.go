@@ -47,6 +47,9 @@ type Config struct {
 	// CodeSecret keys the derivation of live verification codes. It must
 	// never be logged, and changing it invalidates every pending code.
 	CodeSecret string
+	// SESEventsQueueURL is the SQS queue that receives SES delivery,
+	// bounce and complaint events. Empty means they are not read.
+	SESEventsQueueURL string
 	// SESConfigurationSet is attached to every message sent through SES.
 	SESConfigurationSet string
 	// DashboardOrigin is where the web app is served from. Only it may use
@@ -93,6 +96,7 @@ func Load() (Config, error) {
 	var errs []error
 	cfg.EmailProvider = os.Getenv("TWIXT_EMAIL_PROVIDER")
 	cfg.SESConfigurationSet = os.Getenv("TWIXT_SES_CONFIGURATION_SET")
+	cfg.SESEventsQueueURL = os.Getenv("TWIXT_SES_EVENTS_QUEUE_URL")
 	switch cfg.EmailProvider {
 	case "":
 	case "ses", "dev":

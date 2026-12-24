@@ -49,6 +49,9 @@ func NewFromConfig(cfg aws.Config, opts Options) *Sender {
 
 const utf8 = "UTF-8"
 
+// TagEmailID is the message tag that carries the Twixt id of an email.
+const TagEmailID = "twixt_email_id"
+
 // Send hands m to SES.
 func (s *Sender) Send(ctx context.Context, m email.Message) (string, error) {
 	body := &types.Body{}
@@ -69,7 +72,7 @@ func (s *Sender) Send(ctx context.Context, m email.Message) (string, error) {
 		Content:          &types.EmailContent{Simple: msg},
 		// Comes back on every delivery, bounce and complaint notification,
 		// tying it to the Twixt email.
-		EmailTags: []types.MessageTag{{Name: aws.String("twixt_email_id"), Value: aws.String(m.ID)}},
+		EmailTags: []types.MessageTag{{Name: aws.String(TagEmailID), Value: aws.String(m.ID)}},
 	}
 	if s.opts.ConfigurationSet != "" {
 		in.ConfigurationSetName = aws.String(s.opts.ConfigurationSet)
