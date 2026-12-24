@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/jackedengineer/twixt/internal/auth"
+	"github.com/jackedengineer/twixt/internal/domain"
 	"github.com/jackedengineer/twixt/internal/email"
 	"github.com/jackedengineer/twixt/internal/httpx"
 	"github.com/jackedengineer/twixt/internal/idempotency"
@@ -34,6 +35,8 @@ type Deps struct {
 	Verify *verify.Service
 	// Email sends transactional email.
 	Email *email.Service
+	// Domains manages sending domains.
+	Domains *domain.Service
 	// Webhooks manages endpoints and reads events.
 	Webhooks *webhook.Service
 	// Sessions signs people in to the dashboard. Nil disables its routes.
@@ -108,8 +111,8 @@ func NewRouter(d Deps) http.Handler {
 	return r
 }
 
-// resources registers the routes for verifications, emails, events and
-// webhook endpoints. They are the same handlers under /v1 and under the
+// resources registers the routes for verifications, emails, domains,
+// events and webhook endpoints. They are the same handlers under /v1 and under the
 // dashboard; only how the caller was identified differs. sending adds the
 // routes that send or act on messages.
 func resources(r chi.Router, d Deps, sending bool) {
@@ -130,6 +133,13 @@ func resources(r chi.Router, d Deps, sending bool) {
 	r.Get("/emails", e.list)
 	r.Get("/emails/{id}", e.get)
 	r.Get("/emails/{id}/content", e.content)
+
+	dom := domains{svc: d.Domains, log: d.Log}
+	r.Post("/domains", dom.create)
+	r.Get("/domains", dom.list)
+	r.Get("/domains/{id}", dom.get)
+	r.Post("/domains/{id}/verify", dom.verify)
+	r.Delete("/domains/{id}", dom.delete)
 
 	wh := webhooks{svc: d.Webhooks, log: d.Log}
 	r.Post("/webhook_endpoints", wh.createEndpoint)

@@ -12,6 +12,9 @@ import (
 type Querier interface {
 	AddOrganizationMember(ctx context.Context, arg AddOrganizationMemberParams) error
 	AddUserIdentity(ctx context.Context, arg AddUserIdentityParams) error
+	// Live domains due a look: pending ones every minute, verified ones daily
+	// in case their records were removed. Moving checked_at on is the claim.
+	ClaimDomainsToCheck(ctx context.Context, batch int32) ([]Domain, error)
 	// Takes a batch of emails that are due and hides them from other workers.
 	ClaimDueEmails(ctx context.Context, arg ClaimDueEmailsParams) ([]Email, error)
 	// Takes a batch of attempts that are due and hides them from other workers.
@@ -34,11 +37,14 @@ type Querier interface {
 	CompleteIdempotencyKey(ctx context.Context, arg CompleteIdempotencyKeyParams) error
 	CompleteWebhookDelivery(ctx context.Context, arg CompleteWebhookDeliveryParams) error
 	CountActiveAPIKeys(ctx context.Context, arg CountActiveAPIKeysParams) (int64, error)
+	CountDomains(ctx context.Context, arg CountDomainsParams) (int64, error)
 	// Messages actually sent to either address in the last hour, across every
 	// verification in the project.
 	CountRecentSendsToRecipient(ctx context.Context, arg CountRecentSendsToRecipientParams) (int64, error)
 	CountWebhookEndpoints(ctx context.Context, arg CountWebhookEndpointsParams) (int64, error)
 	CreateAPIKey(ctx context.Context, arg CreateAPIKeyParams) (CreateAPIKeyRow, error)
+	// Returns no row when the name is already claimed, here or elsewhere.
+	CreateDomain(ctx context.Context, arg CreateDomainParams) (Domain, error)
 	CreateEmail(ctx context.Context, arg CreateEmailParams) (Email, error)
 	CreateEmailEvent(ctx context.Context, arg CreateEmailEventParams) (EmailEvent, error)
 	// The sequence is the object's next number. Callers hold the object's row
@@ -56,6 +62,7 @@ type Querier interface {
 	CreateVerificationAttempt(ctx context.Context, arg CreateVerificationAttemptParams) error
 	CreateWebhookDelivery(ctx context.Context, arg CreateWebhookDeliveryParams) error
 	CreateWebhookEndpoint(ctx context.Context, arg CreateWebhookEndpointParams) (WebhookEndpoint, error)
+	DeleteDomain(ctx context.Context, arg DeleteDomainParams) (Domain, error)
 	DeleteExpiredIdempotencyKeys(ctx context.Context) (int64, error)
 	DeleteExpiredSessions(ctx context.Context) (int64, error)
 	DeleteSessionByHash(ctx context.Context, tokenHash []byte) error
@@ -71,6 +78,7 @@ type Querier interface {
 	// that a pending verification may have run out of time.
 	ExpireDueVerifications(ctx context.Context, arg ExpireDueVerificationsParams) ([]Verification, error)
 	GetAPIKeyByHash(ctx context.Context, keyHash []byte) (GetAPIKeyByHashRow, error)
+	GetDomain(ctx context.Context, arg GetDomainParams) (Domain, error)
 	GetEmail(ctx context.Context, arg GetEmailParams) (Email, error)
 	GetEvent(ctx context.Context, arg GetEventParams) (Event, error)
 	GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyParams) (GetIdempotencyKeyRow, error)
@@ -92,7 +100,9 @@ type Querier interface {
 	GetVerificationForWorker(ctx context.Context, id string) (Verification, error)
 	GetWebhookDeliveryTarget(ctx context.Context, id string) (GetWebhookDeliveryTargetRow, error)
 	GetWebhookEndpoint(ctx context.Context, arg GetWebhookEndpointParams) (WebhookEndpoint, error)
+	HasVerifiedLiveDomain(ctx context.Context, arg HasVerifiedLiveDomainParams) (bool, error)
 	ListAPIKeys(ctx context.Context, arg ListAPIKeysParams) ([]ListAPIKeysRow, error)
+	ListDomains(ctx context.Context, arg ListDomainsParams) ([]Domain, error)
 	ListEmailEvents(ctx context.Context, emailIds []string) ([]EmailEvent, error)
 	ListEmails(ctx context.Context, arg ListEmailsParams) ([]Email, error)
 	// Endpoints that should receive an event of this type.
@@ -107,6 +117,7 @@ type Querier interface {
 	// midnight India time. Failed emails and unsent verification messages cost
 	// nothing.
 	LiveSpendToday(ctx context.Context, projectID string) (int64, error)
+	LockDomainByName(ctx context.Context, arg LockDomainByNameParams) (Domain, error)
 	// Locks the project row so two live sends cannot both pass the daily spend
 	// check with the same remaining allowance.
 	LockProjectForSending(ctx context.Context, id string) (LockProjectForSendingRow, error)
@@ -123,15 +134,23 @@ type Querier interface {
 	RescheduleEmail(ctx context.Context, arg RescheduleEmailParams) error
 	RescheduleVerificationAttempt(ctx context.Context, arg RescheduleVerificationAttemptParams) error
 	RescheduleWebhookDelivery(ctx context.Context, arg RescheduleWebhookDeliveryParams) error
+	// Starts a failed domain again. Fails with a unique violation when another
+	// project has claimed the name since.
+	RestartDomain(ctx context.Context, id string) (Domain, error)
 	RevokeAPIKey(ctx context.Context, arg RevokeAPIKeyParams) (int64, error)
 	// Revoking twice keeps the first revocation time.
 	RevokeProjectAPIKey(ctx context.Context, arg RevokeProjectAPIKeyParams) (RevokeProjectAPIKeyRow, error)
+	SetDomainRecords(ctx context.Context, arg SetDomainRecordsParams) (Domain, error)
+	// Moves a domain from one status to another. Returns no row if it was no
+	// longer in the status the caller saw, so one change is recorded once.
+	SetDomainStatus(ctx context.Context, arg SetDomainStatusParams) (Domain, error)
 	SetEmailStatus(ctx context.Context, arg SetEmailStatusParams) (Email, error)
 	SetUserNameIfEmpty(ctx context.Context, arg SetUserNameIfEmptyParams) error
 	SumLedgerEntries(ctx context.Context) (int64, error)
 	// Records use at most once a minute per key so authentication does not turn
 	// every request into a write.
 	TouchAPIKey(ctx context.Context, id string) error
+	TouchDomainChecked(ctx context.Context, id string) error
 	// Returns the user with this email, creating them if needed. The no-op
 	// update makes RETURNING yield the existing row.
 	UpsertUser(ctx context.Context, arg UpsertUserParams) (User, error)

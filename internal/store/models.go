@@ -20,6 +20,19 @@ type ApiKey struct {
 	RevokedAt  *time.Time
 }
 
+type Domain struct {
+	ID         string
+	ProjectID  string
+	Mode       string
+	Name       string
+	Status     string
+	DnsRecords []byte
+	CheckedAt  time.Time
+	VerifiedAt *time.Time
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
 type Email struct {
 	ID                string
 	ProjectID         string
