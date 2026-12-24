@@ -20,6 +20,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 - A container image, built with `make image`. One image runs the API, the
   worker and migrations; it is about 33 MB, has no shell and runs as an
   unprivileged user.
+- A public site: a landing page, guides, an API reference generated from
+  the contract, and a page for every error code, which is where each
+  error's `doc_url` leads. For coding agents it serves `/llms.txt`,
+  `/llms-full.txt` and the contract itself at `/openapi.yaml`.
 - The dashboard builds for a static host: it emits its security headers
   (a content policy that allows scripts only from the app and connections
   only to the API) and refuses to build without the API's address.

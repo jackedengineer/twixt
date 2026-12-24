@@ -1,0 +1,72 @@
+// Checks the built site against two promises:
+//
+//   1. Every error code the API can return has a page. Each error body
+//      carries doc_url = https://twixt.in/docs/errors/<code>, so a missing
+//      page is a dead link in a customer's logs.
+//   2. No page links to a path on this site that does not exist.
+//
+//   node scripts/check.mjs        (after `pnpm build`)
+import { existsSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+
+const here = import.meta.dirname;
+const dist = resolve(here, "../dist");
+const source = resolve(here, "../../internal");
+const problems = [];
+
+async function walk(dir, keep) {
+  const found = [];
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) found.push(...(await walk(path, keep)));
+    else if (keep(entry.name)) found.push(path);
+  }
+  return found;
+}
+
+// 1. Error codes: the Go source is the truth.
+const inCode = new Set();
+for (const file of await walk(source, (name) => name.endsWith(".go") && !name.endsWith("_test.go"))) {
+  // Both forms the code uses: a field in a literal, and an assignment.
+  for (const match of (await readFile(file, "utf8")).matchAll(/\bCode(?::\s+|\s+=\s+)"([a-z0-9_]+)"/g)) inCode.add(match[1]);
+}
+const documented = new Set(JSON.parse(await readFile(resolve(here, "../src/data/errors.json"), "utf8")).map((e) => e.code));
+if (inCode.size < 20) problems.push(`found only ${inCode.size} error codes in ${source}; the search pattern no longer matches the code`);
+for (const code of inCode) {
+  if (!documented.has(code)) problems.push(`error code "${code}" is returned by the API but missing from src/data/errors.json`);
+  else if (!existsSync(join(dist, "docs/errors", code, "index.html"))) problems.push(`error code "${code}" has no built page`);
+}
+for (const code of documented) {
+  if (!inCode.has(code)) problems.push(`error code "${code}" is documented but the API never returns it`);
+}
+
+// 2. Links between pages.
+const exists = (path) => {
+  const clean = decodeURIComponent(path.split("#")[0].split("?")[0]);
+  const target = join(dist, clean);
+  return existsSync(target) && (!clean.endsWith("/") || existsSync(join(target, "index.html")));
+};
+const pages = await walk(dist, (name) => name.endsWith(".html"));
+let links = 0;
+for (const page of pages) {
+  const html = await readFile(page, "utf8");
+  for (const match of html.matchAll(/\s(?:href|src)="(\/[^"/][^"]*|\/)"/g)) {
+    links++;
+    const href = match[1];
+    const path = href.split("#")[0].split("?")[0];
+    // A directory link must end in a slash, or the host answers with a redirect.
+    if (!exists(href) && !exists(path.endsWith("/") ? path : `${path}/`)) problems.push(`${page.slice(dist.length)} links to ${href}, which does not exist`);
+    else if (!path.includes(".") && !path.endsWith("/")) problems.push(`${page.slice(dist.length)} links to ${href} without a trailing slash`);
+  }
+}
+for (const file of ["llms.txt", "llms-full.txt", "openapi.yaml", "_headers", "robots.txt"]) {
+  if (!existsSync(join(dist, file))) problems.push(`${file} was not built`);
+}
+
+if (problems.length) {
+  console.error(problems.join("\n"));
+  console.error(`\n${problems.length} problem(s).`);
+  process.exit(1);
+}
+console.log(`${inCode.size} error codes each have a page; ${links} links across ${pages.length} pages resolve.`);

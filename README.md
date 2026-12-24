@@ -222,6 +222,7 @@ rehearse checking a code.
 | [`db/queries`](db/queries) | SQL that becomes typed Go |
 | [`internal/api`](internal/api) | Routes and handlers |
 | [`web`](web) | The dashboard: React, TypeScript, Tailwind |
+| [`site`](site) | The public site: landing page, guides and API reference |
 | [`internal/auth`](internal/auth) | API-key authentication |
 | [`internal/apikey`](internal/apikey) | Key format, generation and hashing |
 | [`internal/billing`](internal/billing) | The checks before a live message may spend: approval, daily limit, wallet hold |
