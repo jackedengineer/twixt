@@ -48,6 +48,9 @@ type Deps struct {
 	Dashboard DashboardOptions
 	// Limits bound request rates. The zero value sets no limits.
 	Limits Limits
+	// Version names this build; /healthz reports it so a deploy can be
+	// confirmed from outside.
+	Version string
 }
 
 // NewRouter returns the root handler.
@@ -64,7 +67,7 @@ func NewRouter(d Deps) http.Handler {
 
 	// Liveness: the process is up. Readiness: it can serve traffic.
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
-		httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+		httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": d.Version})
 	})
 	r.Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
 		if err := d.DB.Ping(r.Context()); err != nil {

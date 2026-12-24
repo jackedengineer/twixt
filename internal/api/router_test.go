@@ -52,7 +52,7 @@ func setupDashboard(t *testing.T, opts api.DashboardOptions) (*httptest.Server, 
 
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	q := store.New(pool)
-	srv := httptest.NewServer(api.NewRouter(api.Deps{Log: log, DB: pool, Keys: q, Idem: q, Verify: verify.New(pool, verifyOptions), Email: email.New(pool, emailOptions), Domains: domain.New(pool, domain.Options{Provider: registrar, Reserved: []string{"twixt.test"}}), Webhooks: webhook.New(pool, webhook.Options{AllowPrivateTargets: true}),
+	srv := httptest.NewServer(api.NewRouter(api.Deps{Version: "test-build", Log: log, DB: db.NewReadiness(pool), Keys: q, Idem: q, Verify: verify.New(pool, verifyOptions), Email: email.New(pool, emailOptions), Domains: domain.New(pool, domain.Options{Provider: registrar, Reserved: []string{"twixt.test"}}), Webhooks: webhook.New(pool, webhook.Options{AllowPrivateTargets: true}),
 		Sessions: session.New(pool), Queries: q, Dashboard: opts, Limits: limits}))
 	t.Cleanup(srv.Close)
 	return srv, pool
@@ -138,6 +138,10 @@ func TestHealthAndReadiness(t *testing.T) {
 		if res.StatusCode != http.StatusOK {
 			t.Errorf("%s = %d, want 200", path, res.StatusCode)
 		}
+	}
+	// A deploy is confirmed from outside by asking which build answers.
+	if _, body := get(t, srv.URL+"/healthz", ""); !strings.Contains(string(body), `"version":"test-build"`) {
+		t.Errorf("/healthz = %s, want the build's version", body)
 	}
 }
 

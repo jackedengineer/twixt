@@ -1,8 +1,6 @@
 // Command twixt runs the Twixt API and its operational subcommands.
 //
-//	twixt api      serve HTTP
-//	twixt migrate  apply database migrations
-//	twixt seed     create a development project and print a test API key
+// Run it with no arguments to list them.
 package main
 
 import (
@@ -38,8 +36,12 @@ import (
 	"github.com/jackedengineer/twixt/internal/webhook"
 )
 
+// version names this build. Releases set it at link time with
+// -ldflags "-X main.version=v1.2.3"; anything else is a local build.
+var version = "dev"
+
 func main() {
-	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	log := slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("version", version)
 	if err := run(log, os.Args[1:]); err != nil {
 		log.Error("fatal", "error", err)
 		os.Exit(1)
@@ -49,6 +51,10 @@ func main() {
 func run(log *slog.Logger, args []string) error {
 	if len(args) == 0 || (len(args) != 1 && args[0] != "admin") {
 		return errors.New(usage)
+	}
+	if args[0] == "version" {
+		fmt.Println(version)
+		return nil
 	}
 	cfg, err := config.Load()
 	if err != nil {
@@ -79,6 +85,7 @@ const usage = `usage: twixt <command>
   worker                                   send queued email, deliver webhooks
   migrate                                  apply database migrations
   seed                                     create a development project
+  version                                  print this build's version
   admin go-live <project_id>               approve a project for live sending
   admin top-up <project_id> <rupees> <ref> add money to a project's wallet`
 
@@ -213,7 +220,8 @@ func newHandler(log *slog.Logger, pool *pgxpool.Pool, cfg config.Config, domains
 		providers["github"] = oauth.GitHub(cfg.GitHub.ID, cfg.GitHub.Secret)
 	}
 	return api.NewRouter(api.Deps{
-		Log: log, DB: pool, Keys: q, Idem: q,
+		Version: version,
+		Log:     log, DB: db.NewReadiness(pool), Keys: q, Idem: q,
 		Verify:   verify.New(pool, verifyOptions(cfg)),
 		Email:    email.New(pool, email.Options{Live: cfg.EmailProvider != "", PriceMicros: cfg.EmailPriceMicros}),
 		Domains:  domains,
