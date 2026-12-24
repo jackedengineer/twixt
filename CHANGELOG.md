@@ -7,6 +7,17 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 
 ## [Unreleased]
 
+### Added
+
+- Rate limits. A project may make 20 requests a second in each mode, with
+  bursts of 40. Every authenticated response carries `RateLimit-Limit`,
+  `RateLimit-Remaining` and `RateLimit-Reset`; over the limit the answer is
+  `429 rate_limit_exceeded` with `Retry-After`, and the request's
+  `Idempotency-Key` is not used up.
+- An address that keeps sending a missing or invalid key is refused for a
+  short while. A key already working from that address is unaffected.
+- Sign-in attempts are limited per address and dashboard requests per user.
+
 ## [0.1.0] - 2026-12-24
 
 The first tagged version. Test mode is complete for verification and

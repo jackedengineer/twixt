@@ -53,12 +53,22 @@ func setupDashboard(t *testing.T, opts api.DashboardOptions) (*httptest.Server, 
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	q := store.New(pool)
 	srv := httptest.NewServer(api.NewRouter(api.Deps{Log: log, DB: pool, Keys: q, Idem: q, Verify: verify.New(pool, verifyOptions), Email: email.New(pool, emailOptions), Domains: domain.New(pool, domain.Options{Provider: registrar, Reserved: []string{"twixt.test"}}), Webhooks: webhook.New(pool, webhook.Options{AllowPrivateTargets: true}),
-		Sessions: session.New(pool), Queries: q, Dashboard: opts}))
+		Sessions: session.New(pool), Queries: q, Dashboard: opts, Limits: limits}))
 	t.Cleanup(srv.Close)
 	return srv, pool
 }
 
 const dashboardOrigin = "https://app.twixt.test"
+
+// limits are the rate limits of the next test server. Most tests run
+// without any; a test that wants them calls withLimits first.
+var limits api.Limits
+
+func withLimits(t *testing.T, l api.Limits) {
+	t.Helper()
+	limits = l
+	t.Cleanup(func() { limits = api.Limits{} })
+}
 
 // emailOptions switches live email on for the test server, at 0.05 rupees a
 // recipient.

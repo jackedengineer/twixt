@@ -46,6 +46,8 @@ type Deps struct {
 	Queries *store.Queries
 	// Dashboard configures the dashboard routes.
 	Dashboard DashboardOptions
+	// Limits bound request rates. The zero value sets no limits.
+	Limits Limits
 }
 
 // NewRouter returns the root handler.
@@ -74,7 +76,13 @@ func NewRouter(d Deps) http.Handler {
 	})
 
 	r.Route("/v1", func(r chi.Router) {
+		r.Use(limitBadKeys(d.Limits.BadKeys, d.Limits.TrustedProxies))
 		r.Use(auth.Require(d.Keys, d.Log))
+		// Before idempotency, so a refused request does not use up its key.
+		r.Use(limit(d.Limits.API, func(r *http.Request) string {
+			p := scope(r)
+			return p.ProjectID + ":" + string(p.Mode)
+		}, errProjectTooFast, true))
 		r.Use(idempotency.Middleware(d.Idem, d.Log))
 		r.Get("/whoami", whoami)
 
@@ -86,13 +94,19 @@ func NewRouter(d Deps) http.Handler {
 		r.Route("/dashboard", func(r chi.Router) {
 			r.Use(dash.guardOrigin)
 			r.Get("/auth/providers", dash.authProviders)
-			r.Get("/auth/{provider}/start", dash.authStart)
-			r.Get("/auth/{provider}/callback", dash.authCallback)
-			if d.Dashboard.DevSignIn {
-				r.Post("/session/dev", dash.devSignIn)
-			}
+			r.Group(func(r chi.Router) {
+				r.Use(limit(d.Limits.SignIn, func(r *http.Request) string {
+					return httpx.ClientIP(r, d.Limits.TrustedProxies)
+				}, errAddressTooFast, false))
+				r.Get("/auth/{provider}/start", dash.authStart)
+				r.Get("/auth/{provider}/callback", dash.authCallback)
+				if d.Dashboard.DevSignIn {
+					r.Post("/session/dev", dash.devSignIn)
+				}
+			})
 			r.Group(func(r chi.Router) {
 				r.Use(dash.requireSession)
+				r.Use(limit(d.Limits.Dashboard, func(r *http.Request) string { return sessionFrom(r).UserID }, errUserTooFast, false))
 				r.Get("/session", dash.getSession)
 				r.Delete("/session", dash.signOut)
 				r.Route("/projects/{project_id}/{mode}", func(r chi.Router) {

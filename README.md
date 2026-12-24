@@ -128,6 +128,7 @@ The full contract is in [`api/openapi.yaml`](api/openapi.yaml).
 | ✅ | Authentication and tenant isolation |
 | ✅ | One error format with stable codes and suggestions |
 | ✅ | Idempotency keys on every write |
+| ✅ | Rate limits per project, with `RateLimit-*` headers on every response |
 | ✅ | Prepaid wallet on a double-entry ledger, with its rules enforced by the database |
 | ✅ | An event for every state change, readable at `GET /v1/events` |
 | ✅ | Verification API in test mode: codes, fallback, limits, full attempt history |
@@ -229,6 +230,7 @@ rehearse checking a code.
 | [`internal/event`](internal/event) | Recording what happened, in the same transaction |
 | [`internal/httpx`](internal/httpx) | Error shape, request IDs, shared middleware |
 | [`internal/idempotency`](internal/idempotency) | Safe retries for write requests |
+| [`internal/ratelimit`](internal/ratelimit) | Token-bucket rate limits, held in memory |
 | [`internal/ledger`](internal/ledger) | Wallet money movements: top up, reserve, settle, release |
 | [`internal/verify`](internal/verify) | Verifications: create, check, resend, cancel, limits |
 | [`internal/webhook`](internal/webhook) | Webhook endpoints, signing, delivery and retries |
