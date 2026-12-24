@@ -58,6 +58,13 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 
 ### Fixed
 
+- Three error suggestions pointed at things that do not exist: a go-live
+  step in the dashboard, a way to raise the daily spend limit yourself,
+  and a retry that would have replayed the refusal. They now say what
+  works.
+- The API contract said live verifications were unavailable, left out
+  responses that live requests can return, and omitted domains from the
+  event payload. It now matches the server.
 - Timestamps are always UTC and end in `Z`. A server running in another
   time zone returned them with its own offset, such as `+05:30`.
 

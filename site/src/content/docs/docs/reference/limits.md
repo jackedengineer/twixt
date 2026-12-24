@@ -81,11 +81,13 @@ Generate one key for each operation and send the same key on every retry of it. 
 
 Use a new key for a new operation, and only then. The usual case is a user asking for their code again: that is a new request, not a retry of the first.
 
-- money was added after `insufficient_balance`
-- you waited after `resend_too_soon`, `recipient_rate_limited` or `daily_spend_limit_reached`
-- a user asks for their code again
+An error never uses up a key. An error means nothing was done, so after any `4xx` or `5xx` you can put right whatever it named, or wait, and send the request again with the same key. For example:
 
-The exceptions are `rate_limit_exceeded`, `idempotency_request_in_progress` and the `401` errors. They do not use up the key.
+- after `insufficient_balance`, once money has been added
+- after `resend_too_soon`, `recipient_rate_limited` or `daily_spend_limit_reached`, once you have waited
+- after a `400`, with the body corrected
+
+A job queue that retries with its original key therefore does the right thing without special handling.
 
 ## Pagination
 

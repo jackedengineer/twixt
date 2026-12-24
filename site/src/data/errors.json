@@ -200,7 +200,7 @@
     "type": "permission_error",
     "status": 403,
     "meaning": "This project is not approved for live sending yet. Nothing was stored, sent or charged.",
-    "fix": "Keep building with a test key (sk_test_...). A person at Twixt approves each project; the live field of GET /v1/balance shows whether yours is approved."
+    "fix": "Keep building with a test key (sk_test_...). Twixt approves each project for live sending; the live field of GET /v1/balance shows whether yours is approved."
   },
   {
     "code": "rate_limit_exceeded",
