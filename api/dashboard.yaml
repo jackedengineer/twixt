@@ -1,0 +1,197 @@
+openapi: 3.1.0
+info:
+  title: Twixt dashboard API
+  version: 0.1.0
+  description: |
+    The routes behind the Twixt web app. They are **not** part of the public
+    API: they can change without notice, and they authenticate a person with
+    a session cookie instead of a program with an API key. To call Twixt from
+    your own code, use the public API in `openapi.yaml`.
+
+    **Sessions.** Signing in sets an `HttpOnly`, `SameSite=Lax` cookie
+    holding a random token; only its SHA-256 is stored. A session lasts 30
+    days.
+
+    **Cross-site requests.** Every request that is not a `GET` must carry an
+    `Origin` header equal to the dashboard's own origin, or it is refused
+    with `origin_not_allowed`. Only that origin is allowed by CORS.
+
+    **Projects.** Resource routes live under
+    `/dashboard/projects/{project_id}/{mode}`. The signed-in user must be a
+    member of the project's organization; otherwise the project is reported
+    as not found. Behind that check the handlers are the same ones the
+    public API uses, with the same tenant scoping. The dashboard can read
+    verifications, emails and events and manage webhook endpoints and API
+    keys. It cannot send a message.
+servers:
+  - url: http://localhost:8080
+security:
+  - session: []
+paths:
+  /dashboard/session/dev:
+    post:
+      operationId: devSignIn
+      summary: Sign in without proof of identity (development only)
+      description: |
+        Starts a session for any email address. The route exists only when
+        the server runs with `TWIXT_ENV=development`. A new user gets an
+        organization and a first project.
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                email: { type: string, format: email, default: dev@twixt.test }
+            example: { email: dev@twixt.test }
+      responses:
+        "201":
+          description: Signed in. The session cookie is set.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+  /dashboard/session:
+    get:
+      operationId: getSession
+      summary: The signed-in user and their projects
+      responses:
+        "200":
+          description: The session.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+              example:
+                object: session
+                user: { id: usr_4k8m2p6r0t4w8y2b6d0f4h8k, object: user, email: dev@twixt.test, name: Developer }
+                projects:
+                  - { id: proj_9s3v7x1z5c9f3h7k1m5p9s3v, object: project, name: Default, organization_id: org_2b6d0f4h8k2m6p0r4t8w2y6b, created_at: "2026-12-24T09:30:00.120Z" }
+                expires_at: "2027-01-23T09:30:00.120Z"
+        "401":
+          description: Not signed in (`session_required`).
+    delete:
+      operationId: signOut
+      summary: Sign out
+      responses:
+        "200":
+          description: The session was ended and the cookie cleared.
+  /dashboard/projects/{project_id}/{mode}/api_keys:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - $ref: "#/components/parameters/Mode"
+    get:
+      operationId: listApiKeys
+      summary: List API keys
+      description: Every key in this project and mode, newest first, revoked ones included. Secrets are never listed.
+      responses:
+        "200":
+          description: The keys.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [object, data, has_more]
+                properties:
+                  object: { type: string, enum: [list] }
+                  data: { type: array, items: { $ref: "#/components/schemas/ApiKey" } }
+                  has_more: { type: boolean }
+    post:
+      operationId: createApiKey
+      summary: Create an API key
+      description: |
+        The response includes the key itself in `secret`. It is shown only
+        now. A project can have 20 active keys in each mode.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+            example: { name: Production API server }
+      responses:
+        "201":
+          description: The key was created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiKey" }
+        "409":
+          description: The project already has 20 active keys in this mode (`api_key_limit_reached`).
+  /dashboard/projects/{project_id}/{mode}/api_keys/{id}/revoke:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - $ref: "#/components/parameters/Mode"
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: revokeApiKey
+      summary: Revoke an API key
+      description: The key stops working at once. Revoking twice keeps the first revocation time.
+      responses:
+        "200":
+          description: The revoked key.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiKey" }
+        "404":
+          description: No such key in this project and mode (`api_key_not_found`).
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: __Host-twixt_session
+      description: Named `twixt_session`, without the Secure attribute, in development.
+  parameters:
+    ProjectId:
+      name: project_id
+      in: path
+      required: true
+      schema: { type: string }
+    Mode:
+      name: mode
+      in: path
+      required: true
+      schema: { type: string, enum: [test, live] }
+  schemas:
+    Session:
+      type: object
+      required: [object, user, projects, expires_at]
+      properties:
+        object: { type: string, enum: [session] }
+        user:
+          type: object
+          required: [id, object, email, name]
+          properties:
+            id: { type: string }
+            object: { type: string, enum: [user] }
+            email: { type: string, format: email }
+            name: { type: string }
+        projects:
+          type: array
+          items:
+            type: object
+            required: [id, object, name, organization_id, created_at]
+            properties:
+              id: { type: string }
+              object: { type: string, enum: [project] }
+              name: { type: string }
+              organization_id: { type: string }
+              created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+    ApiKey:
+      type: object
+      required: [id, object, name, mode, last_four, created_at, last_used_at, revoked_at]
+      properties:
+        id: { type: string }
+        object: { type: string, enum: [api_key] }
+        name: { type: string }
+        mode: { type: string, enum: [test, live] }
+        last_four: { type: string, description: The last four characters of the key, to tell keys apart. }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: [string, "null"], format: date-time, description: Updated at most once a minute. }
+        revoked_at: { type: [string, "null"], format: date-time }
+        secret: { type: string, description: The key itself. Present only in the response that creates it. }
