@@ -1,8 +1,8 @@
 -- name: CreateEmail :one
 INSERT INTO emails (
     id, project_id, mode, status, from_address, to_addresses, cc, bcc, reply_to,
-    subject, html, text_body, headers, tags, metadata
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+    subject, html, text_body, headers, tags, metadata, cost_micros, next_attempt_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 RETURNING *;
 
 -- name: SetEmailStatus :one
@@ -26,3 +26,35 @@ RETURNING *;
 
 -- name: ListEmailEvents :many
 SELECT * FROM email_events WHERE email_id = ANY(@email_ids::text[]) ORDER BY seq;
+
+-- name: LiveEmailSpendToday :one
+-- What the project has spent or is holding for live email since midnight
+-- India time. Failed emails cost nothing.
+SELECT coalesce(sum(cost_micros), 0)::bigint FROM emails
+WHERE project_id = $1 AND mode = 'live' AND status <> 'failed'
+  AND created_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata';
+
+-- name: ClaimDueEmails :many
+-- Takes a batch of emails that are due and hides them from other workers.
+UPDATE emails SET leased_until = now() + sqlc.arg('lease')::interval, send_attempts = send_attempts + 1
+WHERE id IN (
+    SELECT e.id FROM emails e
+    WHERE e.next_attempt_at <= now() AND (e.leased_until IS NULL OR e.leased_until < now())
+    ORDER BY e.next_attempt_at
+    LIMIT sqlc.arg('batch')
+    FOR UPDATE SKIP LOCKED
+)
+RETURNING *;
+
+-- name: MarkEmailSent :one
+UPDATE emails SET status = 'sent', provider_message_id = $2, next_attempt_at = NULL, leased_until = NULL, updated_at = now()
+WHERE id = $1 AND status = 'queued'
+RETURNING *;
+
+-- name: MarkEmailFailed :one
+UPDATE emails SET status = 'failed', next_attempt_at = NULL, leased_until = NULL, updated_at = now()
+WHERE id = $1 AND status = 'queued'
+RETURNING *;
+
+-- name: RescheduleEmail :exec
+UPDATE emails SET next_attempt_at = $2, leased_until = NULL WHERE id = $1 AND status = 'queued';

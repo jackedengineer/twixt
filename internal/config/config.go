@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"os"
 	"strings"
+
+	"github.com/jackedengineer/twixt/internal/money"
 )
 
 // Env is the deployment environment.
@@ -28,6 +30,15 @@ type Config struct {
 	// AllowPrivateWebhookTargets lets webhooks be delivered to http:// URLs
 	// and to private addresses such as localhost. True only in development.
 	AllowPrivateWebhookTargets bool
+	// EmailProvider is what live email is sent through: "ses", "dev"
+	// (accepts everything and sends nothing; development only) or empty,
+	// which switches live email off.
+	EmailProvider string
+	// EmailPriceMicros is what one recipient of a live email costs, in
+	// micro-rupees.
+	EmailPriceMicros int64
+	// SESConfigurationSet is attached to every message sent through SES.
+	SESConfigurationSet string
 	// DashboardOrigin is where the web app is served from. Only it may use
 	// the dashboard routes from a browser.
 	DashboardOrigin string
@@ -70,6 +81,23 @@ func Load() (Config, error) {
 	cfg.AllowPrivateWebhookTargets = cfg.Env == Development
 
 	var errs []error
+	cfg.EmailProvider = os.Getenv("TWIXT_EMAIL_PROVIDER")
+	cfg.SESConfigurationSet = os.Getenv("TWIXT_SES_CONFIGURATION_SET")
+	switch cfg.EmailProvider {
+	case "":
+	case "ses", "dev":
+		if cfg.EmailProvider == "dev" && cfg.Env != Development {
+			errs = append(errs, errors.New(`TWIXT_EMAIL_PROVIDER=dev sends nothing and is only allowed when TWIXT_ENV=development`))
+		}
+		// No default: a forgotten price must not become free email.
+		price, err := money.ParseRupees(os.Getenv("TWIXT_EMAIL_PRICE"))
+		if err != nil {
+			errs = append(errs, errors.New(`TWIXT_EMAIL_PRICE must be the price of one email recipient in rupees, such as "0.05"`))
+		}
+		cfg.EmailPriceMicros = price
+	default:
+		errs = append(errs, fmt.Errorf(`TWIXT_EMAIL_PROVIDER must be "ses", "dev" or empty, got %q`, cfg.EmailProvider))
+	}
 	if cfg.Env != Development && cfg.Env != Production {
 		errs = append(errs, fmt.Errorf("TWIXT_ENV must be %q or %q, got %q", Development, Production, cfg.Env))
 	}

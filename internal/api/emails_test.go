@@ -191,11 +191,6 @@ func TestInvalidEmailsSayWhatToFix(t *testing.T) {
 	c.do(http.MethodGet, "/v1/emails/em_missing", nil).want(t, http.StatusNotFound, "error.code", "email_not_found")
 }
 
-func TestLiveEmailIsNotAvailableYet(t *testing.T) {
-	c := newClient(t)
-	c.another(apikey.Live).send(welcome(nil)).want(t, http.StatusForbidden, "error.code", "live_mode_unavailable")
-}
-
 func TestARetriedSendDoesNotSendTwice(t *testing.T) {
 	c := newClient(t)
 	send := func() reply {

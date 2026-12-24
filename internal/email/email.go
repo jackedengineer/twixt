@@ -4,8 +4,9 @@
 // about one recipient names that recipient, so a message to several people
 // can be delivered to some and bounce for others without losing detail.
 //
-// Only test mode exists so far: it simulates delivery inside the request's
-// transaction and sends nothing.
+// Test mode simulates delivery inside the request's transaction and sends
+// nothing. Live mode holds the cost from the wallet and queues the email in
+// that same transaction; a Deliverer hands it to the mail provider later.
 package email
 
 import (
@@ -13,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -22,6 +24,7 @@ import (
 	"github.com/jackedengineer/twixt/internal/event"
 	"github.com/jackedengineer/twixt/internal/fault"
 	"github.com/jackedengineer/twixt/internal/id"
+	"github.com/jackedengineer/twixt/internal/ledger"
 	"github.com/jackedengineer/twixt/internal/store"
 )
 
@@ -43,6 +46,7 @@ const (
 	EventDelivered  = event.EmailDelivered
 	EventBounced    = event.EmailBounced
 	EventComplained = event.EmailComplained
+	EventFailed     = event.EmailFailed
 )
 
 // Test mode never sends. Every recipient is treated as delivered except
@@ -73,21 +77,34 @@ type Email struct {
 	Events []store.EmailEvent
 }
 
+// Options configures live sending.
+type Options struct {
+	// Live says a mail provider is configured, so live emails can be
+	// queued. Without it every live request is refused.
+	Live bool
+	// PriceMicros is what one recipient of a live email costs, in
+	// micro-rupees.
+	PriceMicros int64
+}
+
 // Service sends and reads emails.
 type Service struct {
 	pool *pgxpool.Pool
+	opts Options
 }
 
 // New returns a Service backed by pool.
-func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
+func New(pool *pgxpool.Pool, opts Options) *Service { return &Service{pool: pool, opts: opts} }
 
-// Send records an email and, in test mode, its simulated delivery.
+// Send records an email. In test mode it also records a simulated
+// delivery; in live mode it holds the cost and queues the email.
 func (s *Service) Send(ctx context.Context, sc auth.Principal, p SendParams) (Email, error) {
 	in, ierr := validate(p)
 	if ierr != nil {
 		return Email{}, ierr
 	}
-	if sc.Mode != apikey.Test {
+	live := sc.Mode == apikey.Live
+	if live && !s.opts.Live {
 		return Email{}, fault.ErrLiveUnavailable
 	}
 
@@ -98,22 +115,39 @@ func (s *Service) Send(ctx context.Context, sc auth.Principal, p SendParams) (Em
 	defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
 	q := store.New(tx)
 
-	row, err := q.CreateEmail(ctx, store.CreateEmailParams{
+	args := store.CreateEmailParams{
 		ID: id.New("em"), ProjectID: sc.ProjectID, Mode: string(sc.Mode), Status: StatusQueued,
 		FromAddress: in.from, ToAddresses: in.to, Cc: in.cc, Bcc: in.bcc, ReplyTo: in.replyTo,
 		Subject: in.subject, Html: nilIfEmpty(p.HTML), TextBody: nilIfEmpty(p.Text),
 		Headers: in.headers, Tags: in.tags, Metadata: in.metadata,
-	})
+	}
+	if live {
+		// Each recipient is a separate message to the provider.
+		args.CostMicros = s.opts.PriceMicros * int64(len(in.recipients))
+		if err := hold(ctx, tx, q, sc.ProjectID, args.CostMicros, args.ID); err != nil {
+			return Email{}, err
+		}
+		now := time.Now()
+		args.NextAttemptAt = &now
+	}
+	row, err := q.CreateEmail(ctx, args)
 	if err != nil {
 		return Email{}, fmt.Errorf("email: create: %w", err)
 	}
 
-	status, err := simulate(ctx, q, sc, row, in.recipients)
-	if err != nil {
-		return Email{}, fmt.Errorf("email: record events: %w", err)
-	}
-	if row, err = q.SetEmailStatus(ctx, store.SetEmailStatusParams{ID: row.ID, Status: status}); err != nil {
-		return Email{}, fmt.Errorf("email: set status: %w", err)
+	if live {
+		// The Deliverer takes it from here, after this commits.
+		if _, err := q.CreateEmailEvent(ctx, store.CreateEmailEventParams{ID: id.New("evt"), EmailID: row.ID, Type: EventQueued}); err != nil {
+			return Email{}, fmt.Errorf("email: record queued: %w", err)
+		}
+	} else {
+		status, err := simulate(ctx, q, sc, row, in.recipients)
+		if err != nil {
+			return Email{}, fmt.Errorf("email: record events: %w", err)
+		}
+		if row, err = q.SetEmailStatus(ctx, store.SetEmailStatusParams{ID: row.ID, Status: status}); err != nil {
+			return Email{}, fmt.Errorf("email: set status: %w", err)
+		}
 	}
 	events, err := q.ListEmailEvents(ctx, []string{row.ID})
 	if err != nil {
@@ -123,6 +157,39 @@ func (s *Service) Send(ctx context.Context, sc auth.Principal, p SendParams) (Em
 		return Email{}, fmt.Errorf("email: commit: %w", err)
 	}
 	return Email{Email: row, Events: events}, nil
+}
+
+// hold checks that the project may send a live message costing cost, and
+// reserves that amount from its wallet under reference. Everything happens
+// in tx, so a request that fails later leaves no hold behind.
+func hold(ctx context.Context, tx pgx.Tx, q *store.Queries, projectID string, cost int64, reference string) error {
+	// The row lock makes a project's live sends take turns, so two of them
+	// cannot both fit the same remaining daily allowance.
+	proj, err := q.LockProjectForSending(ctx, projectID)
+	if err != nil {
+		return fmt.Errorf("email: lock project: %w", err)
+	}
+	if proj.LiveEnabledAt == nil {
+		return fault.ErrProjectNotLive
+	}
+	spent, err := q.LiveEmailSpendToday(ctx, projectID)
+	if err != nil {
+		return fmt.Errorf("email: read today's spend: %w", err)
+	}
+	if spent+cost > proj.DailySpendCapMicros {
+		return fault.ErrSpendCapReached
+	}
+	if cost == 0 {
+		return nil
+	}
+	err = ledger.Reserve(ctx, tx, projectID, cost, reference)
+	if errors.Is(err, ledger.ErrInsufficientFunds) {
+		return fault.ErrInsufficientBalance
+	}
+	if err != nil {
+		return fmt.Errorf("email: reserve: %w", err)
+	}
+	return nil
 }
 
 // Get returns one email.
@@ -212,10 +279,17 @@ type Complaint struct {
 	Suggestion string `json:"suggestion"`
 }
 
+// Failure explains why an email was never sent. It was not charged.
+type Failure struct {
+	Reason     string `json:"reason"`
+	Suggestion string `json:"suggestion"`
+}
+
 // Detail is the structured part of an event, stored as JSON.
 type Detail struct {
 	Bounce    *Bounce    `json:"bounce,omitempty"`
 	Complaint *Complaint `json:"complaint,omitempty"`
+	Failure   *Failure   `json:"failure,omitempty"`
 }
 
 // simulate writes what test mode makes happen to an email: each step is

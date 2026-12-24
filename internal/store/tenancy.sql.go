@@ -7,6 +7,7 @@ package store
 
 import (
 	"context"
+	"time"
 )
 
 const createOrganization = `-- name: CreateOrganization :one
@@ -30,7 +31,7 @@ func (q *Queries) CreateOrganization(ctx context.Context, arg CreateOrganization
 const createProject = `-- name: CreateProject :one
 INSERT INTO projects (id, organization_id, name)
 VALUES ($1, $2, $3)
-RETURNING id, organization_id, name, created_at, allowed_countries
+RETURNING id, organization_id, name, created_at, allowed_countries, live_enabled_at, daily_spend_cap_micros
 `
 
 type CreateProjectParams struct {
@@ -48,6 +49,54 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 		&i.Name,
 		&i.CreatedAt,
 		&i.AllowedCountries,
+		&i.LiveEnabledAt,
+		&i.DailySpendCapMicros,
 	)
+	return i, err
+}
+
+const enableProjectLive = `-- name: EnableProjectLive :execrows
+UPDATE projects SET live_enabled_at = coalesce(live_enabled_at, now()) WHERE id = $1
+`
+
+func (q *Queries) EnableProjectLive(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, enableProjectLive, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getProjectSending = `-- name: GetProjectSending :one
+SELECT live_enabled_at, daily_spend_cap_micros FROM projects WHERE id = $1
+`
+
+type GetProjectSendingRow struct {
+	LiveEnabledAt       *time.Time
+	DailySpendCapMicros int64
+}
+
+func (q *Queries) GetProjectSending(ctx context.Context, id string) (GetProjectSendingRow, error) {
+	row := q.db.QueryRow(ctx, getProjectSending, id)
+	var i GetProjectSendingRow
+	err := row.Scan(&i.LiveEnabledAt, &i.DailySpendCapMicros)
+	return i, err
+}
+
+const lockProjectForSending = `-- name: LockProjectForSending :one
+SELECT live_enabled_at, daily_spend_cap_micros FROM projects WHERE id = $1 FOR UPDATE
+`
+
+type LockProjectForSendingRow struct {
+	LiveEnabledAt       *time.Time
+	DailySpendCapMicros int64
+}
+
+// Locks the project row so two live sends cannot both pass the daily spend
+// check with the same remaining allowance.
+func (q *Queries) LockProjectForSending(ctx context.Context, id string) (LockProjectForSendingRow, error) {
+	row := q.db.QueryRow(ctx, lockProjectForSending, id)
+	var i LockProjectForSendingRow
+	err := row.Scan(&i.LiveEnabledAt, &i.DailySpendCapMicros)
 	return i, err
 }

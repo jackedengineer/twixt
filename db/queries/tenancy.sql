@@ -7,3 +7,14 @@ RETURNING *;
 INSERT INTO projects (id, organization_id, name)
 VALUES ($1, $2, $3)
 RETURNING *;
+
+-- name: LockProjectForSending :one
+-- Locks the project row so two live sends cannot both pass the daily spend
+-- check with the same remaining allowance.
+SELECT live_enabled_at, daily_spend_cap_micros FROM projects WHERE id = $1 FOR UPDATE;
+
+-- name: GetProjectSending :one
+SELECT live_enabled_at, daily_spend_cap_micros FROM projects WHERE id = $1;
+
+-- name: EnableProjectLive :execrows
+UPDATE projects SET live_enabled_at = coalesce(live_enabled_at, now()) WHERE id = $1;

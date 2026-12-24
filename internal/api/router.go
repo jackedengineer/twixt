@@ -38,7 +38,8 @@ type Deps struct {
 	Webhooks *webhook.Service
 	// Sessions signs people in to the dashboard. Nil disables its routes.
 	Sessions *session.Service
-	// Queries is direct database access for dashboard-only resources.
+	// Queries is direct database access for the balance and for
+	// dashboard-only resources.
 	Queries *store.Queries
 	// Dashboard configures the dashboard routes.
 	Dashboard DashboardOptions
@@ -123,6 +124,8 @@ func resources(r chi.Router, d Deps, sending bool) {
 	}
 	r.Get("/verifications", v.list)
 	r.Get("/verifications/{id}", v.get)
+
+	r.Get("/balance", balance{q: d.Queries, log: d.Log}.get)
 
 	r.Get("/emails", e.list)
 	r.Get("/emails/{id}", e.get)

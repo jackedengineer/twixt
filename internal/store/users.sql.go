@@ -83,7 +83,7 @@ func (q *Queries) DeleteSessionByHash(ctx context.Context, tokenHash []byte) err
 }
 
 const getProjectForUser = `-- name: GetProjectForUser :one
-SELECT p.id, p.organization_id, p.name, p.created_at, p.allowed_countries FROM projects p
+SELECT p.id, p.organization_id, p.name, p.created_at, p.allowed_countries, p.live_enabled_at, p.daily_spend_cap_micros FROM projects p
 JOIN organization_members m ON m.organization_id = p.organization_id
 WHERE p.id = $1 AND m.user_id = $2
 `
@@ -104,6 +104,8 @@ func (q *Queries) GetProjectForUser(ctx context.Context, arg GetProjectForUserPa
 		&i.Name,
 		&i.CreatedAt,
 		&i.AllowedCountries,
+		&i.LiveEnabledAt,
+		&i.DailySpendCapMicros,
 	)
 	return i, err
 }
@@ -160,7 +162,7 @@ func (q *Queries) GetUserByIdentity(ctx context.Context, arg GetUserByIdentityPa
 }
 
 const listProjectsForUser = `-- name: ListProjectsForUser :many
-SELECT p.id, p.organization_id, p.name, p.created_at, p.allowed_countries FROM projects p
+SELECT p.id, p.organization_id, p.name, p.created_at, p.allowed_countries, p.live_enabled_at, p.daily_spend_cap_micros FROM projects p
 JOIN organization_members m ON m.organization_id = p.organization_id
 WHERE m.user_id = $1
 ORDER BY p.created_at, p.id
@@ -181,6 +183,8 @@ func (q *Queries) ListProjectsForUser(ctx context.Context, userID string) ([]Pro
 			&i.Name,
 			&i.CreatedAt,
 			&i.AllowedCountries,
+			&i.LiveEnabledAt,
+			&i.DailySpendCapMicros,
 		); err != nil {
 			return nil, err
 		}

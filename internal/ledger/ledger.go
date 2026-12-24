@@ -66,7 +66,12 @@ type Balance struct {
 
 // GetBalance returns the project's current balance.
 func GetBalance(ctx context.Context, db store.DBTX, projectID string) (Balance, error) {
-	rows, err := store.New(db).GetProjectLedgerAccounts(ctx, &projectID)
+	return BalanceOf(ctx, store.New(db), projectID)
+}
+
+// BalanceOf returns the project's current balance, read through q.
+func BalanceOf(ctx context.Context, q *store.Queries, projectID string) (Balance, error) {
+	rows, err := q.GetProjectLedgerAccounts(ctx, &projectID)
 	if err != nil {
 		return Balance{}, fmt.Errorf("ledger: read balance: %w", err)
 	}
