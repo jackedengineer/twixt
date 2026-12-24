@@ -9,6 +9,17 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 
 ### Added
 
+- Live email. A project approved for live sending can send real email with
+  a live key. The cost, per recipient, is held from the wallet when the
+  email is queued, charged when the mail provider accepts it and returned
+  if the email fails. `email.failed` says why an email was not sent.
+- `GET /v1/balance`: what the wallet holds, what is reserved, today's live
+  spend and the daily spend limit.
+- A daily spend limit per project, 500 rupees by default. A message that
+  would exceed it is refused with `daily_spend_limit_reached`.
+- Emails have a `cost`.
+- Errors `project_not_live`, `insufficient_balance` (type `payment_error`)
+  and `daily_spend_limit_reached`.
 - Verification API, in test mode: `POST /v1/verifications` sends a one-time
   code by SMS, WhatsApp or email with fallback between them, and
   `POST /v1/verifications/{id}/check` checks it. Also retrieve, list, resend
