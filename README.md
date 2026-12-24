@@ -141,7 +141,7 @@ The full contract is in [`api/openapi.yaml`](api/openapi.yaml).
 | ✅ | Suppression list: hard bounces and complaints are added automatically and refused afterwards |
 | ✅ | Signed webhooks, retried for three days, with delivery status per event |
 | ⏳ | Webhook replay, secret rotation and failure alerts |
-| 🚧 | Dashboard: quickstart, messages with timelines, API keys, domains, webhooks, wallet |
+| 🚧 | Dashboard: quickstart, messages with timelines, API keys, domains, suppressions, webhooks, wallet |
 | ⏳ | CLI and SDKs |
 
 ✅ done · 🚧 in progress · ⏳ planned
