@@ -5,47 +5,17 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/jackedengineer/twixt/internal/email"
 	"github.com/jackedengineer/twixt/internal/fault"
 	"github.com/jackedengineer/twixt/internal/httpx"
-	"github.com/jackedengineer/twixt/internal/metadata"
 )
 
 type emails struct {
 	svc *email.Service
 	log *slog.Logger
-}
-
-type emailEventJSON struct {
-	ID         string           `json:"id"`
-	Object     string           `json:"object"`
-	Type       string           `json:"type"`
-	Recipient  *string          `json:"recipient"`
-	Bounce     *email.Bounce    `json:"bounce,omitempty"`
-	Complaint  *email.Complaint `json:"complaint,omitempty"`
-	OccurredAt time.Time        `json:"occurred_at"`
-}
-
-type emailJSON struct {
-	ID        string            `json:"id"`
-	Object    string            `json:"object"`
-	Mode      string            `json:"mode"`
-	Status    string            `json:"status"`
-	From      string            `json:"from"`
-	To        []string          `json:"to"`
-	Cc        []string          `json:"cc"`
-	Bcc       []string          `json:"bcc"`
-	ReplyTo   []string          `json:"reply_to"`
-	Subject   string            `json:"subject"`
-	Tags      []string          `json:"tags"`
-	Metadata  map[string]string `json:"metadata"`
-	Events    []emailEventJSON  `json:"events"`
-	CreatedAt time.Time         `json:"created_at"`
-	UpdatedAt time.Time         `json:"updated_at"`
 }
 
 type emailContentJSON struct {
@@ -57,9 +27,9 @@ type emailContentJSON struct {
 }
 
 type emailListJSON struct {
-	Object  string      `json:"object"`
-	Data    []emailJSON `json:"data"`
-	HasMore bool        `json:"has_more"`
+	Object  string       `json:"object"`
+	Data    []email.Wire `json:"data"`
+	HasMore bool         `json:"has_more"`
 }
 
 func (h emails) send(w http.ResponseWriter, r *http.Request) {
@@ -100,7 +70,7 @@ func (h emails) send(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusCreated, emailToJSON(e))
+	httpx.WriteJSON(w, http.StatusCreated, email.ToWire(e))
 }
 
 func (h emails) get(w http.ResponseWriter, r *http.Request) {
@@ -109,7 +79,7 @@ func (h emails) get(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, emailToJSON(e))
+	httpx.WriteJSON(w, http.StatusOK, email.ToWire(e))
 }
 
 // content returns the body separately from the email object, so listing
@@ -143,9 +113,9 @@ func (h emails) list(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	out := emailListJSON{Object: "list", Data: make([]emailJSON, len(page)), HasMore: hasMore}
+	out := emailListJSON{Object: "list", Data: make([]email.Wire, len(page)), HasMore: hasMore}
 	for i, e := range page {
-		out.Data[i] = emailToJSON(e)
+		out.Data[i] = email.ToWire(e)
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
 }
@@ -180,24 +150,4 @@ func stringOrList(raw json.RawMessage, param string) ([]string, *fault.Input) {
 	return nil, &fault.Input{Code: "parameter_invalid", Param: param,
 		Message:    param + " must be an email address or an array of email addresses.",
 		Suggestion: `Send "asha@example.com" or ["asha@example.com", "ravi@example.com"].`}
-}
-
-func emailToJSON(e email.Email) emailJSON {
-	out := emailJSON{
-		ID: e.ID, Object: "email", Mode: e.Mode, Status: e.Status,
-		From: e.FromAddress, To: e.ToAddresses, Cc: e.Cc, Bcc: e.Bcc, ReplyTo: e.ReplyTo,
-		Subject: e.Subject, Tags: e.Tags, Metadata: metadata.Decode(e.Metadata),
-		Events:    make([]emailEventJSON, len(e.Events)),
-		CreatedAt: e.CreatedAt, UpdatedAt: e.UpdatedAt,
-	}
-	for i, ev := range e.Events {
-		j := emailEventJSON{ID: ev.ID, Object: "email_event", Type: ev.Type, Recipient: ev.Recipient, OccurredAt: ev.OccurredAt}
-		if len(ev.Detail) > 0 {
-			var d email.Detail
-			_ = json.Unmarshal(ev.Detail, &d) // written by the email package
-			j.Bounce, j.Complaint = d.Bounce, d.Complaint
-		}
-		out.Events[i] = j
-	}
-	return out
 }
