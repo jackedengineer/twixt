@@ -1,0 +1,38 @@
+-- name: UpsertUser :one
+-- Returns the user with this email, creating them if needed. The no-op
+-- update makes RETURNING yield the existing row.
+INSERT INTO users (id, email, name) VALUES ($1, $2, $3)
+ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email
+RETURNING *;
+
+-- name: AddOrganizationMember :exec
+INSERT INTO organization_members (organization_id, user_id) VALUES ($1, $2)
+ON CONFLICT DO NOTHING;
+
+-- name: CreateSession :exec
+INSERT INTO sessions (id, token_hash, user_id, expires_at) VALUES ($1, $2, $3, $4);
+
+-- name: GetSessionByHash :one
+SELECT s.id, s.expires_at, u.id AS user_id, u.email, u.name
+FROM sessions s
+JOIN users u ON u.id = s.user_id
+WHERE s.token_hash = $1 AND s.expires_at > now();
+
+-- name: DeleteSessionByHash :exec
+DELETE FROM sessions WHERE token_hash = $1;
+
+-- name: DeleteExpiredSessions :execrows
+DELETE FROM sessions WHERE expires_at <= now();
+
+-- name: ListProjectsForUser :many
+SELECT p.* FROM projects p
+JOIN organization_members m ON m.organization_id = p.organization_id
+WHERE m.user_id = $1
+ORDER BY p.created_at, p.id;
+
+-- name: GetProjectForUser :one
+-- The membership join is the access check: a project the user cannot reach
+-- is indistinguishable from one that does not exist.
+SELECT p.* FROM projects p
+JOIN organization_members m ON m.organization_id = p.organization_id
+WHERE p.id = $1 AND m.user_id = $2;

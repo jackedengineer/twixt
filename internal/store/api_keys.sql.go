@@ -10,6 +10,22 @@ import (
 	"time"
 )
 
+const countActiveAPIKeys = `-- name: CountActiveAPIKeys :one
+SELECT count(*) FROM api_keys WHERE project_id = $1 AND mode = $2 AND revoked_at IS NULL
+`
+
+type CountActiveAPIKeysParams struct {
+	ProjectID string
+	Mode      string
+}
+
+func (q *Queries) CountActiveAPIKeys(ctx context.Context, arg CountActiveAPIKeysParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countActiveAPIKeys, arg.ProjectID, arg.Mode)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createAPIKey = `-- name: CreateAPIKey :one
 INSERT INTO api_keys (id, project_id, name, mode, key_hash, last_four)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -90,6 +106,58 @@ func (q *Queries) GetAPIKeyByHash(ctx context.Context, keyHash []byte) (GetAPIKe
 	return i, err
 }
 
+const listAPIKeys = `-- name: ListAPIKeys :many
+SELECT id, project_id, name, mode, last_four, created_at, last_used_at, revoked_at
+FROM api_keys
+WHERE project_id = $1 AND mode = $2
+ORDER BY created_at DESC, id DESC
+`
+
+type ListAPIKeysParams struct {
+	ProjectID string
+	Mode      string
+}
+
+type ListAPIKeysRow struct {
+	ID         string
+	ProjectID  string
+	Name       string
+	Mode       string
+	LastFour   string
+	CreatedAt  time.Time
+	LastUsedAt *time.Time
+	RevokedAt  *time.Time
+}
+
+func (q *Queries) ListAPIKeys(ctx context.Context, arg ListAPIKeysParams) ([]ListAPIKeysRow, error) {
+	rows, err := q.db.Query(ctx, listAPIKeys, arg.ProjectID, arg.Mode)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAPIKeysRow
+	for rows.Next() {
+		var i ListAPIKeysRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.Name,
+			&i.Mode,
+			&i.LastFour,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+			&i.RevokedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const revokeAPIKey = `-- name: RevokeAPIKey :execrows
 UPDATE api_keys
 SET revoked_at = now()
@@ -109,6 +177,47 @@ func (q *Queries) RevokeAPIKey(ctx context.Context, arg RevokeAPIKeyParams) (int
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const revokeProjectAPIKey = `-- name: RevokeProjectAPIKey :one
+UPDATE api_keys
+SET revoked_at = COALESCE(revoked_at, now())
+WHERE id = $1 AND project_id = $2 AND mode = $3
+RETURNING id, project_id, name, mode, last_four, created_at, last_used_at, revoked_at
+`
+
+type RevokeProjectAPIKeyParams struct {
+	ID        string
+	ProjectID string
+	Mode      string
+}
+
+type RevokeProjectAPIKeyRow struct {
+	ID         string
+	ProjectID  string
+	Name       string
+	Mode       string
+	LastFour   string
+	CreatedAt  time.Time
+	LastUsedAt *time.Time
+	RevokedAt  *time.Time
+}
+
+// Revoking twice keeps the first revocation time.
+func (q *Queries) RevokeProjectAPIKey(ctx context.Context, arg RevokeProjectAPIKeyParams) (RevokeProjectAPIKeyRow, error) {
+	row := q.db.QueryRow(ctx, revokeProjectAPIKey, arg.ID, arg.ProjectID, arg.Mode)
+	var i RevokeProjectAPIKeyRow
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.Name,
+		&i.Mode,
+		&i.LastFour,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+		&i.RevokedAt,
+	)
+	return i, err
 }
 
 const touchAPIKey = `-- name: TouchAPIKey :exec

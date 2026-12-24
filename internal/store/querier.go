@@ -10,6 +10,7 @@ import (
 )
 
 type Querier interface {
+	AddOrganizationMember(ctx context.Context, arg AddOrganizationMemberParams) error
 	// Claims deliveries by pushing their next attempt into the future. If the
 	// worker dies mid-request the lease lapses and the delivery is tried again:
 	// at-least-once, never lost.
@@ -25,6 +26,7 @@ type Querier interface {
 	// locked_at guards against finishing a claim that was since taken over.
 	CompleteIdempotencyKey(ctx context.Context, arg CompleteIdempotencyKeyParams) error
 	CompleteWebhookDelivery(ctx context.Context, arg CompleteWebhookDeliveryParams) error
+	CountActiveAPIKeys(ctx context.Context, arg CountActiveAPIKeysParams) (int64, error)
 	// Messages actually sent to either address in the last hour, across every
 	// verification in the project.
 	CountRecentSendsToRecipient(ctx context.Context, arg CountRecentSendsToRecipientParams) (int64, error)
@@ -41,12 +43,15 @@ type Querier interface {
 	CreateLedgerTransaction(ctx context.Context, arg CreateLedgerTransactionParams) (string, error)
 	CreateOrganization(ctx context.Context, arg CreateOrganizationParams) (Organization, error)
 	CreateProject(ctx context.Context, arg CreateProjectParams) (Project, error)
+	CreateSession(ctx context.Context, arg CreateSessionParams) error
 	// Returns no row when the recipient already has a pending verification.
 	CreateVerification(ctx context.Context, arg CreateVerificationParams) (Verification, error)
 	CreateVerificationAttempt(ctx context.Context, arg CreateVerificationAttemptParams) error
 	CreateWebhookDelivery(ctx context.Context, arg CreateWebhookDeliveryParams) error
 	CreateWebhookEndpoint(ctx context.Context, arg CreateWebhookEndpointParams) (WebhookEndpoint, error)
 	DeleteExpiredIdempotencyKeys(ctx context.Context) (int64, error)
+	DeleteExpiredSessions(ctx context.Context) (int64, error)
+	DeleteSessionByHash(ctx context.Context, tokenHash []byte) error
 	DeleteWebhookEndpoint(ctx context.Context, arg DeleteWebhookEndpointParams) (int64, error)
 	DisableWebhookEndpoint(ctx context.Context, arg DisableWebhookEndpointParams) error
 	EndVerification(ctx context.Context, arg EndVerificationParams) (Verification, error)
@@ -65,16 +70,22 @@ type Querier interface {
 	GetLedgerTransactionAmount(ctx context.Context, arg GetLedgerTransactionAmountParams) (int64, error)
 	GetPendingVerificationForRecipient(ctx context.Context, arg GetPendingVerificationForRecipientParams) (Verification, error)
 	GetProjectAllowedCountries(ctx context.Context, id string) ([]string, error)
+	// The membership join is the access check: a project the user cannot reach
+	// is indistinguishable from one that does not exist.
+	GetProjectForUser(ctx context.Context, arg GetProjectForUserParams) (Project, error)
 	GetProjectLedgerAccounts(ctx context.Context, projectID *string) ([]GetProjectLedgerAccountsRow, error)
+	GetSessionByHash(ctx context.Context, tokenHash []byte) (GetSessionByHashRow, error)
 	GetVerification(ctx context.Context, arg GetVerificationParams) (Verification, error)
 	GetVerificationForUpdate(ctx context.Context, arg GetVerificationForUpdateParams) (Verification, error)
 	GetWebhookDeliveryTarget(ctx context.Context, id string) (GetWebhookDeliveryTargetRow, error)
 	GetWebhookEndpoint(ctx context.Context, arg GetWebhookEndpointParams) (WebhookEndpoint, error)
+	ListAPIKeys(ctx context.Context, arg ListAPIKeysParams) ([]ListAPIKeysRow, error)
 	ListEmailEvents(ctx context.Context, emailIds []string) ([]EmailEvent, error)
 	ListEmails(ctx context.Context, arg ListEmailsParams) ([]Email, error)
 	// Endpoints that should receive an event of this type.
 	ListEndpointsForEvent(ctx context.Context, arg ListEndpointsForEventParams) ([]WebhookEndpoint, error)
 	ListEvents(ctx context.Context, arg ListEventsParams) ([]Event, error)
+	ListProjectsForUser(ctx context.Context, userID string) ([]Project, error)
 	ListVerificationAttempts(ctx context.Context, verificationIds []string) ([]VerificationAttempt, error)
 	ListVerifications(ctx context.Context, arg ListVerificationsParams) ([]Verification, error)
 	ListWebhookDeliveriesForEvents(ctx context.Context, eventIds []string) ([]WebhookDelivery, error)
@@ -87,11 +98,16 @@ type Querier interface {
 	ReleaseIdempotencyKey(ctx context.Context, arg ReleaseIdempotencyKeyParams) error
 	RescheduleWebhookDelivery(ctx context.Context, arg RescheduleWebhookDeliveryParams) error
 	RevokeAPIKey(ctx context.Context, arg RevokeAPIKeyParams) (int64, error)
+	// Revoking twice keeps the first revocation time.
+	RevokeProjectAPIKey(ctx context.Context, arg RevokeProjectAPIKeyParams) (RevokeProjectAPIKeyRow, error)
 	SetEmailStatus(ctx context.Context, arg SetEmailStatusParams) (Email, error)
 	SumLedgerEntries(ctx context.Context) (int64, error)
 	// Records use at most once a minute per key so authentication does not turn
 	// every request into a write.
 	TouchAPIKey(ctx context.Context, id string) error
+	// Returns the user with this email, creating them if needed. The no-op
+	// update makes RETURNING yield the existing row.
+	UpsertUser(ctx context.Context, arg UpsertUserParams) (User, error)
 }
 
 var _ Querier = (*Queries)(nil)
