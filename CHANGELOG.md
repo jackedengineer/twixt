@@ -15,3 +15,7 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
   for what to do next, a `doc_url` and a `request_id`.
 - `Twixt-Request-Id` header on every response.
 - `GET /healthz` and `GET /readyz` for liveness and readiness checks.
+- `Idempotency-Key` header on every `POST`. A retry with the same key and
+  body returns the original response with `Idempotent-Replayed: true`; a
+  duplicate that arrives mid-flight gets `409`, and a key reused with a
+  different body gets `422`. Keys are remembered for 24 hours.

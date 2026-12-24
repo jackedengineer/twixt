@@ -10,6 +10,24 @@ info:
     and are never charged. Every response carries a `Twixt-Request-Id` header.
 
     All errors share one shape; see the `Error` schema.
+
+    ## Idempotency
+
+    Every `POST` accepts an `Idempotency-Key` header. Generate one key per
+    operation and send the same key on every retry of it.
+
+    - The first request runs. Its response is stored for 24 hours.
+    - A retry with the same key and the same body returns the stored
+      response, with the header `Idempotent-Replayed: true`. Nothing runs
+      twice.
+    - A retry that arrives while the first request is still running returns
+      `409 idempotency_request_in_progress`. Wait and retry with the same key.
+    - The same key with a different body returns
+      `422 idempotency_key_reused`.
+    - Responses with a 5xx status are not stored, so the same key can be
+      retried safely after a server error.
+
+    Keys are scoped to a project and to test or live mode.
 servers:
   - url: https://api.twixt.in
 security:
@@ -71,7 +89,53 @@ components:
       type: http
       scheme: bearer
       description: A secret key starting with `sk_test_` or `sk_live_`.
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: |
+        A unique value for this operation, 1 to 255 printable ASCII
+        characters. A UUID is ideal. Reuse it only to retry the same request.
+      schema: { type: string, minLength: 1, maxLength: 255 }
+      example: 6f1c2a9e-3b7d-4e0a-9c55-0d8e2b1f7a43
+  headers:
+    IdempotentReplayed:
+      description: Present and `true` when the response was served from a stored result.
+      schema: { type: string, enum: ["true"] }
   responses:
+    IdempotencyInProgress:
+      description: A request with this key is still being processed.
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying.
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            error:
+              type: idempotency_error
+              code: idempotency_request_in_progress
+              message: A request with this Idempotency-Key is still being processed.
+              param: Idempotency-Key
+              suggestion: Wait a moment and retry with the same key; you will receive the original response.
+              doc_url: https://twixt.in/docs/errors/idempotency_request_in_progress
+              request_id: req_xg3k82w5rmf5jr1f941n4svf
+    IdempotencyKeyReused:
+      description: The key was already used with a different request.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            error:
+              type: idempotency_error
+              code: idempotency_key_reused
+              message: This Idempotency-Key was already used with a different request.
+              param: Idempotency-Key
+              suggestion: Generate a new key for a new operation. Reuse a key only to retry the exact same request.
+              doc_url: https://twixt.in/docs/errors/idempotency_key_reused
+              request_id: req_xg3k82w5rmf5jr1f941n4svf
     Unauthorized:
       description: The key is missing, invalid or revoked.
       content:
@@ -112,7 +176,7 @@ components:
         type:
           type: string
           description: Broad category, for coarse handling.
-          enum: [invalid_request_error, authentication_error, not_found_error, rate_limit_error, api_error]
+          enum: [invalid_request_error, authentication_error, not_found_error, rate_limit_error, idempotency_error, api_error]
         code:
           type: string
           description: Stable, specific identifier. Branch on this.

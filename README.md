@@ -77,7 +77,7 @@ The full contract is in [`api/openapi.yaml`](api/openapi.yaml).
 | ✅ | Secret keys in test and live modes, stored only as hashes |
 | ✅ | Authentication and tenant isolation |
 | ✅ | One error format with stable codes and suggestions |
-| 🚧 | Idempotency keys on every write |
+| ✅ | Idempotency keys on every write |
 | 🚧 | Message and event model with per-message timelines |
 | ⏳ | Verification API: SMS, WhatsApp and email with fallback |
 | ⏳ | Transactional email API with domain verification |
