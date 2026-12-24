@@ -85,7 +85,7 @@ const usage = `usage: twixt <command>
 // admin runs an operator action. These stand in for the go-live review and
 // for payments until those exist; each is safe to repeat.
 func admin(ctx context.Context, log *slog.Logger, cfg config.Config, args []string) error {
-	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	pool, err := db.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return fmt.Errorf("database: %w", err)
 	}
@@ -164,7 +164,7 @@ func emailSender(ctx context.Context, cfg config.Config) (email.Sender, error) {
 }
 
 func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
-	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	pool, err := db.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return fmt.Errorf("database: %w", err)
 	}
@@ -243,7 +243,7 @@ func newHandler(log *slog.Logger, pool *pgxpool.Pool, cfg config.Config, domains
 // webhooks and expires verifications nobody has asked about. Any number of workers can run at
 // once; they share the load without repeating each other's work.
 func work(ctx context.Context, log *slog.Logger, cfg config.Config) error {
-	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	pool, err := db.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return fmt.Errorf("database: %w", err)
 	}
@@ -300,7 +300,7 @@ func seed(ctx context.Context, cfg config.Config) error {
 	if cfg.Env != config.Development {
 		return errors.New("seed only runs when TWIXT_ENV=development")
 	}
-	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	pool, err := db.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err
 	}

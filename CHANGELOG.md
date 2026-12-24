@@ -18,6 +18,11 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
   short while. A key already working from that address is unaffected.
 - Sign-in attempts are limited per address and dashboard requests per user.
 
+### Fixed
+
+- Timestamps are always UTC and end in `Z`. A server running in another
+  time zone returned them with its own offset, such as `+05:30`.
+
 ## [0.1.0] - 2026-12-24
 
 The first tagged version. Test mode is complete for verification and
