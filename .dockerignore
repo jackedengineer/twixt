@@ -1,0 +1,10 @@
+# The build context is an allowlist: nothing reaches the image builder
+# unless it is named here. A new secrets file or private note cannot leak
+# into an image by being forgotten.
+*
+!go.mod
+!go.sum
+!cmd/
+!internal/
+!db/
+**/*_test.go

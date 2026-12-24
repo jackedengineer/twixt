@@ -17,6 +17,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 - An address that keeps sending a missing or invalid key is refused for a
   short while. A key already working from that address is unaffected.
 - Sign-in attempts are limited per address and dashboard requests per user.
+- A container image, built with `make image`. One image runs the API, the
+  worker and migrations; it is about 33 MB, has no shell and runs as an
+  unprivileged user.
 - `/healthz` reports the `version` of the build that answered, and
   `twixt version` prints it.
 - `ip_address` on `POST /v1/verifications`: the end user's address. One

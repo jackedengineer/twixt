@@ -2,7 +2,7 @@ DATABASE_URL ?= postgres://twixt:twixt_dev@localhost:54329/twixt?sslmode=disable
 TEST_DATABASE_URL ?= postgres://twixt:twixt_dev@localhost:54329/twixt_test?sslmode=disable
 export DATABASE_URL
 
-.PHONY: up down migrate seed run worker gen test vet lint check e2e
+.PHONY: up down migrate seed run worker gen test vet lint check e2e image
 
 up: ## start local Postgres
 	docker compose up -d --wait
@@ -42,3 +42,6 @@ check: vet lint test
 # Uses the API and dev server already running, or starts them.
 e2e:
 	cd web && pnpm e2e
+
+image: ## build the production image as twixt:local
+	docker build --build-arg VERSION="$$(git describe --tags --always --dirty)" -t twixt:local .
