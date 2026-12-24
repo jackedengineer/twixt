@@ -17,9 +17,11 @@ coverage.*
 .idea/
 .vscode/
 
-# Web dashboard
+# Web dashboard and public site
 node_modules/
 /web/dist/
+/site/dist/
+/site/.astro/
 
 # Browser tests
 /web/test-results/

@@ -1,0 +1,44 @@
+/*
+  The same tokens as the dashboard (web/src/styles.css): one accent, one
+  cool grey scale. Keep the two files in step.
+*/
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+:root {
+  --bg: #fcfcfb;
+  --surface: #ffffff;
+  --sunken: #f4f5f4;
+  --border: #e3e6e5;
+  --border-strong: #cdd2d1;
+  --text: #161a1a;
+  --muted: #5b6564;
+  --accent: #0f766e;
+  --accent-hover: #0c5f59;
+  --on-accent: #ffffff;
+  --ok: #177a45;
+  --strip-bg: #fdf3dc;
+  --strip-text: #6b3d04;
+  --strip-border: #f0dba8;
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1011;
+    --surface: #151819;
+    --sunken: #0a0c0c;
+    --border: #262b2b;
+    --border-strong: #394040;
+    --text: #ecefee;
+    --muted: #9aa4a2;
+    --accent: #4fc6b7;
+    --accent-hover: #6fd6c9;
+    --on-accent: #06201d;
+    --ok: #5fcf92;
+    --strip-bg: #2a2110;
+    --strip-text: #f0cf8d;
+    --strip-border: #45361a;
+  }
+}

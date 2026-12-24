@@ -1,0 +1,296 @@
+[
+  {
+    "code": "api_key_limit_reached",
+    "type": "conflict_error",
+    "status": 409,
+    "meaning": "The project already has 20 active API keys in this mode, which is the most it can have. This is returned by the dashboard, not by /v1.",
+    "fix": "Revoke a key you no longer use, then create the new one."
+  },
+  {
+    "code": "api_key_not_found",
+    "type": "not_found_error",
+    "status": 404,
+    "meaning": "No API key with this id exists in this project and mode. This is returned by the dashboard, not by /v1.",
+    "fix": "Check that you are looking at the right mode. Test and live mode have separate keys."
+  },
+  {
+    "code": "daily_spend_limit_reached",
+    "type": "rate_limit_error",
+    "status": 429,
+    "meaning": "This live message would take today's spend over the project's daily limit. Nothing was stored, sent or charged.",
+    "fix": "Wait for the limit to reset at midnight India time, then send again with a new Idempotency-Key. If you did not expect this much traffic, check for abuse of your sign-up or sending flow."
+  },
+  {
+    "code": "domain_limit_reached",
+    "type": "conflict_error",
+    "status": 409,
+    "meaning": "The project already has 10 sending domains in this mode, which is the most it can have.",
+    "fix": "Delete a domain you no longer send from with DELETE /v1/domains/{id}, then try again."
+  },
+  {
+    "code": "domain_not_found",
+    "type": "not_found_error",
+    "status": 404,
+    "meaning": "No sending domain with this id exists in this project and mode.",
+    "fix": "List your domains with GET /v1/domains. Test and live mode have separate domains."
+  },
+  {
+    "code": "domain_not_verified",
+    "type": "invalid_request_error",
+    "status": 400,
+    "meaning": "The from address of a live email is not on a verified sending domain of this project. Nothing was stored, sent or charged.",
+    "fix": "Add the domain with POST /v1/domains, publish the DNS records it returns, then call POST /v1/domains/{id}/verify. GET /v1/domains shows each domain's status."
+  },
+  {
+    "code": "domain_taken",
+    "type": "conflict_error",
+    "status": 409,
+    "meaning": "This domain cannot be added because it is registered to another project. A domain can belong to one project.",
+    "fix": "Delete it from the other project first, or use a subdomain such as mail.acme.example. If you do not recognise the other project, contact support."
+  },
+  {
+    "code": "email_not_found",
+    "type": "not_found_error",
+    "status": 404,
+    "meaning": "No email with this id exists in this project and mode.",
+    "fix": "Check the id, and that you are using a key for the same project and the same mode (test or live) that sent it."
+  },
+  {
+    "code": "event_not_found",
+    "type": "not_found_error",
+    "status": 404,
+    "meaning": "No event with this id exists in this project and mode.",
+    "fix": "Check the id, and that you are using a key for the same project and mode."
+  },
+  {
+    "code": "idempotency_key_reused",
+    "type": "idempotency_error",
+    "status": 422,
+    "meaning": "This Idempotency-Key was already used with a different request. The path and the exact bytes of the body must match the first request.",
+    "fix": "Generate a new key for a new operation. Reuse a key only to retry the exact same request."
+  },
+  {
+    "code": "idempotency_request_in_progress",
+    "type": "idempotency_error",
+    "status": 409,
+    "meaning": "A request with this Idempotency-Key is still being processed. This request was not run a second time.",
+    "fix": "Wait for the number of seconds in the Retry-After header and retry with the same key. You will receive the original response."
+  },
+  {
+    "code": "insufficient_balance",
+    "type": "payment_error",
+    "status": 402,
+    "meaning": "The wallet balance does not cover this live message. Nothing was stored, sent or charged.",
+    "fix": "Have money added to the wallet, then send again with a new Idempotency-Key. GET /v1/balance shows what is available."
+  },
+  {
+    "code": "internal_error",
+    "type": "api_error",
+    "status": 500,
+    "meaning": "Something went wrong on Twixt's side. The request is safe to retry.",
+    "fix": "Retry the request with the same Idempotency-Key. If it keeps failing, contact support with the request_id."
+  },
+  {
+    "code": "invalid_api_key",
+    "type": "authentication_error",
+    "status": 401,
+    "meaning": "The API key provided is not valid.",
+    "fix": "Check for a truncated or mistyped key. Keys start with sk_test_ or sk_live_ and can be created in the dashboard."
+  },
+  {
+    "code": "invalid_email",
+    "type": "invalid_request_error",
+    "status": 400,
+    "meaning": "An email address in the request is not valid. param names the field.",
+    "fix": "For a verification, send a plain address such as asha@example.com, without a display name. When sending an email, \"Asha <asha@example.com>\" also works."
+  },
+  {
+    "code": "invalid_idempotency_key",
+    "type": "invalid_request_error",
+    "status": 400,
+    "meaning": "The Idempotency-Key header is not 1 to 255 printable ASCII characters. Spaces are not allowed.",
+    "fix": "Use a UUID generated once per operation and reused on every retry of it."
+  },
+  {
+    "code": "invalid_json",
+    "type": "invalid_request_error",
+    "status": 400,
+    "meaning": "The request body is not valid JSON.",
+    "fix": "Send a single JSON object with the header Content-Type: application/json."
+  },
+  {
+    "code": "invalid_phone_number",
+    "type": "invalid_request_error",
+    "status": 400,
+    "meaning": "The phone number is not a valid number.",
+    "fix": "Send the number in E.164 format: a plus sign, the country code, then the number, for example +919876543210."
+  },
+  {
+    "code": "ip_rate_limited",
+    "type": "rate_limit_error",
+    "status": 429,
+    "meaning": "Too many verifications have been started from this ip_address in the last hour. The limit is 30 an hour in a project.",
+    "fix": "Do not retry for this user now; show them a message to try again later. If real users are being refused, check that ip_address is each end user's own address and not your server's or proxy's."
+  },
+  {
+    "code": "live_mode_unavailable",
+    "type": "permission_error",
+    "status": 403,
+    "meaning": "This cannot be sent in live mode yet. Live verifications send by email only, so one without an email address is refused; SMS and WhatsApp work in test mode only.",
+    "fix": "Use a test key (sk_test_...), which behaves like live mode but sends nothing and costs nothing. For a live verification, include to.email."
+  },
+  {
+    "code": "max_sends_reached",
+    "type": "rate_limit_error",
+    "status": 429,
+    "meaning": "This verification has sent the maximum number of messages, which is five.",
+    "fix": "Ask the user to enter a code they already received, or wait for the verification to expire and create a new one."
+  },
+  {
+    "code": "method_not_allowed",
+    "type": "invalid_request_error",
+    "status": 405,
+    "meaning": "This path does not support this HTTP method.",
+    "fix": "Check the HTTP method against the API reference."
+  },
+  {
+    "code": "missing_api_key",
+    "type": "authentication_error",
+    "status": 401,
+    "meaning": "No API key was provided.",
+    "fix": "Send your key in the Authorization header: 'Authorization: Bearer sk_test_...'."
+  },
+  {
+    "code": "origin_not_allowed",
+    "type": "permission_error",
+    "status": 403,
+    "meaning": "This request to a dashboard route did not come from the dashboard. This is never returned by /v1.",
+    "fix": "Dashboard routes are for the Twixt web app. To call Twixt from your own code, use /v1 with an API key."
+  },
+  {
+    "code": "parameter_invalid",
+    "type": "invalid_request_error",
+    "status": 400,
+    "meaning": "A parameter has the wrong type or a value that is not accepted. param names the field, and message says what is wrong with it.",
+    "fix": "Follow the suggestion in the response, which is specific to the parameter, and check the field against the API reference."
+  },
+  {
+    "code": "parameter_missing",
+    "type": "invalid_request_error",
+    "status": 400,
+    "meaning": "A required parameter was not sent. param names the field.",
+    "fix": "Add the field named in param. The suggestion in the response shows an example value."
+  },
+  {
+    "code": "parameter_unknown",
+    "type": "invalid_request_error",
+    "status": 400,
+    "meaning": "The request contains a parameter this endpoint does not accept. param names it.",
+    "fix": "Remove it or check its spelling against the API reference."
+  },
+  {
+    "code": "project_not_found",
+    "type": "not_found_error",
+    "status": 404,
+    "meaning": "No such project exists, or you do not have access to it. This is returned by the dashboard, not by /v1.",
+    "fix": "Go back to the dashboard and pick a project you belong to."
+  },
+  {
+    "code": "project_not_live",
+    "type": "permission_error",
+    "status": 403,
+    "meaning": "This project is not approved for live sending yet. Nothing was stored, sent or charged.",
+    "fix": "Keep building with a test key (sk_test_...). A person at Twixt approves each project; the live field of GET /v1/balance shows whether yours is approved."
+  },
+  {
+    "code": "rate_limit_exceeded",
+    "type": "rate_limit_error",
+    "status": 429,
+    "meaning": "Requests are arriving too fast. Either the project is over its request rate, or an address is sending many requests with a missing or invalid key. Nothing was done.",
+    "fix": "Wait for the number of seconds in the Retry-After header, then retry with the same Idempotency-Key; it was not used up. If the message mentions an invalid API key, fix the key first."
+  },
+  {
+    "code": "recipient_rate_limited",
+    "type": "rate_limit_error",
+    "status": 429,
+    "meaning": "Too many messages have been sent to this recipient in the last hour. The limit is 10 an hour across a project.",
+    "fix": "Wait before trying again. This limit protects recipients from floods and your wallet from abuse. It applies in test mode too, so automated tests should use several different recipients."
+  },
+  {
+    "code": "recipient_suppressed",
+    "type": "invalid_request_error",
+    "status": 400,
+    "meaning": "A recipient is on the project's suppression list, so the email was not sent to anyone. param names the recipient.",
+    "fix": "Remove the recipient and send again. GET /v1/suppressions?email=the-address shows why it is suppressed; delete the suppression only if you know the address now works and its owner wants your email."
+  },
+  {
+    "code": "request_too_large",
+    "type": "invalid_request_error",
+    "status": 413,
+    "meaning": "The request body is larger than this endpoint accepts.",
+    "fix": "Send a smaller body. The limit is 1 MB."
+  },
+  {
+    "code": "resend_too_soon",
+    "type": "rate_limit_error",
+    "status": 429,
+    "meaning": "A code was sent to this recipient a moment ago. Messages must be at least 30 seconds apart.",
+    "fix": "Wait until the verification's resend_available_at, or for the number of seconds in the Retry-After header, then try again with a new Idempotency-Key."
+  },
+  {
+    "code": "revoked_api_key",
+    "type": "authentication_error",
+    "status": 401,
+    "meaning": "This API key has been revoked.",
+    "fix": "Create a new key in the dashboard and update your configuration."
+  },
+  {
+    "code": "route_not_found",
+    "type": "not_found_error",
+    "status": 404,
+    "meaning": "No API route matches this method and path.",
+    "fix": "Check the path and HTTP method against the API reference."
+  },
+  {
+    "code": "session_required",
+    "type": "authentication_error",
+    "status": 401,
+    "meaning": "You are not signed in to the dashboard. This is never returned by /v1.",
+    "fix": "Sign in to the dashboard and try again."
+  },
+  {
+    "code": "suppression_not_found",
+    "type": "not_found_error",
+    "status": 404,
+    "meaning": "No suppression with this id exists in this project and mode.",
+    "fix": "Find it with GET /v1/suppressions?email=the-address. Test and live mode have separate suppressions."
+  },
+  {
+    "code": "verification_not_found",
+    "type": "not_found_error",
+    "status": 404,
+    "meaning": "No verification with this id exists in this project and mode.",
+    "fix": "Check the id, and that you are using a key for the same project and the same mode (test or live) that created it."
+  },
+  {
+    "code": "verification_not_pending",
+    "type": "conflict_error",
+    "status": 409,
+    "meaning": "This verification has already ended, so it cannot be changed.",
+    "fix": "Read the verification to see its status, or create a new one."
+  },
+  {
+    "code": "webhook_endpoint_limit_reached",
+    "type": "invalid_request_error",
+    "status": 400,
+    "meaning": "The project already has 10 webhook endpoints in this mode, which is the most it can have.",
+    "fix": "Delete an endpoint you no longer use, or route several event types to one endpoint."
+  },
+  {
+    "code": "webhook_endpoint_not_found",
+    "type": "not_found_error",
+    "status": 404,
+    "meaning": "No webhook endpoint with this id exists in this project and mode.",
+    "fix": "List your endpoints with GET /v1/webhook_endpoints. Test and live mode have separate endpoints."
+  }
+]

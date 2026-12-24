@@ -1,0 +1,13 @@
+# Read by the static host (Cloudflare Pages and Netlify share this format).
+# Scripts and styles may be inline because the docs theme inlines a few; the
+# site has no sign-in, no cookies and no forms, and loads nothing from
+# anywhere else. 'wasm-unsafe-eval' is for the search index.
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'
+  Strict-Transport-Security: max-age=63072000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+/_astro/*
+  Cache-Control: public, max-age=31536000, immutable

@@ -1,0 +1,35 @@
+---
+// One page per error code. Every error body the API returns carries a
+// doc_url that points here, so each code must have a page.
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
+import errors from "../../../data/errors.json";
+
+export function getStaticPaths() {
+  return errors.map((error) => ({ params: { code: error.code }, props: { error } }));
+}
+
+const { error } = Astro.props;
+---
+
+<StarlightPage frontmatter={{ title: error.code, description: error.meaning }}>
+  <table>
+    <tbody>
+      <tr>
+        <th scope="row">Type</th>
+        <td><code>{error.type}</code></td>
+      </tr>
+      <tr>
+        <th scope="row">HTTP status</th>
+        <td>{error.status}</td>
+      </tr>
+    </tbody>
+  </table>
+  <h2 id="what-it-means">What it means</h2>
+  <p>{error.meaning}</p>
+  <h2 id="what-to-do">What to do</h2>
+  <p>{error.fix}</p>
+  <p>
+    The response itself carries a <code>suggestion</code> written for the exact request that failed, and a
+    <code>request_id</code> to quote if you need help. See <a href="/docs/errors/">all error codes</a>.
+  </p>
+</StarlightPage>

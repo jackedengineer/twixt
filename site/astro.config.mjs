@@ -1,0 +1,56 @@
+import starlight from "@astrojs/starlight";
+import { defineConfig } from "astro/config";
+import starlightOpenAPI, { openAPISidebarGroups } from "starlight-openapi";
+
+// The public site: a landing page at /, guides under /docs, and an API
+// reference generated from the same contract the server is tested against.
+export default defineConfig({
+  site: process.env.SITE_URL ?? "https://twixt.in",
+  integrations: [
+    starlight({
+      title: "Twixt",
+      description: "Documentation for Twixt: verification codes and transactional email through one API.",
+      favicon: "/favicon.svg",
+      customCss: ["./src/styles/tokens.css", "./src/styles/starlight.css"],
+      social: [{ icon: "github", label: "GitHub", href: "https://github.com/jackedengineer/twixt" }],
+      credits: false,
+      plugins: [
+        starlightOpenAPI([
+          {
+            base: "docs/api",
+            schema: "../api/openapi.yaml",
+            sidebar: { label: "API reference", operations: { badges: true } },
+          },
+        ]),
+      ],
+      sidebar: [
+        {
+          label: "Start here",
+          items: [
+            { label: "Overview", slug: "docs" },
+            { label: "Quickstart", slug: "docs/quickstart" },
+            { label: "For coding agents", slug: "docs/agents" },
+          ],
+        },
+        {
+          label: "Guides",
+          items: [
+            { label: "Verification", slug: "docs/guides/verification" },
+            { label: "Email", slug: "docs/guides/email" },
+            { label: "Webhooks", slug: "docs/guides/webhooks" },
+            { label: "Test mode", slug: "docs/guides/test-mode" },
+            { label: "Going live", slug: "docs/guides/going-live" },
+          ],
+        },
+        {
+          label: "Reference",
+          items: [
+            { label: "Errors", link: "/docs/errors/" },
+            { label: "Limits and conventions", slug: "docs/reference/limits" },
+          ],
+        },
+        ...openAPISidebarGroups,
+      ],
+    }),
+  ],
+});
