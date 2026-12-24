@@ -8,6 +8,7 @@ import { Quickstart } from "./routes/quickstart";
 import { SignIn } from "./routes/sign-in";
 import { VerificationDetail } from "./routes/verification-detail";
 import { Domains } from "./routes/domains";
+import { Wallet } from "./routes/wallet";
 import { Webhooks } from "./routes/webhooks";
 
 /** Sends a signed-in person to their first project, in test mode. */
@@ -34,6 +35,7 @@ export const router = createBrowserRouter([
       { path: "api-keys", element: <ApiKeys /> },
       { path: "domains", element: <Domains /> },
       { path: "webhooks", element: <Webhooks /> },
+      { path: "wallet", element: <Wallet /> },
     ],
   },
   { path: "*", element: <Navigate to="/" replace /> },

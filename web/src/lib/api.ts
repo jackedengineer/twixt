@@ -188,6 +188,22 @@ export interface WebhookEndpoint {
 }
 
 /** Every event type an endpoint can subscribe to, grouped for display. */
+export interface Balance {
+  available: Money;
+  reserved: Money;
+  daily_spend_limit: Money;
+  spent_today: Money;
+  live: boolean;
+}
+
+export interface BalanceTransaction {
+  id: string;
+  type: "top_up" | "charge";
+  amount: Money;
+  reference: string;
+  created_at: string;
+}
+
 export interface Domain {
   id: string;
   name: string;
