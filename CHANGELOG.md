@@ -7,6 +7,12 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-24
+
+The first tagged version. Test mode is complete for verification and
+email. Live mode sends email and email verification codes; live SMS and
+WhatsApp are not available yet.
+
 ### Added
 
 - Dashboard: a Suppressions screen to see which addresses are blocked and
@@ -120,3 +126,6 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 
 - A live email or verification code could wait for a later pass of the
   worker when the API server's clock ran ahead of the database's.
+
+[Unreleased]: https://github.com/jackedengineer/twixt/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/jackedengineer/twixt/releases/tag/v0.1.0
