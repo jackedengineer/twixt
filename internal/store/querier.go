@@ -18,14 +18,22 @@ type Querier interface {
 	// locked_at guards against finishing a claim that was since taken over.
 	CompleteIdempotencyKey(ctx context.Context, arg CompleteIdempotencyKeyParams) error
 	CreateAPIKey(ctx context.Context, arg CreateAPIKeyParams) (CreateAPIKeyRow, error)
+	CreateLedgerEntry(ctx context.Context, arg CreateLedgerEntryParams) error
+	// Returns no row when the project has already recorded this (kind, reference).
+	CreateLedgerTransaction(ctx context.Context, arg CreateLedgerTransactionParams) (string, error)
 	CreateOrganization(ctx context.Context, arg CreateOrganizationParams) (Organization, error)
 	CreateProject(ctx context.Context, arg CreateProjectParams) (Project, error)
 	DeleteExpiredIdempotencyKeys(ctx context.Context) (int64, error)
+	EnsureProjectLedgerAccounts(ctx context.Context, arg EnsureProjectLedgerAccountsParams) error
 	GetAPIKeyByHash(ctx context.Context, keyHash []byte) (GetAPIKeyByHashRow, error)
 	GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyParams) (GetIdempotencyKeyRow, error)
+	// The amount a transaction moved into the given account.
+	GetLedgerTransactionAmount(ctx context.Context, arg GetLedgerTransactionAmountParams) (int64, error)
+	GetProjectLedgerAccounts(ctx context.Context, projectID *string) ([]GetProjectLedgerAccountsRow, error)
 	// Used when the request failed on our side, so the client may retry it.
 	ReleaseIdempotencyKey(ctx context.Context, arg ReleaseIdempotencyKeyParams) error
 	RevokeAPIKey(ctx context.Context, arg RevokeAPIKeyParams) (int64, error)
+	SumLedgerEntries(ctx context.Context) (int64, error)
 	// Records use at most once a minute per key so authentication does not turn
 	// every request into a write.
 	TouchAPIKey(ctx context.Context, id string) error
