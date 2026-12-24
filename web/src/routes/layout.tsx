@@ -1,4 +1,4 @@
-import { Globe, KeyRound, ListTree, LogOut, Rocket, WalletMinimal, Webhook } from "lucide-react";
+import { Ban, Globe, KeyRound, ListTree, LogOut, Rocket, WalletMinimal, Webhook } from "lucide-react";
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { ErrorNote } from "../components/ui";
 import type { Mode } from "../lib/api";
@@ -9,6 +9,7 @@ const nav = [
   { to: "messages", label: "Messages", icon: ListTree },
   { to: "api-keys", label: "API keys", icon: KeyRound },
   { to: "domains", label: "Domains", icon: Globe },
+  { to: "suppressions", label: "Suppressions", icon: Ban },
   { to: "webhooks", label: "Webhooks", icon: Webhook },
   { to: "wallet", label: "Wallet", icon: WalletMinimal },
 ];

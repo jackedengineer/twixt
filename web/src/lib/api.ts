@@ -204,6 +204,14 @@ export interface BalanceTransaction {
   created_at: string;
 }
 
+export interface Suppression {
+  id: string;
+  email: string;
+  reason: string;
+  email_id: string | null;
+  created_at: string;
+}
+
 export interface Domain {
   id: string;
   name: string;

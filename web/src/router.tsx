@@ -8,6 +8,7 @@ import { Quickstart } from "./routes/quickstart";
 import { SignIn } from "./routes/sign-in";
 import { VerificationDetail } from "./routes/verification-detail";
 import { Domains } from "./routes/domains";
+import { Suppressions } from "./routes/suppressions";
 import { Wallet } from "./routes/wallet";
 import { Webhooks } from "./routes/webhooks";
 
@@ -34,6 +35,7 @@ export const router = createBrowserRouter([
       { path: "messages/emails/:id", element: <EmailDetail /> },
       { path: "api-keys", element: <ApiKeys /> },
       { path: "domains", element: <Domains /> },
+      { path: "suppressions", element: <Suppressions /> },
       { path: "webhooks", element: <Webhooks /> },
       { path: "wallet", element: <Wallet /> },
     ],
