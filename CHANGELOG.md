@@ -9,6 +9,13 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 
 ### Added
 
+- Live verifications by email. With a live key, `POST /v1/verifications`
+  emails a random code to `to.email`. Each code sent is charged when the
+  mail provider accepts it; one that is never sent costs nothing. SMS and
+  WhatsApp are not available in live mode yet and appear in `attempts` as
+  `skipped` with the reason `channel_unavailable`.
+- The daily spend limit and `GET /v1/balance` now count verification
+  messages as well as email.
 - Live email. A project approved for live sending can send real email with
   a live key. The cost, per recipient, is held from the wallet when the
   email is queued, charged when the mail provider accepts it and returned

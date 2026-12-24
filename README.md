@@ -132,7 +132,8 @@ The full contract is in [`api/openapi.yaml`](api/openapi.yaml).
 | ✅ | An event for every state change, readable at `GET /v1/events` |
 | ✅ | Verification API in test mode: codes, fallback, limits, full attempt history |
 | ✅ | Test mode with fixed codes and magic recipients |
-| ⏳ | Live sending for verifications over SMS, WhatsApp and email |
+| 🚧 | Live verifications by email: a random code, never stored, charged when sent |
+| ⏳ | Live verifications over SMS and WhatsApp |
 | ✅ | Email API in test mode: send, per-recipient events, bounce explanations |
 | 🚧 | Live email: queued sending through Amazon SES, charged on acceptance, daily spend limit |
 | ⏳ | Sending domains, suppression list, and delivery and bounce events for live email |
@@ -154,7 +155,7 @@ make up        # start Postgres
 make migrate   # create tables
 make seed      # prints a test API key, once
 make run       # API on :8080
-make worker    # in a second terminal: sends queued email, delivers webhooks
+make worker    # in a second terminal: sends queued email and codes, delivers webhooks
 ```
 
 ```bash
@@ -175,9 +176,10 @@ provider, register `http://localhost:8080/dashboard/auth/<provider>/callback`
 as its callback URL, and put the client ID and secret in `.env` (see
 [`.env.example`](.env.example)). A provider with no client ID is hidden.
 
-To rehearse live email locally, including the money, without sending
-anything, set `TWIXT_EMAIL_PROVIDER=dev` and `TWIXT_EMAIL_PRICE=0.05` in
-`.env`, then approve the project and fund its wallet:
+To rehearse live sending locally, including the money, without sending
+anything, set `TWIXT_EMAIL_PROVIDER=dev`, `TWIXT_EMAIL_PRICE=0.05` and
+`TWIXT_VERIFY_EMAIL_PRICE=0.05` in `.env`, then approve the project and
+fund its wallet:
 
 ```bash
 go run ./cmd/twixt admin go-live <project_id>
@@ -185,7 +187,10 @@ go run ./cmd/twixt admin top-up <project_id> 100 first-payment
 ```
 
 Create a live key in the dashboard and send with it. `make worker` hands
-queued emails to the provider.
+queued emails and verification codes to the provider. Because nothing is
+really sent, and a live code is never logged or returned, a live
+verification rehearsed this way cannot be completed; use test mode to
+rehearse checking a code.
 
 ## How it is built
 
@@ -213,6 +218,7 @@ queued emails to the provider.
 | [`web`](web) | The dashboard: React, TypeScript, Tailwind |
 | [`internal/auth`](internal/auth) | API-key authentication |
 | [`internal/apikey`](internal/apikey) | Key format, generation and hashing |
+| [`internal/billing`](internal/billing) | The checks before a live message may spend: approval, daily limit, wallet hold |
 | [`internal/email`](internal/email) | Transactional email: send, validate, events, and the worker that delivers live email |
 | [`internal/email/ses`](internal/email/ses) | Sending through Amazon SES |
 | [`internal/event`](internal/event) | Recording what happened, in the same transaction |
