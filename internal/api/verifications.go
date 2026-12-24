@@ -1,7 +1,6 @@
 package api
 
 import (
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"math"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/jackedengineer/twixt/internal/auth"
 	"github.com/jackedengineer/twixt/internal/httpx"
+	"github.com/jackedengineer/twixt/internal/metadata"
 	"github.com/jackedengineer/twixt/internal/verify"
 )
 
@@ -200,9 +200,9 @@ func (h verifications) cancel(w http.ResponseWriter, r *http.Request) {
 
 // scope is the tenant for this request. Routes using it sit behind
 // auth.Require, so a principal is always present.
-func scope(r *http.Request) verify.Scope {
+func scope(r *http.Request) auth.Principal {
 	p, _ := auth.From(r.Context())
-	return verify.Scope{ProjectID: p.ProjectID, Mode: p.Mode}
+	return p
 }
 
 func invalidParam(param, message, suggestion string) httpx.Error {
@@ -271,7 +271,7 @@ func toJSON(v verify.Verification) verificationJSON {
 		Channels: v.Channels, CodeLength: v.CodeLength, VerifiedChannel: v.VerifiedChannel,
 		Checks:            checksJSON{Failed: v.FailedChecks, Remaining: max(0, verify.MaxFailedChecks-v.FailedChecks)},
 		Attempts:          make([]attemptJSON, len(v.Attempts)),
-		Metadata:          map[string]string{},
+		Metadata:          metadata.Decode(v.Metadata),
 		ResendAvailableAt: v.ResendAvailableAt(),
 		ExpiresAt:         v.ExpiresAt, VerifiedAt: v.VerifiedAt, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
 	}
@@ -285,7 +285,6 @@ func toJSON(v verify.Verification) verificationJSON {
 	case verify.AddressEmail:
 		out.VerifiedTo = &addressJSON{Email: derefStr(v.ToEmail)}
 	}
-	_ = json.Unmarshal(v.Metadata, &out.Metadata) // written by us as a string map
 	var total int64
 	for i, a := range v.Attempts {
 		out.Attempts[i] = attemptJSON{

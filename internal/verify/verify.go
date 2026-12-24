@@ -12,7 +12,6 @@ package verify
 import (
 	"context"
 	"crypto/subtle"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -23,7 +22,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/jackedengineer/twixt/internal/apikey"
+	"github.com/jackedengineer/twixt/internal/auth"
+	"github.com/jackedengineer/twixt/internal/fault"
 	"github.com/jackedengineer/twixt/internal/id"
+	"github.com/jackedengineer/twixt/internal/metadata"
 	"github.com/jackedengineer/twixt/internal/store"
 )
 
@@ -45,10 +47,6 @@ const (
 	DefaultExpiresIn  = 600
 	MinExpiresIn      = 60
 	MaxExpiresIn      = 600
-
-	MaxMetadataPairs    = 20
-	MaxMetadataKeyLen   = 40
-	MaxMetadataValueLen = 500
 )
 
 // Statuses of a verification.
@@ -67,15 +65,11 @@ var (
 	// ErrNotPending means the verification has already ended.
 	ErrNotPending = errors.New("verify: not pending")
 	// ErrLiveUnavailable means live sending is not enabled yet.
-	ErrLiveUnavailable = errors.New("verify: live mode unavailable")
+	ErrLiveUnavailable = fault.ErrLiveUnavailable
 )
 
 // InputError describes a request the caller can fix.
-type InputError struct {
-	Code, Param, Message, Suggestion string
-}
-
-func (e *InputError) Error() string { return "verify: " + e.Code + ": " + e.Message }
+type InputError = fault.Input
 
 // RateError means a limit was reached. RetryAfter is zero when waiting will
 // not help.
@@ -85,12 +79,6 @@ type RateError struct {
 }
 
 func (e *RateError) Error() string { return "verify: " + e.Code }
-
-// Scope is the tenant an operation acts for. Every query is bound to it.
-type Scope struct {
-	ProjectID string
-	Mode      apikey.Mode
-}
 
 // Verification is a verification with its send attempts, oldest first.
 type Verification struct {
@@ -137,7 +125,7 @@ func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
 // already has a pending one it is returned instead, with created false, and
 // the code is sent again when the cooldown allows: starting over must never
 // hand out a fresh set of guesses.
-func (s *Service) Create(ctx context.Context, sc Scope, p CreateParams) (v Verification, created bool, err error) {
+func (s *Service) Create(ctx context.Context, sc auth.Principal, p CreateParams) (v Verification, created bool, err error) {
 	in, ierr := validate(p)
 	if ierr != nil {
 		return Verification{}, false, ierr
@@ -213,7 +201,7 @@ func (s *Service) Create(ctx context.Context, sc Scope, p CreateParams) (v Verif
 }
 
 // Get returns one verification.
-func (s *Service) Get(ctx context.Context, sc Scope, verificationID string) (v Verification, err error) {
+func (s *Service) Get(ctx context.Context, sc auth.Principal, verificationID string) (v Verification, err error) {
 	err = s.inTx(ctx, sc, func(q *store.Queries) error {
 		row, gerr := q.GetVerification(ctx, store.GetVerificationParams{ID: verificationID, ProjectID: sc.ProjectID, Mode: string(sc.Mode)})
 		if gerr != nil {
@@ -235,7 +223,7 @@ type ListParams struct {
 }
 
 // List returns a page of verifications and whether more follow.
-func (s *Service) List(ctx context.Context, sc Scope, p ListParams) (page []Verification, hasMore bool, err error) {
+func (s *Service) List(ctx context.Context, sc auth.Principal, p ListParams) (page []Verification, hasMore bool, err error) {
 	err = s.inTx(ctx, sc, func(q *store.Queries) error {
 		args := store.ListVerificationsParams{
 			ProjectID: sc.ProjectID, Mode: string(sc.Mode), Status: nilIfEmpty(p.Status),
@@ -285,7 +273,7 @@ func (s *Service) List(ctx context.Context, sc Scope, p ListParams) (page []Veri
 
 // Check tests a code. A wrong code is an ordinary result, not an error: it
 // uses up one of the verification's guesses. A correct code works once.
-func (s *Service) Check(ctx context.Context, sc Scope, verificationID, code string) (res CheckResult, err error) {
+func (s *Service) Check(ctx context.Context, sc auth.Principal, verificationID, code string) (res CheckResult, err error) {
 	if !isCode(code) {
 		return CheckResult{}, &InputError{
 			Code: "parameter_invalid", Param: "code",
@@ -343,7 +331,7 @@ func (s *Service) Check(ctx context.Context, sc Scope, verificationID, code stri
 
 // Resend sends the code again: on every channel in order when channel is
 // empty, otherwise on that channel only.
-func (s *Service) Resend(ctx context.Context, sc Scope, verificationID, channel string) (v Verification, err error) {
+func (s *Service) Resend(ctx context.Context, sc auth.Principal, verificationID, channel string) (v Verification, err error) {
 	err = s.inTx(ctx, sc, func(q *store.Queries) error {
 		row, gerr := q.GetVerificationForUpdate(ctx, store.GetVerificationForUpdateParams{ID: verificationID, ProjectID: sc.ProjectID, Mode: string(sc.Mode)})
 		if gerr != nil {
@@ -380,7 +368,7 @@ func (s *Service) Resend(ctx context.Context, sc Scope, verificationID, channel 
 
 // Cancel ends a pending verification; its code stops working. Canceling one
 // that is already canceled succeeds, so the call is safe to repeat.
-func (s *Service) Cancel(ctx context.Context, sc Scope, verificationID string) (v Verification, err error) {
+func (s *Service) Cancel(ctx context.Context, sc auth.Principal, verificationID string) (v Verification, err error) {
 	err = s.inTx(ctx, sc, func(q *store.Queries) error {
 		row, gerr := q.GetVerificationForUpdate(ctx, store.GetVerificationForUpdateParams{ID: verificationID, ProjectID: sc.ProjectID, Mode: string(sc.Mode)})
 		if gerr != nil {
@@ -404,7 +392,7 @@ func (s *Service) Cancel(ctx context.Context, sc Scope, verificationID string) (
 // inTx runs fn in a transaction, after first expiring any of the tenant's
 // verifications that have run out of time. Doing that here means no
 // operation can act on a verification that should already be over.
-func (s *Service) inTx(ctx context.Context, sc Scope, fn func(q *store.Queries) error) error {
+func (s *Service) inTx(ctx context.Context, sc auth.Principal, fn func(q *store.Queries) error) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("verify: begin: %w", err)
@@ -426,7 +414,7 @@ func (s *Service) inTx(ctx context.Context, sc Scope, fn func(q *store.Queries) 
 // screen decides whether a new verification may send at all. A refusal is
 // recorded as a blocked verification rather than returned as an error, so
 // it shows up in the customer's own history with its reason.
-func (s *Service) screen(ctx context.Context, q *store.Queries, sc Scope, in input) (status string, reason *string, err error) {
+func (s *Service) screen(ctx context.Context, q *store.Queries, sc auth.Principal, in input) (status string, reason *string, err error) {
 	if in.phone == TestPhoneBlocked {
 		return StatusBlocked, ptr("suspected_fraud"), nil
 	}
@@ -445,7 +433,7 @@ func (s *Service) screen(ctx context.Context, q *store.Queries, sc Scope, in inp
 // resendIfAllowed handles a create for a recipient who already has a
 // pending verification: send again if the limits allow, otherwise return
 // it untouched.
-func (s *Service) resendIfAllowed(ctx context.Context, q *store.Queries, sc Scope, row store.Verification) (Verification, error) {
+func (s *Service) resendIfAllowed(ctx context.Context, q *store.Queries, sc auth.Principal, row store.Verification) (Verification, error) {
 	if sendAllowed(row) == nil && checkHourlyCap(ctx, q, sc, deref(row.ToPhone), deref(row.ToEmail)) == nil {
 		var err error
 		if row, _, err = deliver(ctx, q, row, row.Channels); err != nil {
@@ -467,7 +455,7 @@ func sendAllowed(row store.Verification) error {
 	return nil
 }
 
-func checkHourlyCap(ctx context.Context, q *store.Queries, sc Scope, phone, email string) error {
+func checkHourlyCap(ctx context.Context, q *store.Queries, sc auth.Principal, phone, email string) error {
 	n, err := q.CountRecentSendsToRecipient(ctx, store.CountRecentSendsToRecipientParams{
 		ProjectID: sc.ProjectID, Mode: string(sc.Mode), Phone: nilIfEmpty(phone), Email: nilIfEmpty(email),
 	})
@@ -624,21 +612,9 @@ func validate(p CreateParams) (input, *InputError) {
 			Message: "expires_in must be between 60 and 600 seconds.", Suggestion: "Leave it out to use 600 seconds."}
 	}
 
-	if len(p.Metadata) > MaxMetadataPairs {
-		return in, &InputError{Code: "parameter_invalid", Param: "metadata",
-			Message: "metadata can hold at most 20 keys.", Suggestion: "Store larger records in your own database and put their id in metadata."}
+	if in.metadata, ierr = metadata.Encode(p.Metadata); ierr != nil {
+		return in, ierr
 	}
-	for k, val := range p.Metadata {
-		if k == "" || len(k) > MaxMetadataKeyLen || len(val) > MaxMetadataValueLen {
-			return in, &InputError{Code: "parameter_invalid", Param: "metadata",
-				Message: "metadata keys must be 1 to 40 characters and values at most 500.", Suggestion: "Shorten the key or value."}
-		}
-	}
-	md := p.Metadata
-	if md == nil {
-		md = map[string]string{}
-	}
-	in.metadata, _ = json.Marshal(md) // a map of strings always encodes
 	return in, nil
 }
 
