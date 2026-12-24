@@ -2,7 +2,7 @@ DATABASE_URL ?= postgres://twixt:twixt_dev@localhost:54329/twixt?sslmode=disable
 TEST_DATABASE_URL ?= postgres://twixt:twixt_dev@localhost:54329/twixt_test?sslmode=disable
 export DATABASE_URL
 
-.PHONY: up down migrate seed run gen test vet lint check
+.PHONY: up down migrate seed run worker gen test vet lint check
 
 up: ## start local Postgres
 	docker compose up -d --wait
@@ -18,6 +18,9 @@ seed: ## create a development project and print a test API key
 
 run: ## run the API on :8080
 	go run ./cmd/twixt api
+
+worker: ## deliver webhooks and expire verifications
+	go run ./cmd/twixt worker
 
 gen: ## regenerate typed queries from db/queries
 	docker run --rm -v "$(CURDIR)":/src -w /src sqlc/sqlc:1.30.0 generate

@@ -13,6 +13,7 @@ import (
 	"github.com/jackedengineer/twixt/internal/httpx"
 	"github.com/jackedengineer/twixt/internal/idempotency"
 	"github.com/jackedengineer/twixt/internal/verify"
+	"github.com/jackedengineer/twixt/internal/webhook"
 )
 
 // Pinger reports whether the database is reachable.
@@ -30,6 +31,8 @@ type Deps struct {
 	Verify *verify.Service
 	// Email sends transactional email.
 	Email *email.Service
+	// Webhooks manages endpoints and reads events.
+	Webhooks *webhook.Service
 }
 
 // NewRouter returns the root handler.
@@ -75,6 +78,14 @@ func NewRouter(d Deps) http.Handler {
 		r.Get("/emails", e.list)
 		r.Get("/emails/{id}", e.get)
 		r.Get("/emails/{id}/content", e.content)
+
+		wh := webhooks{svc: d.Webhooks, log: d.Log}
+		r.Post("/webhook_endpoints", wh.createEndpoint)
+		r.Get("/webhook_endpoints", wh.listEndpoints)
+		r.Get("/webhook_endpoints/{id}", wh.getEndpoint)
+		r.Delete("/webhook_endpoints/{id}", wh.deleteEndpoint)
+		r.Get("/events", wh.listEvents)
+		r.Get("/events/{id}", wh.getEvent)
 	})
 
 	return r
