@@ -116,6 +116,10 @@ func (s *Service) Send(ctx context.Context, sc auth.Principal, p SendParams) (Em
 	defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
 	q := store.New(tx)
 
+	if err := refuseSuppressed(ctx, q, sc, p, in.recipients); err != nil {
+		return Email{}, err
+	}
+
 	args := store.CreateEmailParams{
 		ID: id.New("em"), ProjectID: sc.ProjectID, Mode: string(sc.Mode), Status: StatusQueued,
 		FromAddress: in.from, ToAddresses: in.to, Cc: in.cc, Bcc: in.bcc, ReplyTo: in.replyTo,

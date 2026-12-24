@@ -96,6 +96,15 @@ info:
     verified with `POST /v1/domains`, or a subdomain of one. Otherwise the
     request is refused with `domain_not_verified` and nothing is stored.
 
+    **What happens after sending.** When the recipient's mail server
+    answers, the email gains a `delivered`, `bounced` or `complained` event
+    for that recipient and the matching webhook is sent. A bounce says
+    whether it is `permanent` or `transient` and why. An address that
+    bounces permanently, or whose owner marks an email as spam, is added to
+    the project's suppression list (`GET /v1/suppressions`), and later
+    emails to it are refused with `recipient_suppressed`. An email is
+    charged whether or not it bounces.
+
     **Sending is asynchronous.** A live `POST /v1/emails` answers as soon as
     the email is safely queued, with status `queued`. Follow it with
     webhooks or `GET /v1/emails/{id}`. Twixt retries a temporary provider
@@ -747,6 +756,118 @@ paths:
               schema: { $ref: "#/components/schemas/Domain" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/DomainNotFound" }
+  /v1/suppressions:
+    post:
+      operationId: createSuppression
+      summary: Suppress an address
+      description: |
+        Stops this project sending email to an address. Twixt adds
+        suppressions itself in live mode, when an address hard-bounces or
+        its owner marks an email as spam; use this to add one by hand, for
+        example when someone asks not to be emailed, or to rehearse the
+        behaviour with a test key.
+
+        An email with a suppressed recipient is refused with
+        `recipient_suppressed`: nothing is stored, sent or charged.
+        Verification codes are not affected.
+
+        Suppressing an address that is already suppressed returns the
+        existing suppression with status `200`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+            example: { email: asha@example.com }
+      responses:
+        "201":
+          description: The address is now suppressed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Suppression" }
+        "200":
+          description: The address was already suppressed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Suppression" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    get:
+      operationId: listSuppressions
+      summary: List suppressed addresses
+      parameters:
+        - name: email
+          in: query
+          description: Only the suppression for this address, if there is one.
+          schema: { type: string, format: email }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: starting_after
+          in: query
+          description: The `id` of the last suppression on the previous page.
+          schema: { type: string }
+      responses:
+        "200":
+          description: Suppressions in this project and mode, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [object, data, has_more]
+                properties:
+                  object: { type: string, const: list }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Suppression" }
+                  has_more: { type: boolean }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/suppressions/{id}:
+    delete:
+      operationId: deleteSuppression
+      summary: Remove a suppression
+      description: |
+        Lets the project email the address again. Do this only when you
+        know the address works or its owner wants your email: sending to
+        addresses that bounce or complain harms delivery for all your mail.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+          example: sup_8d2g5j9m3q7t1w4y6b0c2f5h
+      responses:
+        "200":
+          description: The suppression was removed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, object, deleted]
+                properties:
+                  id: { type: string }
+                  object: { type: string, const: suppression }
+                  deleted: { type: boolean, const: true }
+              example: { id: sup_8d2g5j9m3q7t1w4y6b0c2f5h, object: suppression, deleted: true }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: No such suppression in this project and mode.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+              example:
+                error:
+                  type: not_found_error
+                  code: suppression_not_found
+                  message: No suppression with this id exists in this project and mode.
+                  param: id
+                  suggestion: Find it with GET /v1/suppressions?email=the-address. Test and live mode have separate suppressions.
+                  doc_url: https://twixt.in/docs/errors/suppression_not_found
   /v1/events:
     get:
       operationId: listEvents
@@ -1567,6 +1688,29 @@ components:
         id: { type: string }
         object: { type: string, const: domain }
         deleted: { type: boolean, const: true }
+    Suppression:
+      type: object
+      required: [id, object, mode, email, reason, email_id, created_at]
+      properties:
+        id: { type: string }
+        object: { type: string, const: suppression }
+        mode: { type: string, enum: [test, live] }
+        email: { type: string, description: The suppressed address, in lower case. }
+        reason:
+          type: string
+          description: "Why it is suppressed. New values may be added. Known: `hard_bounce`, `complaint`, `manual`."
+        email_id:
+          type: [string, "null"]
+          description: The email whose bounce or complaint caused the suppression. Null when added by hand.
+        created_at: { type: string, format: date-time }
+      example:
+        id: sup_8d2g5j9m3q7t1w4y6b0c2f5h
+        object: suppression
+        mode: live
+        email: asha@example.com
+        reason: hard_bounce
+        email_id: em_7h2k9m4p1r6t3v8x5z0b2d4f
+        created_at: "2026-12-24T10:00:00Z"
     WebhookEndpoint:
       type: object
       required: [id, object, mode, url, events, description, status, disabled_reason, created_at, updated_at]

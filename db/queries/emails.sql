@@ -65,3 +65,15 @@ RETURNING *;
 
 -- name: RescheduleEmail :exec
 UPDATE emails SET next_attempt_at = $2, leased_until = NULL WHERE id = $1 AND status = 'queued';
+
+-- name: LockEmailForWorker :one
+-- For the worker that records provider reports, which serves every tenant
+-- and knows an email only by the id the provider echoes back.
+SELECT * FROM emails WHERE id = $1 FOR UPDATE;
+
+-- name: CreateEmailOutcomeEvent :one
+-- Records what happened to one recipient. Returns no row when that outcome
+-- is already recorded.
+INSERT INTO email_events (id, email_id, type, recipient, detail) VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (email_id, type, recipient) WHERE recipient IS NOT NULL DO NOTHING
+RETURNING *;

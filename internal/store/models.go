@@ -151,6 +151,16 @@ type Session struct {
 	ExpiresAt time.Time
 }
 
+type Suppression struct {
+	ID        string
+	ProjectID string
+	Mode      string
+	Address   string
+	Reason    string
+	EmailID   *string
+	CreatedAt time.Time
+}
+
 type User struct {
 	ID        string
 	Email     string

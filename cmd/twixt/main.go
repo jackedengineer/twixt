@@ -264,7 +264,15 @@ func work(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 			func(ctx context.Context) error { _, err := emails.RunOnce(ctx); return err },
 		)
 	}
-	log.Info("worker running", "env", cfg.Env, "email_provider", cfg.EmailProvider)
+	if cfg.EmailProvider == "ses" && cfg.SESEventsQueueURL != "" {
+		events, err := ses.NewEvents(ctx, cfg.SESEventsQueueURL)
+		if err != nil {
+			return err
+		}
+		record := email.New(pool, email.Options{}).Record
+		jobs = append(jobs, func(ctx context.Context) error { _, err := events.Poll(ctx, record); return err })
+	}
+	log.Info("worker running", "env", cfg.Env, "email_provider", cfg.EmailProvider, "delivery_reports", cfg.SESEventsQueueURL != "")
 	webhook.NewWorker(pool, log, webhook.Options{AllowPrivateTargets: cfg.AllowPrivateWebhookTargets}).Run(ctx, time.Second, jobs...)
 	log.Info("worker stopped")
 	return nil

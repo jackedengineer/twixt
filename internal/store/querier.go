@@ -47,6 +47,9 @@ type Querier interface {
 	CreateDomain(ctx context.Context, arg CreateDomainParams) (Domain, error)
 	CreateEmail(ctx context.Context, arg CreateEmailParams) (Email, error)
 	CreateEmailEvent(ctx context.Context, arg CreateEmailEventParams) (EmailEvent, error)
+	// Records what happened to one recipient. Returns no row when that outcome
+	// is already recorded.
+	CreateEmailOutcomeEvent(ctx context.Context, arg CreateEmailOutcomeEventParams) (EmailEvent, error)
 	// The sequence is the object's next number. Callers hold the object's row
 	// lock, or create the object in the same transaction, so it cannot collide;
 	// the unique constraint turns any mistake into an error instead of a gap.
@@ -57,6 +60,8 @@ type Querier interface {
 	CreateOrganization(ctx context.Context, arg CreateOrganizationParams) (Organization, error)
 	CreateProject(ctx context.Context, arg CreateProjectParams) (Project, error)
 	CreateSession(ctx context.Context, arg CreateSessionParams) error
+	// Returns no row when the address is already suppressed.
+	CreateSuppression(ctx context.Context, arg CreateSuppressionParams) (Suppression, error)
 	// Returns no row when the recipient already has a pending verification.
 	CreateVerification(ctx context.Context, arg CreateVerificationParams) (Verification, error)
 	CreateVerificationAttempt(ctx context.Context, arg CreateVerificationAttemptParams) error
@@ -66,6 +71,7 @@ type Querier interface {
 	DeleteExpiredIdempotencyKeys(ctx context.Context) (int64, error)
 	DeleteExpiredSessions(ctx context.Context) (int64, error)
 	DeleteSessionByHash(ctx context.Context, tokenHash []byte) error
+	DeleteSuppression(ctx context.Context, arg DeleteSuppressionParams) (int64, error)
 	DeleteWebhookEndpoint(ctx context.Context, arg DeleteWebhookEndpointParams) (int64, error)
 	DisableWebhookEndpoint(ctx context.Context, arg DisableWebhookEndpointParams) error
 	EnableProjectLive(ctx context.Context, id string) (int64, error)
@@ -92,6 +98,8 @@ type Querier interface {
 	GetProjectLedgerAccounts(ctx context.Context, projectID *string) ([]GetProjectLedgerAccountsRow, error)
 	GetProjectSending(ctx context.Context, id string) (GetProjectSendingRow, error)
 	GetSessionByHash(ctx context.Context, tokenHash []byte) (GetSessionByHashRow, error)
+	GetSuppression(ctx context.Context, arg GetSuppressionParams) (Suppression, error)
+	GetSuppressionByAddress(ctx context.Context, arg GetSuppressionByAddressParams) (Suppression, error)
 	GetUserByIdentity(ctx context.Context, arg GetUserByIdentityParams) (User, error)
 	GetVerification(ctx context.Context, arg GetVerificationParams) (Verification, error)
 	GetVerificationForUpdate(ctx context.Context, arg GetVerificationForUpdateParams) (Verification, error)
@@ -109,6 +117,7 @@ type Querier interface {
 	ListEndpointsForEvent(ctx context.Context, arg ListEndpointsForEventParams) ([]WebhookEndpoint, error)
 	ListEvents(ctx context.Context, arg ListEventsParams) ([]Event, error)
 	ListProjectsForUser(ctx context.Context, userID string) ([]Project, error)
+	ListSuppressions(ctx context.Context, arg ListSuppressionsParams) ([]Suppression, error)
 	ListVerificationAttempts(ctx context.Context, verificationIds []string) ([]VerificationAttempt, error)
 	ListVerifications(ctx context.Context, arg ListVerificationsParams) ([]Verification, error)
 	ListWebhookDeliveriesForEvents(ctx context.Context, eventIds []string) ([]WebhookDelivery, error)
@@ -118,6 +127,9 @@ type Querier interface {
 	// nothing.
 	LiveSpendToday(ctx context.Context, projectID string) (int64, error)
 	LockDomainByName(ctx context.Context, arg LockDomainByNameParams) (Domain, error)
+	// For the worker that records provider reports, which serves every tenant
+	// and knows an email only by the id the provider echoes back.
+	LockEmailForWorker(ctx context.Context, id string) (Email, error)
 	// Locks the project row so two live sends cannot both pass the daily spend
 	// check with the same remaining allowance.
 	LockProjectForSending(ctx context.Context, id string) (LockProjectForSendingRow, error)
@@ -147,6 +159,8 @@ type Querier interface {
 	SetEmailStatus(ctx context.Context, arg SetEmailStatusParams) (Email, error)
 	SetUserNameIfEmpty(ctx context.Context, arg SetUserNameIfEmptyParams) error
 	SumLedgerEntries(ctx context.Context) (int64, error)
+	// Which of these addresses the project must not email.
+	SuppressedAmong(ctx context.Context, arg SuppressedAmongParams) ([]string, error)
 	// Records use at most once a minute per key so authentication does not turn
 	// every request into a write.
 	TouchAPIKey(ctx context.Context, id string) error

@@ -22,8 +22,14 @@ const codesFrom = "Twixt <verify@twixt.test>"
 func (c *client) sendCodes(p email.Sender) {
 	c.t.Helper()
 	d := verify.NewDeliverer(c.pool, p, verifyOptions, codesFrom, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if _, err := d.RunOnce(context.Background()); err != nil {
-		c.t.Fatal(err)
+	for {
+		n, err := d.RunOnce(context.Background())
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		if n == 0 {
+			return
+		}
 	}
 }
 
