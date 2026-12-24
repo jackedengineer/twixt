@@ -33,6 +33,8 @@ var (
 	ErrEndpointNotFound = errors.New("webhook: endpoint not found")
 	// ErrEventNotFound means no such event exists for this project and mode.
 	ErrEventNotFound = errors.New("webhook: event not found")
+	// ErrEndpointLimit means the project already has MaxEndpoints in this mode.
+	ErrEndpointLimit = errors.New("webhook: endpoint limit reached")
 )
 
 // Options configure the package.
@@ -109,9 +111,7 @@ func (s *Service) CreateEndpoint(ctx context.Context, sc auth.Principal, p Creat
 		return store.WebhookEndpoint{}, fmt.Errorf("webhook: count: %w", err)
 	}
 	if n >= MaxEndpoints {
-		return store.WebhookEndpoint{}, &fault.Input{Code: "webhook_endpoint_limit_reached",
-			Message:    "A project can have at most 10 webhook endpoints in each mode.",
-			Suggestion: "Delete an endpoint you no longer use, or route several event types to one endpoint."}
+		return store.WebhookEndpoint{}, ErrEndpointLimit
 	}
 	endpointID := id.New("whe")
 	stored, err := s.opts.Secrets.Seal(secret, endpointID)

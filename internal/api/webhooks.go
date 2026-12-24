@@ -169,6 +169,14 @@ func (h webhooks) fail(w http.ResponseWriter, r *http.Request, err error) {
 			Message:    "No webhook endpoint with this id exists in this project and mode.",
 			Suggestion: "List your endpoints with GET /v1/webhook_endpoints. Test and live mode have separate endpoints.",
 		})
+	case errors.Is(err, webhook.ErrEndpointLimit):
+		// A conflict with what already exists, like the limits on domains
+		// and API keys, not a fault in the request.
+		httpx.WriteError(w, r, httpx.Error{
+			Status: http.StatusConflict, Type: httpx.TypeConflict, Code: "webhook_endpoint_limit_reached",
+			Message:    "This project already has the maximum of 10 webhook endpoints in this mode.",
+			Suggestion: "Delete an endpoint you no longer use with DELETE /v1/webhook_endpoints/{id}, or send several event types to one endpoint.",
+		})
 	case errors.Is(err, webhook.ErrEventNotFound):
 		httpx.WriteError(w, r, httpx.Error{
 			Status: http.StatusNotFound, Type: httpx.TypeNotFound, Code: "event_not_found", Param: "id",

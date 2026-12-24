@@ -677,8 +677,23 @@ paths:
                 updated_at: "2026-12-24T09:30:00.120Z"
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "429": { $ref: "#/components/responses/TooManyRequests" }
-        "409": { $ref: "#/components/responses/IdempotencyInProgress" }
+        "409":
+          description: |
+            The project already has 10 endpoints in this mode
+            (`webhook_endpoint_limit_reached`), or a request with this
+            `Idempotency-Key` is still being processed
+            (`idempotency_request_in_progress`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+              example:
+                error:
+                  type: conflict_error
+                  code: webhook_endpoint_limit_reached
+                  message: This project already has the maximum of 10 webhook endpoints in this mode.
+                  suggestion: Delete an endpoint you no longer use with DELETE /v1/webhook_endpoints/{id}, or send several event types to one endpoint.
+                  doc_url: https://twixt.in/docs/errors/webhook_endpoint_limit_reached
+                  request_id: req_xg3k82w5rmf5jr1f941n4svf
         "422": { $ref: "#/components/responses/IdempotencyKeyReused" }
     get:
       operationId: listWebhookEndpoints
