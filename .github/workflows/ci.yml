@@ -115,3 +115,26 @@ jobs:
         env:
           DATABASE_URL: postgres://twixt:twixt_dev@localhost:5432/twixt_test?sslmode=disable
         run: pnpm e2e
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: twixt
+          POSTGRES_PASSWORD: twixt_dev
+          POSTGRES_DB: twixt_smoke
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U twixt -d twixt_smoke"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the image
+        run: docker build --build-arg VERSION="$GITHUB_SHA" -t twixt:ci .
+      - name: Migrate, serve and stop from the image
+        env:
+          DOCKER_ARGS: --network host
+        run: scripts/smoke-image.sh twixt:ci "$GITHUB_SHA" "postgres://twixt:twixt_dev@localhost:5432/twixt_smoke?sslmode=disable"
