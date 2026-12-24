@@ -1,0 +1,27 @@
+-- name: CreateEmail :one
+INSERT INTO emails (
+    id, project_id, mode, status, from_address, to_addresses, cc, bcc, reply_to,
+    subject, html, text_body, headers, tags, metadata
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+RETURNING *;
+
+-- name: SetEmailStatus :one
+UPDATE emails SET status = $2, updated_at = now() WHERE id = $1 RETURNING *;
+
+-- name: GetEmail :one
+SELECT * FROM emails WHERE id = $1 AND project_id = $2 AND mode = $3;
+
+-- name: ListEmails :many
+SELECT * FROM emails
+WHERE project_id = @project_id AND mode = @mode
+  AND (sqlc.narg('status')::text IS NULL OR status = sqlc.narg('status'))
+  AND (sqlc.narg('after_created_at')::timestamptz IS NULL
+       OR (created_at, id) < (sqlc.narg('after_created_at')::timestamptz, sqlc.narg('after_id')::text))
+ORDER BY created_at DESC, id DESC
+LIMIT @row_limit;
+
+-- name: CreateEmailEvent :exec
+INSERT INTO email_events (id, email_id, type, recipient, detail) VALUES ($1, $2, $3, $4, $5);
+
+-- name: ListEmailEvents :many
+SELECT * FROM email_events WHERE email_id = ANY(@email_ids::text[]) ORDER BY seq;

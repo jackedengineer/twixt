@@ -21,6 +21,8 @@ type Querier interface {
 	// verification in the project.
 	CountRecentSendsToRecipient(ctx context.Context, arg CountRecentSendsToRecipientParams) (int64, error)
 	CreateAPIKey(ctx context.Context, arg CreateAPIKeyParams) (CreateAPIKeyRow, error)
+	CreateEmail(ctx context.Context, arg CreateEmailParams) (Email, error)
+	CreateEmailEvent(ctx context.Context, arg CreateEmailEventParams) error
 	CreateLedgerEntry(ctx context.Context, arg CreateLedgerEntryParams) error
 	// Returns no row when the project has already recorded this (kind, reference).
 	CreateLedgerTransaction(ctx context.Context, arg CreateLedgerTransactionParams) (string, error)
@@ -36,6 +38,7 @@ type Querier interface {
 	// that a pending verification may have run out of time.
 	ExpireDueVerifications(ctx context.Context, arg ExpireDueVerificationsParams) error
 	GetAPIKeyByHash(ctx context.Context, keyHash []byte) (GetAPIKeyByHashRow, error)
+	GetEmail(ctx context.Context, arg GetEmailParams) (Email, error)
 	GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyParams) (GetIdempotencyKeyRow, error)
 	// The amount a transaction moved into the given account.
 	GetLedgerTransactionAmount(ctx context.Context, arg GetLedgerTransactionAmountParams) (int64, error)
@@ -44,6 +47,8 @@ type Querier interface {
 	GetProjectLedgerAccounts(ctx context.Context, projectID *string) ([]GetProjectLedgerAccountsRow, error)
 	GetVerification(ctx context.Context, arg GetVerificationParams) (Verification, error)
 	GetVerificationForUpdate(ctx context.Context, arg GetVerificationForUpdateParams) (Verification, error)
+	ListEmailEvents(ctx context.Context, emailIds []string) ([]EmailEvent, error)
+	ListEmails(ctx context.Context, arg ListEmailsParams) ([]Email, error)
 	ListVerificationAttempts(ctx context.Context, verificationIds []string) ([]VerificationAttempt, error)
 	ListVerifications(ctx context.Context, arg ListVerificationsParams) ([]Verification, error)
 	MarkVerificationVerified(ctx context.Context, arg MarkVerificationVerifiedParams) (Verification, error)
@@ -52,6 +57,7 @@ type Querier interface {
 	// Used when the request failed on our side, so the client may retry it.
 	ReleaseIdempotencyKey(ctx context.Context, arg ReleaseIdempotencyKeyParams) error
 	RevokeAPIKey(ctx context.Context, arg RevokeAPIKeyParams) (int64, error)
+	SetEmailStatus(ctx context.Context, arg SetEmailStatusParams) (Email, error)
 	SumLedgerEntries(ctx context.Context) (int64, error)
 	// Records use at most once a minute per key so authentication does not turn
 	// every request into a write.
