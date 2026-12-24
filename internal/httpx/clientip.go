@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+
+	"github.com/jackedengineer/twixt/internal/ipaddr"
 )
 
 // ClientIP returns the address a request came from, for rate limiting.
@@ -28,7 +30,7 @@ func ClientIP(r *http.Request, trustedProxies int) string {
 		}
 		if len(hops) >= trustedProxies {
 			if addr, err := netip.ParseAddr(hops[len(hops)-trustedProxies]); err == nil {
-				return bucketOf(addr)
+				return ipaddr.Bucket(addr)
 			}
 		}
 	}
@@ -37,17 +39,7 @@ func ClientIP(r *http.Request, trustedProxies int) string {
 		host = r.RemoteAddr
 	}
 	if addr, err := netip.ParseAddr(host); err == nil {
-		return bucketOf(addr)
+		return ipaddr.Bucket(addr)
 	}
 	return host
-}
-
-func bucketOf(addr netip.Addr) string {
-	addr = addr.Unmap()
-	if addr.Is6() {
-		if p, err := addr.Prefix(64); err == nil {
-			return p.String()
-		}
-	}
-	return addr.String()
 }
