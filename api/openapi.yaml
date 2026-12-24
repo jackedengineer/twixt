@@ -54,6 +54,33 @@ info:
     The two addresses behave the same way as recipients of `POST /v1/emails`.
     In test mode an email may be sent from any address.
 
+    ## Live mode
+
+    Live email is real email. Three things must be true before a live key
+    can send:
+
+    1. The project has been approved for live sending. Until then a live
+       request is refused with `project_not_live`.
+    2. The wallet covers the cost. Otherwise the request is refused with
+       `insufficient_balance` and nothing is stored or sent.
+    3. Today's live spend, including this message, is within the project's
+       daily spend limit. Otherwise it is refused with
+       `daily_spend_limit_reached`. The day resets at midnight India time.
+
+    **What you are charged for.** An email costs its price once per
+    recipient. The amount is held when the request is accepted and charged
+    when the mail provider accepts the message. If the message cannot be
+    handed to the provider, the email becomes `failed`, an `email.failed`
+    event says why, and the hold returns to your wallet. A refused request
+    costs nothing.
+
+    **Sending is asynchronous.** A live `POST /v1/emails` answers as soon as
+    the email is safely queued, with status `queued`. Follow it with
+    webhooks or `GET /v1/emails/{id}`. Twixt retries a temporary provider
+    failure for about twenty minutes before giving up.
+
+    Live verifications are not available yet.
+
     ## Limits
 
     Five wrong codes end a verification. A verification sends at most five
@@ -409,9 +436,11 @@ paths:
                 updated_at: "2026-12-24T09:30:00.120Z"
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/LiveModeUnavailable" }
+        "402": { $ref: "#/components/responses/InsufficientBalance" }
+        "403": { $ref: "#/components/responses/LiveNotAllowed" }
         "409": { $ref: "#/components/responses/IdempotencyInProgress" }
         "422": { $ref: "#/components/responses/IdempotencyKeyReused" }
+        "429": { $ref: "#/components/responses/SpendLimitReached" }
     get:
       operationId: listEmails
       summary: List emails
@@ -474,6 +503,27 @@ paths:
                 headers: {}
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/EmailNotFound" }
+  /v1/balance:
+    get:
+      operationId: getBalance
+      summary: Retrieve the wallet balance
+      description: |
+        The project's prepaid balance. One wallet serves the whole project;
+        test mode never touches it.
+      responses:
+        "200":
+          description: The balance.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Balance" }
+              example:
+                object: balance
+                available: { amount: "482.50", currency: INR }
+                reserved: { amount: "0.12", currency: INR }
+                daily_spend_limit: { amount: "500.00", currency: INR }
+                spent_today: { amount: "17.38", currency: INR }
+                live: true
+        "401": { $ref: "#/components/responses/Unauthorized" }
   /v1/webhook_endpoints:
     post:
       operationId: createWebhookEndpoint
@@ -833,6 +883,48 @@ components:
               suggestion: Use a test key (sk_test_...). Test mode behaves like live mode but sends nothing and costs nothing.
               doc_url: https://twixt.in/docs/errors/live_mode_unavailable
               request_id: req_xg3k82w5rmf5jr1f941n4svf
+    LiveNotAllowed:
+      description: |
+        Live sending is not possible. Codes: `project_not_live` (the project
+        is not approved yet), `live_mode_unavailable` (this product has no
+        live mode yet).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            error:
+              type: permission_error
+              code: project_not_live
+              message: This project is not approved for live sending yet.
+              suggestion: Keep building with a test key (sk_test_...). Complete go-live in the dashboard to send real messages.
+              doc_url: https://twixt.in/docs/errors/project_not_live
+              request_id: req_xg3k82w5rmf5jr1f941n4svf
+    InsufficientBalance:
+      description: The wallet cannot cover this message. Nothing was stored or sent.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            error:
+              type: payment_error
+              code: insufficient_balance
+              message: The wallet balance does not cover this message.
+              suggestion: Add money to the wallet, then send the same request again. GET /v1/balance shows what is available.
+              doc_url: https://twixt.in/docs/errors/insufficient_balance
+              request_id: req_xg3k82w5rmf5jr1f941n4svf
+    SpendLimitReached:
+      description: The project's daily spend limit would be exceeded. Nothing was stored or sent.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            error:
+              type: rate_limit_error
+              code: daily_spend_limit_reached
+              message: This message would take today's live spend over the project's daily limit.
+              suggestion: The limit resets at midnight India time. If this traffic is expected, raise the limit; if not, check for abuse of your sign-up or sending flow.
+              doc_url: https://twixt.in/docs/errors/daily_spend_limit_reached
+              request_id: req_xg3k82w5rmf5jr1f941n4svf
     RateLimited:
       description: |
         A sending limit was reached. Codes: `resend_too_soon` (with a
@@ -1124,7 +1216,7 @@ components:
         object: { type: string, const: email_event }
         type:
           type: string
-          description: "New types may be added. Known: `email.queued`, `email.sent`, `email.delivered`, `email.bounced`, `email.complained`."
+          description: "New types may be added. Known: `email.queued`, `email.sent`, `email.delivered`, `email.bounced`, `email.complained`, `email.failed`."
         recipient:
           type: [string, "null"]
           description: The recipient this event is about. Null for events about the whole message.
@@ -1137,6 +1229,16 @@ components:
             reason: { type: string, example: mailbox_not_found }
             smtp_response: { type: string, example: 550 5.1.1 user unknown }
             suggestion: { type: string }
+        failure:
+          type: object
+          description: Present on `email.failed`. The email was not sent and not charged.
+          required: [reason, suggestion]
+          properties:
+            reason:
+              type: string
+              description: "New reasons may be added. Known: `sender_not_verified`, `rejected_by_provider`, `provider_unavailable`."
+              example: sender_not_verified
+            suggestion: { type: string }
         complaint:
           type: object
           description: Present on `email.complained`.
@@ -1147,7 +1249,7 @@ components:
         occurred_at: { type: string, format: date-time }
     Email:
       type: object
-      required: [id, object, mode, status, from, to, cc, bcc, reply_to, subject, tags, metadata, events, created_at, updated_at]
+      required: [id, object, mode, status, from, to, cc, bcc, reply_to, subject, cost, tags, metadata, events, created_at, updated_at]
       properties:
         id: { type: string, example: em_5t8v2x6z9b3d7f1h4k8m2p6r }
         object: { type: string, const: email }
@@ -1159,6 +1261,9 @@ components:
         bcc: { type: array, items: { type: string } }
         reply_to: { type: array, items: { type: string } }
         subject: { type: string }
+        cost:
+          $ref: "#/components/schemas/Money"
+          description: What this email costs. Held while `queued`, charged once `sent`, returned if `failed`. Always zero in test mode.
         tags: { type: array, items: { type: string } }
         metadata:
           type: object
@@ -1203,6 +1308,26 @@ components:
         - email.delivered
         - email.bounced
         - email.complained
+        - email.failed
+    Balance:
+      type: object
+      required: [object, available, reserved, daily_spend_limit, spent_today, live]
+      properties:
+        object: { type: string, const: balance }
+        available:
+          $ref: "#/components/schemas/Money"
+          description: What new live messages can spend.
+        reserved:
+          $ref: "#/components/schemas/Money"
+          description: Held for messages that are queued and not yet sent.
+        daily_spend_limit:
+          $ref: "#/components/schemas/Money"
+        spent_today:
+          $ref: "#/components/schemas/Money"
+          description: Live spend since midnight India time, including holds.
+        live:
+          type: boolean
+          description: Whether the project is approved for live sending.
     WebhookEndpointCreate:
       type: object
       additionalProperties: false
@@ -1330,7 +1455,7 @@ components:
         type:
           type: string
           description: Broad category, for coarse handling.
-          enum: [invalid_request_error, authentication_error, permission_error, not_found_error, conflict_error, rate_limit_error, idempotency_error, api_error]
+          enum: [invalid_request_error, authentication_error, permission_error, payment_error, not_found_error, conflict_error, rate_limit_error, idempotency_error, api_error]
         code:
           type: string
           description: Stable, specific identifier. Branch on this.

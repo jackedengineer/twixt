@@ -12,6 +12,8 @@ import (
 type Querier interface {
 	AddOrganizationMember(ctx context.Context, arg AddOrganizationMemberParams) error
 	AddUserIdentity(ctx context.Context, arg AddUserIdentityParams) error
+	// Takes a batch of emails that are due and hides them from other workers.
+	ClaimDueEmails(ctx context.Context, arg ClaimDueEmailsParams) ([]Email, error)
 	// Claims deliveries by pushing their next attempt into the future. If the
 	// worker dies mid-request the lease lapses and the delivery is tried again:
 	// at-least-once, never lost.
@@ -55,6 +57,7 @@ type Querier interface {
 	DeleteSessionByHash(ctx context.Context, tokenHash []byte) error
 	DeleteWebhookEndpoint(ctx context.Context, arg DeleteWebhookEndpointParams) (int64, error)
 	DisableWebhookEndpoint(ctx context.Context, arg DisableWebhookEndpointParams) error
+	EnableProjectLive(ctx context.Context, id string) (int64, error)
 	EndVerification(ctx context.Context, arg EndVerificationParams) (Verification, error)
 	EnsureProjectLedgerAccounts(ctx context.Context, arg EnsureProjectLedgerAccountsParams) error
 	// The worker's sweep across every tenant, so a verification nobody looks at
@@ -75,6 +78,7 @@ type Querier interface {
 	// is indistinguishable from one that does not exist.
 	GetProjectForUser(ctx context.Context, arg GetProjectForUserParams) (Project, error)
 	GetProjectLedgerAccounts(ctx context.Context, projectID *string) ([]GetProjectLedgerAccountsRow, error)
+	GetProjectSending(ctx context.Context, id string) (GetProjectSendingRow, error)
 	GetSessionByHash(ctx context.Context, tokenHash []byte) (GetSessionByHashRow, error)
 	GetUserByIdentity(ctx context.Context, arg GetUserByIdentityParams) (User, error)
 	GetVerification(ctx context.Context, arg GetVerificationParams) (Verification, error)
@@ -92,12 +96,21 @@ type Querier interface {
 	ListVerifications(ctx context.Context, arg ListVerificationsParams) ([]Verification, error)
 	ListWebhookDeliveriesForEvents(ctx context.Context, eventIds []string) ([]WebhookDelivery, error)
 	ListWebhookEndpoints(ctx context.Context, arg ListWebhookEndpointsParams) ([]WebhookEndpoint, error)
+	// What the project has spent or is holding for live email since midnight
+	// India time. Failed emails cost nothing.
+	LiveEmailSpendToday(ctx context.Context, projectID string) (int64, error)
+	// Locks the project row so two live sends cannot both pass the daily spend
+	// check with the same remaining allowance.
+	LockProjectForSending(ctx context.Context, id string) (LockProjectForSendingRow, error)
+	MarkEmailFailed(ctx context.Context, id string) (Email, error)
+	MarkEmailSent(ctx context.Context, arg MarkEmailSentParams) (Email, error)
 	MarkEventDispatched(ctx context.Context, id string) error
 	MarkVerificationVerified(ctx context.Context, arg MarkVerificationVerifiedParams) (Verification, error)
 	RecordFailedVerificationCheck(ctx context.Context, arg RecordFailedVerificationCheckParams) (Verification, error)
 	RecordVerificationSends(ctx context.Context, arg RecordVerificationSendsParams) (Verification, error)
 	// Used when the request failed on our side, so the client may retry it.
 	ReleaseIdempotencyKey(ctx context.Context, arg ReleaseIdempotencyKeyParams) error
+	RescheduleEmail(ctx context.Context, arg RescheduleEmailParams) error
 	RescheduleWebhookDelivery(ctx context.Context, arg RescheduleWebhookDeliveryParams) error
 	RevokeAPIKey(ctx context.Context, arg RevokeAPIKeyParams) (int64, error)
 	// Revoking twice keeps the first revocation time.

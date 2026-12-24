@@ -39,6 +39,24 @@ func writeCommonError(w http.ResponseWriter, r *http.Request, err error) bool {
 			Message:    "Live sending is not available yet.",
 			Suggestion: "Use a test key (sk_test_...). Test mode behaves like live mode but sends nothing and costs nothing.",
 		})
+	case errors.Is(err, fault.ErrProjectNotLive):
+		httpx.WriteError(w, r, httpx.Error{
+			Status: http.StatusForbidden, Type: httpx.TypePermission, Code: "project_not_live",
+			Message:    "This project is not approved for live sending yet.",
+			Suggestion: "Keep building with a test key (sk_test_...). Complete go-live in the dashboard to send real messages.",
+		})
+	case errors.Is(err, fault.ErrInsufficientBalance):
+		httpx.WriteError(w, r, httpx.Error{
+			Status: http.StatusPaymentRequired, Type: httpx.TypePayment, Code: "insufficient_balance",
+			Message:    "The wallet balance does not cover this message.",
+			Suggestion: "Add money to the wallet, then send the same request again. GET /v1/balance shows what is available.",
+		})
+	case errors.Is(err, fault.ErrSpendCapReached):
+		httpx.WriteError(w, r, httpx.Error{
+			Status: http.StatusTooManyRequests, Type: httpx.TypeRateLimit, Code: "daily_spend_limit_reached",
+			Message:    "This message would take today's live spend over the project's daily limit.",
+			Suggestion: "The limit resets at midnight India time. If this traffic is expected, raise the limit; if not, check for abuse of your sign-up or sending flow.",
+		})
 	default:
 		return false
 	}

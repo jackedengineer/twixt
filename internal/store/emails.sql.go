@@ -8,32 +8,97 @@ package store
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const claimDueEmails = `-- name: ClaimDueEmails :many
+UPDATE emails SET leased_until = now() + $1::interval, send_attempts = send_attempts + 1
+WHERE id IN (
+    SELECT e.id FROM emails e
+    WHERE e.next_attempt_at <= now() AND (e.leased_until IS NULL OR e.leased_until < now())
+    ORDER BY e.next_attempt_at
+    LIMIT $2
+    FOR UPDATE SKIP LOCKED
+)
+RETURNING id, project_id, mode, status, from_address, to_addresses, cc, bcc, reply_to, subject, html, text_body, headers, tags, metadata, created_at, updated_at, cost_micros, provider_message_id, send_attempts, next_attempt_at, leased_until
+`
+
+type ClaimDueEmailsParams struct {
+	Lease pgtype.Interval
+	Batch int32
+}
+
+// Takes a batch of emails that are due and hides them from other workers.
+func (q *Queries) ClaimDueEmails(ctx context.Context, arg ClaimDueEmailsParams) ([]Email, error) {
+	rows, err := q.db.Query(ctx, claimDueEmails, arg.Lease, arg.Batch)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Email
+	for rows.Next() {
+		var i Email
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.Mode,
+			&i.Status,
+			&i.FromAddress,
+			&i.ToAddresses,
+			&i.Cc,
+			&i.Bcc,
+			&i.ReplyTo,
+			&i.Subject,
+			&i.Html,
+			&i.TextBody,
+			&i.Headers,
+			&i.Tags,
+			&i.Metadata,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CostMicros,
+			&i.ProviderMessageID,
+			&i.SendAttempts,
+			&i.NextAttemptAt,
+			&i.LeasedUntil,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
 
 const createEmail = `-- name: CreateEmail :one
 INSERT INTO emails (
     id, project_id, mode, status, from_address, to_addresses, cc, bcc, reply_to,
-    subject, html, text_body, headers, tags, metadata
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
-RETURNING id, project_id, mode, status, from_address, to_addresses, cc, bcc, reply_to, subject, html, text_body, headers, tags, metadata, created_at, updated_at
+    subject, html, text_body, headers, tags, metadata, cost_micros, next_attempt_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+RETURNING id, project_id, mode, status, from_address, to_addresses, cc, bcc, reply_to, subject, html, text_body, headers, tags, metadata, created_at, updated_at, cost_micros, provider_message_id, send_attempts, next_attempt_at, leased_until
 `
 
 type CreateEmailParams struct {
-	ID          string
-	ProjectID   string
-	Mode        string
-	Status      string
-	FromAddress string
-	ToAddresses []string
-	Cc          []string
-	Bcc         []string
-	ReplyTo     []string
-	Subject     string
-	Html        *string
-	TextBody    *string
-	Headers     []byte
-	Tags        []string
-	Metadata    []byte
+	ID            string
+	ProjectID     string
+	Mode          string
+	Status        string
+	FromAddress   string
+	ToAddresses   []string
+	Cc            []string
+	Bcc           []string
+	ReplyTo       []string
+	Subject       string
+	Html          *string
+	TextBody      *string
+	Headers       []byte
+	Tags          []string
+	Metadata      []byte
+	CostMicros    int64
+	NextAttemptAt *time.Time
 }
 
 func (q *Queries) CreateEmail(ctx context.Context, arg CreateEmailParams) (Email, error) {
@@ -53,6 +118,8 @@ func (q *Queries) CreateEmail(ctx context.Context, arg CreateEmailParams) (Email
 		arg.Headers,
 		arg.Tags,
 		arg.Metadata,
+		arg.CostMicros,
+		arg.NextAttemptAt,
 	)
 	var i Email
 	err := row.Scan(
@@ -73,6 +140,11 @@ func (q *Queries) CreateEmail(ctx context.Context, arg CreateEmailParams) (Email
 		&i.Metadata,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CostMicros,
+		&i.ProviderMessageID,
+		&i.SendAttempts,
+		&i.NextAttemptAt,
+		&i.LeasedUntil,
 	)
 	return i, err
 }
@@ -112,7 +184,7 @@ func (q *Queries) CreateEmailEvent(ctx context.Context, arg CreateEmailEventPara
 }
 
 const getEmail = `-- name: GetEmail :one
-SELECT id, project_id, mode, status, from_address, to_addresses, cc, bcc, reply_to, subject, html, text_body, headers, tags, metadata, created_at, updated_at FROM emails WHERE id = $1 AND project_id = $2 AND mode = $3
+SELECT id, project_id, mode, status, from_address, to_addresses, cc, bcc, reply_to, subject, html, text_body, headers, tags, metadata, created_at, updated_at, cost_micros, provider_message_id, send_attempts, next_attempt_at, leased_until FROM emails WHERE id = $1 AND project_id = $2 AND mode = $3
 `
 
 type GetEmailParams struct {
@@ -142,6 +214,11 @@ func (q *Queries) GetEmail(ctx context.Context, arg GetEmailParams) (Email, erro
 		&i.Metadata,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CostMicros,
+		&i.ProviderMessageID,
+		&i.SendAttempts,
+		&i.NextAttemptAt,
+		&i.LeasedUntil,
 	)
 	return i, err
 }
@@ -179,7 +256,7 @@ func (q *Queries) ListEmailEvents(ctx context.Context, emailIds []string) ([]Ema
 }
 
 const listEmails = `-- name: ListEmails :many
-SELECT id, project_id, mode, status, from_address, to_addresses, cc, bcc, reply_to, subject, html, text_body, headers, tags, metadata, created_at, updated_at FROM emails
+SELECT id, project_id, mode, status, from_address, to_addresses, cc, bcc, reply_to, subject, html, text_body, headers, tags, metadata, created_at, updated_at, cost_micros, provider_message_id, send_attempts, next_attempt_at, leased_until FROM emails
 WHERE project_id = $1 AND mode = $2
   AND ($3::text IS NULL OR status = $3)
   AND ($4::timestamptz IS NULL
@@ -231,6 +308,11 @@ func (q *Queries) ListEmails(ctx context.Context, arg ListEmailsParams) ([]Email
 			&i.Metadata,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CostMicros,
+			&i.ProviderMessageID,
+			&i.SendAttempts,
+			&i.NextAttemptAt,
+			&i.LeasedUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -242,8 +324,114 @@ func (q *Queries) ListEmails(ctx context.Context, arg ListEmailsParams) ([]Email
 	return items, nil
 }
 
+const liveEmailSpendToday = `-- name: LiveEmailSpendToday :one
+SELECT coalesce(sum(cost_micros), 0)::bigint FROM emails
+WHERE project_id = $1 AND mode = 'live' AND status <> 'failed'
+  AND created_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata'
+`
+
+// What the project has spent or is holding for live email since midnight
+// India time. Failed emails cost nothing.
+func (q *Queries) LiveEmailSpendToday(ctx context.Context, projectID string) (int64, error) {
+	row := q.db.QueryRow(ctx, liveEmailSpendToday, projectID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const markEmailFailed = `-- name: MarkEmailFailed :one
+UPDATE emails SET status = 'failed', next_attempt_at = NULL, leased_until = NULL, updated_at = now()
+WHERE id = $1 AND status = 'queued'
+RETURNING id, project_id, mode, status, from_address, to_addresses, cc, bcc, reply_to, subject, html, text_body, headers, tags, metadata, created_at, updated_at, cost_micros, provider_message_id, send_attempts, next_attempt_at, leased_until
+`
+
+func (q *Queries) MarkEmailFailed(ctx context.Context, id string) (Email, error) {
+	row := q.db.QueryRow(ctx, markEmailFailed, id)
+	var i Email
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.Mode,
+		&i.Status,
+		&i.FromAddress,
+		&i.ToAddresses,
+		&i.Cc,
+		&i.Bcc,
+		&i.ReplyTo,
+		&i.Subject,
+		&i.Html,
+		&i.TextBody,
+		&i.Headers,
+		&i.Tags,
+		&i.Metadata,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CostMicros,
+		&i.ProviderMessageID,
+		&i.SendAttempts,
+		&i.NextAttemptAt,
+		&i.LeasedUntil,
+	)
+	return i, err
+}
+
+const markEmailSent = `-- name: MarkEmailSent :one
+UPDATE emails SET status = 'sent', provider_message_id = $2, next_attempt_at = NULL, leased_until = NULL, updated_at = now()
+WHERE id = $1 AND status = 'queued'
+RETURNING id, project_id, mode, status, from_address, to_addresses, cc, bcc, reply_to, subject, html, text_body, headers, tags, metadata, created_at, updated_at, cost_micros, provider_message_id, send_attempts, next_attempt_at, leased_until
+`
+
+type MarkEmailSentParams struct {
+	ID                string
+	ProviderMessageID *string
+}
+
+func (q *Queries) MarkEmailSent(ctx context.Context, arg MarkEmailSentParams) (Email, error) {
+	row := q.db.QueryRow(ctx, markEmailSent, arg.ID, arg.ProviderMessageID)
+	var i Email
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.Mode,
+		&i.Status,
+		&i.FromAddress,
+		&i.ToAddresses,
+		&i.Cc,
+		&i.Bcc,
+		&i.ReplyTo,
+		&i.Subject,
+		&i.Html,
+		&i.TextBody,
+		&i.Headers,
+		&i.Tags,
+		&i.Metadata,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CostMicros,
+		&i.ProviderMessageID,
+		&i.SendAttempts,
+		&i.NextAttemptAt,
+		&i.LeasedUntil,
+	)
+	return i, err
+}
+
+const rescheduleEmail = `-- name: RescheduleEmail :exec
+UPDATE emails SET next_attempt_at = $2, leased_until = NULL WHERE id = $1 AND status = 'queued'
+`
+
+type RescheduleEmailParams struct {
+	ID            string
+	NextAttemptAt *time.Time
+}
+
+func (q *Queries) RescheduleEmail(ctx context.Context, arg RescheduleEmailParams) error {
+	_, err := q.db.Exec(ctx, rescheduleEmail, arg.ID, arg.NextAttemptAt)
+	return err
+}
+
 const setEmailStatus = `-- name: SetEmailStatus :one
-UPDATE emails SET status = $2, updated_at = now() WHERE id = $1 RETURNING id, project_id, mode, status, from_address, to_addresses, cc, bcc, reply_to, subject, html, text_body, headers, tags, metadata, created_at, updated_at
+UPDATE emails SET status = $2, updated_at = now() WHERE id = $1 RETURNING id, project_id, mode, status, from_address, to_addresses, cc, bcc, reply_to, subject, html, text_body, headers, tags, metadata, created_at, updated_at, cost_micros, provider_message_id, send_attempts, next_attempt_at, leased_until
 `
 
 type SetEmailStatusParams struct {
@@ -272,6 +460,11 @@ func (q *Queries) SetEmailStatus(ctx context.Context, arg SetEmailStatusParams) 
 		&i.Metadata,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CostMicros,
+		&i.ProviderMessageID,
+		&i.SendAttempts,
+		&i.NextAttemptAt,
+		&i.LeasedUntil,
 	)
 	return i, err
 }

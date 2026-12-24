@@ -30,13 +30,14 @@ const (
 	EmailDelivered  = "email.delivered"
 	EmailBounced    = "email.bounced"
 	EmailComplained = "email.complained"
+	EmailFailed     = "email.failed"
 )
 
 // Types lists every event type a webhook endpoint can subscribe to.
 var Types = []string{
 	VerificationCreated, VerificationVerified, VerificationFailed,
 	VerificationExpired, VerificationCanceled, VerificationBlocked,
-	EmailSent, EmailDelivered, EmailBounced, EmailComplained,
+	EmailSent, EmailDelivered, EmailBounced, EmailComplained, EmailFailed,
 }
 
 // New describes an event to record.

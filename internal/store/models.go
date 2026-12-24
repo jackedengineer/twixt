@@ -21,23 +21,28 @@ type ApiKey struct {
 }
 
 type Email struct {
-	ID          string
-	ProjectID   string
-	Mode        string
-	Status      string
-	FromAddress string
-	ToAddresses []string
-	Cc          []string
-	Bcc         []string
-	ReplyTo     []string
-	Subject     string
-	Html        *string
-	TextBody    *string
-	Headers     []byte
-	Tags        []string
-	Metadata    []byte
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID                string
+	ProjectID         string
+	Mode              string
+	Status            string
+	FromAddress       string
+	ToAddresses       []string
+	Cc                []string
+	Bcc               []string
+	ReplyTo           []string
+	Subject           string
+	Html              *string
+	TextBody          *string
+	Headers           []byte
+	Tags              []string
+	Metadata          []byte
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	CostMicros        int64
+	ProviderMessageID *string
+	SendAttempts      int32
+	NextAttemptAt     *time.Time
+	LeasedUntil       *time.Time
 }
 
 type EmailEvent struct {
@@ -116,11 +121,13 @@ type OrganizationMember struct {
 }
 
 type Project struct {
-	ID               string
-	OrganizationID   string
-	Name             string
-	CreatedAt        time.Time
-	AllowedCountries []string
+	ID                  string
+	OrganizationID      string
+	Name                string
+	CreatedAt           time.Time
+	AllowedCountries    []string
+	LiveEnabledAt       *time.Time
+	DailySpendCapMicros int64
 }
 
 type Session struct {

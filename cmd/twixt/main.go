@@ -23,7 +23,10 @@ import (
 	"github.com/jackedengineer/twixt/internal/apikey"
 	"github.com/jackedengineer/twixt/internal/config"
 	"github.com/jackedengineer/twixt/internal/email"
+	"github.com/jackedengineer/twixt/internal/email/ses"
 	"github.com/jackedengineer/twixt/internal/id"
+	"github.com/jackedengineer/twixt/internal/ledger"
+	"github.com/jackedengineer/twixt/internal/money"
 	"github.com/jackedengineer/twixt/internal/oauth"
 	"github.com/jackedengineer/twixt/internal/session"
 	"github.com/jackedengineer/twixt/internal/store"
@@ -40,8 +43,8 @@ func main() {
 }
 
 func run(log *slog.Logger, args []string) error {
-	if len(args) != 1 {
-		return errors.New("usage: twixt <api|worker|migrate|seed>")
+	if len(args) == 0 || (len(args) != 1 && args[0] != "admin") {
+		return errors.New(usage)
 	}
 	cfg, err := config.Load()
 	if err != nil {
@@ -60,8 +63,75 @@ func run(log *slog.Logger, args []string) error {
 		return migrate(ctx, cfg)
 	case "seed":
 		return seed(ctx, cfg)
+	case "admin":
+		return admin(ctx, log, cfg, args[1:])
 	}
 	return fmt.Errorf("unknown command %q", args[0])
+}
+
+const usage = `usage: twixt <command>
+
+  api                                      serve HTTP
+  worker                                   send queued email, deliver webhooks
+  migrate                                  apply database migrations
+  seed                                     create a development project
+  admin go-live <project_id>               approve a project for live sending
+  admin top-up <project_id> <rupees> <ref> add money to a project's wallet`
+
+// admin runs an operator action. These stand in for the go-live review and
+// for payments until those exist; each is safe to repeat.
+func admin(ctx context.Context, log *slog.Logger, cfg config.Config, args []string) error {
+	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("database: %w", err)
+	}
+	defer pool.Close()
+
+	switch {
+	case len(args) == 2 && args[0] == "go-live":
+		n, err := store.New(pool).EnableProjectLive(ctx, args[1])
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return fmt.Errorf("no project %q", args[1])
+		}
+		log.Info("project approved for live sending", "project_id", args[1])
+		return nil
+	case len(args) == 4 && args[0] == "top-up":
+		micros, err := money.ParseRupees(args[2])
+		if err != nil {
+			return err
+		}
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
+		// The reference identifies the payment, so repeating the command
+		// with the same one cannot add the money twice.
+		if err := ledger.TopUp(ctx, tx, args[1], micros, args[3]); err != nil {
+			return err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return err
+		}
+		log.Info("wallet topped up", "project_id", args[1], "amount", money.FromMicros(micros).Amount, "reference", args[3])
+		return nil
+	}
+	return errors.New(usage)
+}
+
+// emailSender returns what live email is sent through, or nil when live
+// email is switched off.
+func emailSender(ctx context.Context, cfg config.Config) (email.Sender, error) {
+	switch cfg.EmailProvider {
+	case "ses":
+		return ses.New(ctx, ses.Options{ConfigurationSet: cfg.SESConfigurationSet})
+	case "dev":
+		return email.AcceptAll{}, nil
+	}
+	return nil, nil
 }
 
 func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
@@ -111,7 +181,8 @@ func newHandler(log *slog.Logger, pool *pgxpool.Pool, cfg config.Config) http.Ha
 	}
 	return api.NewRouter(api.Deps{
 		Log: log, DB: pool, Keys: q, Idem: q,
-		Verify: verify.New(pool), Email: email.New(pool),
+		Verify:   verify.New(pool),
+		Email:    email.New(pool, email.Options{Live: cfg.EmailProvider != "", PriceMicros: cfg.EmailPriceMicros}),
 		Webhooks: webhook.New(pool, webhook.Options{AllowPrivateTargets: cfg.AllowPrivateWebhookTargets}),
 		Sessions: session.New(pool), Queries: q,
 		Dashboard: api.DashboardOptions{
@@ -123,8 +194,8 @@ func newHandler(log *slog.Logger, pool *pgxpool.Pool, cfg config.Config) http.Ha
 	})
 }
 
-// work runs the background worker: it delivers webhooks and expires
-// verifications nobody has asked about. Any number of workers can run at
+// work runs the background worker: it sends queued live email, delivers
+// webhooks and expires verifications nobody has asked about. Any number of workers can run at
 // once; they share the load without repeating each other's work.
 func work(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
@@ -138,8 +209,20 @@ func work(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		_, err := verifications.ExpireDue(ctx)
 		return err
 	}
-	log.Info("worker running", "env", cfg.Env)
-	webhook.NewWorker(pool, log, webhook.Options{AllowPrivateTargets: cfg.AllowPrivateWebhookTargets}).Run(ctx, time.Second, expire)
+	jobs := []func(context.Context) error{expire}
+	sender, err := emailSender(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	if sender != nil {
+		deliverer := email.NewDeliverer(pool, sender, log)
+		jobs = append(jobs, func(ctx context.Context) error {
+			_, err := deliverer.RunOnce(ctx)
+			return err
+		})
+	}
+	log.Info("worker running", "env", cfg.Env, "email_provider", cfg.EmailProvider)
+	webhook.NewWorker(pool, log, webhook.Options{AllowPrivateTargets: cfg.AllowPrivateWebhookTargets}).Run(ctx, time.Second, jobs...)
 	log.Info("worker stopped")
 	return nil
 }

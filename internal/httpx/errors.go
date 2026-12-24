@@ -20,6 +20,7 @@ const (
 	TypeAuthentication = "authentication_error"
 	TypeNotFound       = "not_found_error"
 	TypePermission     = "permission_error"
+	TypePayment        = "payment_error"
 	TypeConflict       = "conflict_error"
 	TypeRateLimit      = "rate_limit_error"
 	TypeIdempotency    = "idempotency_error"

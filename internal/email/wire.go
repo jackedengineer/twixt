@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/jackedengineer/twixt/internal/metadata"
+	"github.com/jackedengineer/twixt/internal/money"
 )
 
 // WireEvent is one timeline event as the API returns it.
@@ -15,6 +16,7 @@ type WireEvent struct {
 	Recipient  *string    `json:"recipient"`
 	Bounce     *Bounce    `json:"bounce,omitempty"`
 	Complaint  *Complaint `json:"complaint,omitempty"`
+	Failure    *Failure   `json:"failure,omitempty"`
 	OccurredAt time.Time  `json:"occurred_at"`
 }
 
@@ -30,6 +32,7 @@ type Wire struct {
 	Bcc       []string          `json:"bcc"`
 	ReplyTo   []string          `json:"reply_to"`
 	Subject   string            `json:"subject"`
+	Cost      money.Amount      `json:"cost"`
 	Tags      []string          `json:"tags"`
 	Metadata  map[string]string `json:"metadata"`
 	Events    []WireEvent       `json:"events"`
@@ -43,7 +46,7 @@ func ToWire(e Email) Wire {
 	out := Wire{
 		ID: e.ID, Object: "email", Mode: e.Mode, Status: e.Status,
 		From: e.FromAddress, To: e.ToAddresses, Cc: e.Cc, Bcc: e.Bcc, ReplyTo: e.ReplyTo,
-		Subject: e.Subject, Tags: e.Tags, Metadata: metadata.Decode(e.Metadata),
+		Subject: e.Subject, Cost: money.FromMicros(e.CostMicros), Tags: e.Tags, Metadata: metadata.Decode(e.Metadata),
 		Events:    make([]WireEvent, len(e.Events)),
 		CreatedAt: e.CreatedAt, UpdatedAt: e.UpdatedAt,
 	}
@@ -52,7 +55,7 @@ func ToWire(e Email) Wire {
 		if len(ev.Detail) > 0 {
 			var d Detail
 			_ = json.Unmarshal(ev.Detail, &d) // written by the email package
-			j.Bounce, j.Complaint = d.Bounce, d.Complaint
+			j.Bounce, j.Complaint, j.Failure = d.Bounce, d.Complaint, d.Failure
 		}
 		out.Events[i] = j
 	}
