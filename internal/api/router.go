@@ -128,7 +128,9 @@ func resources(r chi.Router, d Deps, sending bool) {
 	r.Get("/verifications", v.list)
 	r.Get("/verifications/{id}", v.get)
 
-	r.Get("/balance", balance{q: d.Queries, log: d.Log}.get)
+	bal := balance{q: d.Queries, log: d.Log}
+	r.Get("/balance", bal.get)
+	r.Get("/balance/transactions", bal.transactions)
 
 	r.Get("/emails", e.list)
 	r.Get("/emails/{id}", e.get)

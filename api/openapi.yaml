@@ -555,6 +555,42 @@ paths:
                 spent_today: { amount: "17.38", currency: INR }
                 live: true
         "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/balance/transactions:
+    get:
+      operationId: listBalanceTransactions
+      summary: List wallet activity
+      description: |
+        Money added to the wallet and money charged from it, newest first.
+        Like the balance, this is the same for the whole project in either
+        mode.
+
+        A hold on a queued message is not listed: it shows in the balance
+        as `reserved` and becomes a `charge` here when the message is sent,
+        or disappears if the message is never sent.
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: starting_after
+          in: query
+          description: The `id` of the last transaction on the previous page.
+          schema: { type: string }
+      responses:
+        "200":
+          description: A page of transactions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [object, data, has_more]
+                properties:
+                  object: { type: string, const: list }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/BalanceTransaction" }
+                  has_more: { type: boolean }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
   /v1/webhook_endpoints:
     post:
       operationId: createWebhookEndpoint
@@ -1621,6 +1657,30 @@ components:
         live:
           type: boolean
           description: Whether the project is approved for live sending.
+    BalanceTransaction:
+      type: object
+      required: [id, object, type, amount, reference, created_at]
+      properties:
+        id: { type: string }
+        object: { type: string, const: balance_transaction }
+        type:
+          type: string
+          description: "`top_up` adds to the wallet; `charge` takes from it. New types may be added."
+          enum: [top_up, charge]
+        amount:
+          $ref: "#/components/schemas/Money"
+          description: How much moved. Always positive; `type` gives the direction.
+        reference:
+          type: string
+          description: What caused it. For a charge, the id of the email or verification attempt that was sent. For a top-up, the payment's reference.
+        created_at: { type: string, format: date-time }
+      example:
+        id: ltxn_6f1j4m8q2t5w9y3b7d0g4k8n
+        object: balance_transaction
+        type: charge
+        amount: { amount: "0.05", currency: INR }
+        reference: em_7h2k9m4p1r6t3v8x5z0b2d4f
+        created_at: "2026-12-24T10:00:00Z"
     WebhookEndpointCreate:
       type: object
       additionalProperties: false

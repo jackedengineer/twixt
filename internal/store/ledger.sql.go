@@ -7,6 +7,7 @@ package store
 
 import (
 	"context"
+	"time"
 )
 
 const createLedgerEntry = `-- name: CreateLedgerEntry :exec
@@ -119,6 +120,82 @@ func (q *Queries) GetProjectLedgerAccounts(ctx context.Context, projectID *strin
 	for rows.Next() {
 		var i GetProjectLedgerAccountsRow
 		if err := rows.Scan(&i.ID, &i.Kind, &i.BalanceMicros); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getWalletActivityCursor = `-- name: GetWalletActivityCursor :one
+SELECT created_at FROM ledger_transactions
+WHERE id = $1 AND project_id = $2 AND kind IN ('top_up', 'settle')
+`
+
+type GetWalletActivityCursorParams struct {
+	ID        string
+	ProjectID string
+}
+
+func (q *Queries) GetWalletActivityCursor(ctx context.Context, arg GetWalletActivityCursorParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, getWalletActivityCursor, arg.ID, arg.ProjectID)
+	var created_at time.Time
+	err := row.Scan(&created_at)
+	return created_at, err
+}
+
+const listWalletActivity = `-- name: ListWalletActivity :many
+SELECT t.id, t.kind, t.reference, t.created_at,
+       (SELECT max(e.amount_micros) FROM ledger_entries e WHERE e.transaction_id = t.id)::bigint AS amount_micros
+FROM ledger_transactions t
+WHERE t.project_id = $1 AND t.kind IN ('top_up', 'settle')
+  AND ($2::timestamptz IS NULL
+       OR (t.created_at, t.id) < ($2::timestamptz, $3::text))
+ORDER BY t.created_at DESC, t.id DESC
+LIMIT $4
+`
+
+type ListWalletActivityParams struct {
+	ProjectID      string
+	AfterCreatedAt *time.Time
+	AfterID        *string
+	RowLimit       int32
+}
+
+type ListWalletActivityRow struct {
+	ID           string
+	Kind         string
+	Reference    string
+	CreatedAt    time.Time
+	AmountMicros int64
+}
+
+// Money in (top-ups) and money out (settled charges), newest first. Holds
+// and their release are not activity: nothing has left the wallet for good.
+func (q *Queries) ListWalletActivity(ctx context.Context, arg ListWalletActivityParams) ([]ListWalletActivityRow, error) {
+	rows, err := q.db.Query(ctx, listWalletActivity,
+		arg.ProjectID,
+		arg.AfterCreatedAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListWalletActivityRow
+	for rows.Next() {
+		var i ListWalletActivityRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Reference,
+			&i.CreatedAt,
+			&i.AmountMicros,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

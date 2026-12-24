@@ -110,6 +110,7 @@ type Querier interface {
 	// For the delivery worker, which serves every tenant and reaches a
 	// verification only through an attempt it has claimed.
 	GetVerificationForWorker(ctx context.Context, id string) (Verification, error)
+	GetWalletActivityCursor(ctx context.Context, arg GetWalletActivityCursorParams) (time.Time, error)
 	GetWebhookDeliveryTarget(ctx context.Context, id string) (GetWebhookDeliveryTargetRow, error)
 	GetWebhookEndpoint(ctx context.Context, arg GetWebhookEndpointParams) (WebhookEndpoint, error)
 	HasVerifiedLiveDomain(ctx context.Context, arg HasVerifiedLiveDomainParams) (bool, error)
@@ -124,6 +125,9 @@ type Querier interface {
 	ListSuppressions(ctx context.Context, arg ListSuppressionsParams) ([]Suppression, error)
 	ListVerificationAttempts(ctx context.Context, verificationIds []string) ([]VerificationAttempt, error)
 	ListVerifications(ctx context.Context, arg ListVerificationsParams) ([]Verification, error)
+	// Money in (top-ups) and money out (settled charges), newest first. Holds
+	// and their release are not activity: nothing has left the wallet for good.
+	ListWalletActivity(ctx context.Context, arg ListWalletActivityParams) ([]ListWalletActivityRow, error)
 	ListWebhookDeliveriesForEvents(ctx context.Context, eventIds []string) ([]WebhookDelivery, error)
 	ListWebhookEndpoints(ctx context.Context, arg ListWebhookEndpointsParams) ([]WebhookEndpoint, error)
 	// What the project has spent or is holding for live messages since
