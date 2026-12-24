@@ -137,7 +137,8 @@ The full contract is in [`api/openapi.yaml`](api/openapi.yaml).
 | ⏳ | Live email sending with domain verification and suppression |
 | ✅ | Signed webhooks, retried for three days, with delivery status per event |
 | ⏳ | Webhook replay, secret rotation and failure alerts |
-| ⏳ | Dashboard, CLI and SDKs |
+| 🚧 | Dashboard: quickstart, messages with timelines, API keys |
+| ⏳ | CLI and SDKs |
 
 ✅ done · 🚧 in progress · ⏳ planned
 
@@ -158,6 +159,15 @@ make worker    # in a second terminal: delivers webhooks
 ```bash
 curl localhost:8080/v1/whoami -H "Authorization: Bearer sk_test_..."
 ```
+
+To use the dashboard as well, with Node 24 and pnpm:
+
+```bash
+cd web && pnpm install && pnpm dev   # http://localhost:5173
+```
+
+Sign in with the development button. It opens the project `make seed`
+created.
 
 ## How it is built
 
@@ -182,6 +192,7 @@ curl localhost:8080/v1/whoami -H "Authorization: Bearer sk_test_..."
 | [`db/migrations`](db/migrations) | Schema, applied in order |
 | [`db/queries`](db/queries) | SQL that becomes typed Go |
 | [`internal/api`](internal/api) | Routes and handlers |
+| [`web`](web) | The dashboard: React, TypeScript, Tailwind |
 | [`internal/auth`](internal/auth) | API-key authentication |
 | [`internal/apikey`](internal/apikey) | Key format, generation and hashing |
 | [`internal/email`](internal/email) | Transactional email: send, validate, events |
