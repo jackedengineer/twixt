@@ -33,6 +33,13 @@ func From(ctx context.Context) (Principal, bool) {
 	return p, ok
 }
 
+// WithPrincipal returns a context carrying p. Require does this for real
+// requests; it is exported so other packages can test code that sits behind
+// authentication.
+func WithPrincipal(ctx context.Context, p Principal) context.Context {
+	return context.WithValue(ctx, ctxKey{}, p)
+}
+
 // KeyStore is the part of the database auth needs.
 type KeyStore interface {
 	GetAPIKeyByHash(ctx context.Context, keyHash []byte) (store.GetAPIKeyByHashRow, error)
@@ -114,7 +121,7 @@ func Require(keys KeyStore, log *slog.Logger) func(http.Handler) http.Handler {
 				OrganizationID: row.OrganizationID,
 				Mode:           mode,
 			}
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, p)))
+			next.ServeHTTP(w, r.WithContext(WithPrincipal(r.Context(), p)))
 		})
 	}
 }
