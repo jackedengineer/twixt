@@ -2,7 +2,7 @@ DATABASE_URL ?= postgres://twixt:twixt_dev@localhost:54329/twixt?sslmode=disable
 TEST_DATABASE_URL ?= postgres://twixt:twixt_dev@localhost:54329/twixt_test?sslmode=disable
 export DATABASE_URL
 
-.PHONY: up down migrate seed run worker gen test vet lint check
+.PHONY: up down migrate seed run worker gen test vet lint check e2e
 
 up: ## start local Postgres
 	docker compose up -d --wait
@@ -37,3 +37,8 @@ test: ## run all tests, including database tests
 	TEST_DATABASE_URL="$(TEST_DATABASE_URL)" go test -race -count=1 ./...
 
 check: vet lint test
+
+# Browser tests for the dashboard, against the real API and database.
+# Uses the API and dev server already running, or starts them.
+e2e:
+	cd web && pnpm e2e
