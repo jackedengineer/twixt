@@ -232,6 +232,7 @@ rehearse checking a code.
 | [`internal/httpx`](internal/httpx) | Error shape, request IDs, shared middleware |
 | [`internal/idempotency`](internal/idempotency) | Safe retries for write requests |
 | [`internal/ratelimit`](internal/ratelimit) | Token-bucket rate limits, held in memory |
+| [`internal/sealed`](internal/sealed) | Encryption for the few secrets that must be read back |
 | [`internal/ipaddr`](internal/ipaddr) | How an IP address is counted by limits |
 | [`internal/ledger`](internal/ledger) | Wallet money movements: top up, reserve, settle, release |
 | [`internal/verify`](internal/verify) | Verifications: create, check, resend, cancel, limits |

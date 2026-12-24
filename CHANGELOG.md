@@ -29,6 +29,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 
 ### Changed
 
+- Webhook signing secrets are encrypted before they are stored, with a key
+  that is not in the database (`TWIXT_SECRETS_KEYS`). A copy of the
+  database is no longer enough to forge deliveries. Existing secrets are
+  encrypted when the worker starts, and keys can be rotated.
 - `/readyz` answers 503 until the database has every schema change the
   build needs, so new code started before `twixt migrate` takes no traffic.
 - In production the API refuses to start with a database connection that

@@ -18,6 +18,7 @@ import (
 	"github.com/jackedengineer/twixt/internal/event"
 	"github.com/jackedengineer/twixt/internal/fault"
 	"github.com/jackedengineer/twixt/internal/id"
+	"github.com/jackedengineer/twixt/internal/sealed"
 	"github.com/jackedengineer/twixt/internal/store"
 )
 
@@ -40,6 +41,8 @@ type Options struct {
 	// It exists for local development and tests and must be off in
 	// production.
 	AllowPrivateTargets bool
+	// Secrets seals signing secrets before they are stored.
+	Secrets sealed.Keys
 }
 
 // Service manages endpoints and reads events.
@@ -110,13 +113,21 @@ func (s *Service) CreateEndpoint(ctx context.Context, sc auth.Principal, p Creat
 			Message:    "A project can have at most 10 webhook endpoints in each mode.",
 			Suggestion: "Delete an endpoint you no longer use, or route several event types to one endpoint."}
 	}
+	endpointID := id.New("whe")
+	stored, err := s.opts.Secrets.Seal(secret, endpointID)
+	if err != nil {
+		return store.WebhookEndpoint{}, fmt.Errorf("webhook: seal secret: %w", err)
+	}
 	row, err := q.CreateWebhookEndpoint(ctx, store.CreateWebhookEndpointParams{
-		ID: id.New("whe"), ProjectID: sc.ProjectID, Mode: string(sc.Mode),
-		Url: target, Events: events, Description: p.Description, Secret: secret,
+		ID: endpointID, ProjectID: sc.ProjectID, Mode: string(sc.Mode),
+		Url: target, Events: events, Description: p.Description, Secret: stored,
 	})
 	if err != nil {
 		return store.WebhookEndpoint{}, fmt.Errorf("webhook: create: %w", err)
 	}
+	// The caller is shown the secret itself, this once. Every later read
+	// returns the row as stored, which nothing but the worker can open.
+	row.Secret = secret
 	return row, tx.Commit(ctx)
 }
 

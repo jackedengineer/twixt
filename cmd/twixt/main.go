@@ -228,7 +228,7 @@ func newHandler(log *slog.Logger, pool *pgxpool.Pool, cfg config.Config, domains
 		Verify:   verify.New(pool, verifyOptions(cfg)),
 		Email:    email.New(pool, email.Options{Live: cfg.EmailProvider != "", PriceMicros: cfg.EmailPriceMicros}),
 		Domains:  domains,
-		Webhooks: webhook.New(pool, webhook.Options{AllowPrivateTargets: cfg.AllowPrivateWebhookTargets}),
+		Webhooks: webhook.New(pool, webhook.Options{AllowPrivateTargets: cfg.AllowPrivateWebhookTargets, Secrets: cfg.Secrets}),
 		Sessions: session.New(pool), Queries: q,
 		Dashboard: api.DashboardOptions{
 			Origin: cfg.DashboardOrigin, PublicURL: cfg.PublicURL, Providers: providers,
@@ -296,7 +296,15 @@ func work(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		jobs = append(jobs, func(ctx context.Context) error { _, err := events.Poll(ctx, record); return err })
 	}
 	log.Info("worker running", "env", cfg.Env, "email_provider", cfg.EmailProvider, "delivery_reports", cfg.SESEventsQueueURL != "")
-	webhook.NewWorker(pool, log, webhook.Options{AllowPrivateTargets: cfg.AllowPrivateWebhookTargets}).Run(ctx, time.Second, jobs...)
+	webhooks := webhook.NewWorker(pool, log, webhook.Options{AllowPrivateTargets: cfg.AllowPrivateWebhookTargets, Secrets: cfg.Secrets})
+	// Brings stored signing secrets up to the current key: after sealing
+	// was introduced, and after a key rotation.
+	if n, err := webhooks.SealSecrets(ctx); err != nil {
+		return err
+	} else if n > 0 {
+		log.Info("webhook secrets sealed with the current key", "count", n)
+	}
+	webhooks.Run(ctx, time.Second, jobs...)
 	log.Info("worker stopped")
 	return nil
 }

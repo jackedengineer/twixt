@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jackedengineer/twixt/internal/apikey"
+	"github.com/jackedengineer/twixt/internal/sealed"
 	"github.com/jackedengineer/twixt/internal/verify"
 	"github.com/jackedengineer/twixt/internal/webhook"
 )
@@ -71,7 +72,19 @@ func (c *client) runWorker(opts webhook.Options) {
 	c.t.Fatal("the worker never ran out of work")
 }
 
-var local = webhook.Options{AllowPrivateTargets: true}
+// testKeys seals signing secrets in tests; the server and every worker a
+// test starts share them, as the API and worker processes do.
+var testKeys = mustKeys("QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=")
+
+func mustKeys(list string) sealed.Keys {
+	k, err := sealed.ParseKeys(list)
+	if err != nil {
+		panic(err)
+	}
+	return k
+}
+
+var local = webhook.Options{AllowPrivateTargets: true, Secrets: testKeys}
 
 func (c *client) addEndpoint(body obj) reply {
 	return c.do(http.MethodPost, "/v1/webhook_endpoints", body)
@@ -419,7 +432,7 @@ func TestTheWorkerRefusesPrivateAddresses(t *testing.T) {
 	c.mustAddEndpoint(rcv.URL)
 	id := c.mustCreate(phoneOnly("+910000000003"))
 
-	c.runWorker(webhook.Options{AllowPrivateTargets: false})
+	c.runWorker(webhook.Options{AllowPrivateTargets: false, Secrets: testKeys})
 	if n := len(rcv.got()); n != 0 {
 		t.Fatalf("the worker reached a private address %d times", n)
 	}
