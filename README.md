@@ -253,6 +253,11 @@ make gen     # regenerate internal/store after editing db/queries
 See [CONTRIBUTING.md](CONTRIBUTING.md) for conventions and the pull-request
 process.
 
+## Deploy
+
+[DEPLOY.md](DEPLOY.md) is the runbook: what runs where, every setting, the
+order to release in, how to check a release and how to roll one back.
+
 ## Security
 
 Please report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
