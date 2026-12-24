@@ -17,10 +17,19 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 - An address that keeps sending a missing or invalid key is refused for a
   short while. A key already working from that address is unaffected.
 - Sign-in attempts are limited per address and dashboard requests per user.
+- `/healthz` reports the `version` of the build that answered, and
+  `twixt version` prints it.
 - `ip_address` on `POST /v1/verifications`: the end user's address. One
   address can start at most 30 verifications an hour in a project; past
   that the request is refused with `ip_rate_limited`. Only a hash of the
   address is kept.
+
+### Changed
+
+- `/readyz` answers 503 until the database has every schema change the
+  build needs, so new code started before `twixt migrate` takes no traffic.
+- In production the API refuses to start with a database connection that
+  could fall back to plain text, or with no way to sign in to the dashboard.
 
 ### Fixed
 

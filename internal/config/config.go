@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/jackedengineer/twixt/internal/money"
 	"github.com/jackedengineer/twixt/internal/verify"
 )
@@ -160,10 +162,29 @@ func Load() (Config, error) {
 			errs = append(errs, fmt.Errorf("TWIXT_%s_CLIENT_ID and TWIXT_%s_CLIENT_SECRET must be set together", name, name))
 		}
 	}
-	if cfg.DatabaseURL == "" {
+	switch {
+	case cfg.DatabaseURL == "":
 		errs = append(errs, errors.New("DATABASE_URL is required"))
+	case cfg.Env == Production && !encrypted(cfg.DatabaseURL):
+		errs = append(errs, errors.New("DATABASE_URL must not allow an unencrypted connection in production: add sslmode=require, or verify-full with the database's certificate authority"))
 	}
 	return cfg, errors.Join(errs...)
+}
+
+// encrypted reports whether every connection made with url uses TLS. The
+// driver's default, sslmode=prefer, does not: it quietly falls back to
+// plain text when the server or anyone in between declines TLS.
+func encrypted(url string) bool {
+	c, err := pgconn.ParseConfig(url)
+	if err != nil || c.TLSConfig == nil {
+		return false
+	}
+	for _, f := range c.Fallbacks {
+		if f.TLSConfig == nil {
+			return false
+		}
+	}
+	return true
 }
 
 func getenv(key, fallback string) string {

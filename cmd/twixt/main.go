@@ -171,6 +171,9 @@ func emailSender(ctx context.Context, cfg config.Config) (email.Sender, error) {
 }
 
 func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
+	if cfg.Env == config.Production && !cfg.Google.Enabled() && !cfg.GitHub.Enabled() {
+		return errors.New("config: nobody could sign in to the dashboard: set TWIXT_GOOGLE_CLIENT_ID and TWIXT_GOOGLE_CLIENT_SECRET, or the TWIXT_GITHUB_ pair")
+	}
 	pool, err := db.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return fmt.Errorf("database: %w", err)
