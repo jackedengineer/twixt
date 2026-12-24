@@ -9,6 +9,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 
 ### Added
 
+- `GET /v1/balance/transactions` lists money added to the wallet and each
+  charge taken from it, newest first.
+- Dashboard: a Wallet screen with the balance, today's spend against the
+  daily limit, and wallet activity.
 - Dashboard: a Domains screen to add a sending domain, copy its DNS
   records, check it and delete it.
 - Delivery reports for live email. An email gains a `delivered`, `bounced`
