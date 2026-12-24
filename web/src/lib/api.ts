@@ -120,6 +120,7 @@ export interface EmailEvent {
   recipient: string | null;
   bounce?: { type: string; reason: string; smtp_response: string; suggestion: string };
   complaint?: { type: string; suggestion: string };
+  failure?: { reason: string; suggestion: string };
   occurred_at: string;
 }
 
@@ -132,6 +133,7 @@ export interface Email {
   cc: string[];
   bcc: string[];
   subject: string;
+  cost: { amount: string; currency: string };
   tags: string[];
   metadata: Record<string, string>;
   events: EmailEvent[];
@@ -188,5 +190,5 @@ export interface WebhookEndpoint {
 /** Every event type an endpoint can subscribe to, grouped for display. */
 export const eventTypes = {
   Verifications: ["verification.created", "verification.verified", "verification.failed", "verification.expired", "verification.canceled", "verification.blocked"],
-  Emails: ["email.sent", "email.delivered", "email.bounced", "email.complained"],
+  Emails: ["email.sent", "email.delivered", "email.bounced", "email.complained", "email.failed"],
 } as const;
