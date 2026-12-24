@@ -191,4 +191,5 @@ export interface WebhookEndpoint {
 export const eventTypes = {
   Verifications: ["verification.created", "verification.verified", "verification.failed", "verification.expired", "verification.canceled", "verification.blocked"],
   Emails: ["email.sent", "email.delivered", "email.bounced", "email.complained", "email.failed"],
+  Domains: ["domain.verified", "domain.failed"],
 } as const;
