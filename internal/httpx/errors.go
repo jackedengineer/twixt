@@ -4,7 +4,10 @@ package httpx
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
+	"strings"
 )
 
 // DocsBaseURL is where error codes are documented.
@@ -16,6 +19,8 @@ const (
 	TypeInvalidRequest = "invalid_request_error"
 	TypeAuthentication = "authentication_error"
 	TypeNotFound       = "not_found_error"
+	TypePermission     = "permission_error"
+	TypeConflict       = "conflict_error"
 	TypeRateLimit      = "rate_limit_error"
 	TypeIdempotency    = "idempotency_error"
 	TypeAPI            = "api_error"
@@ -85,3 +90,49 @@ var (
 		Suggestion: "Check the HTTP method against the API reference.",
 	}
 )
+
+// DecodeJSON reads a JSON object from the request body into dst. Unknown
+// fields are rejected rather than ignored: a misspelled parameter that is
+// silently dropped is far harder to debug than one that is refused. It
+// writes the error response itself and reports whether decoding succeeded.
+// An empty body is treated as an empty object.
+func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	err := dec.Decode(dst)
+	if errors.Is(err, io.EOF) {
+		return true
+	}
+	if err == nil {
+		if dec.More() {
+			err = errors.New("trailing data")
+		} else {
+			return true
+		}
+	}
+
+	var tooLarge *http.MaxBytesError
+	var typeErr *json.UnmarshalTypeError
+	e := Error{
+		Status:     http.StatusBadRequest,
+		Type:       TypeInvalidRequest,
+		Code:       "invalid_json",
+		Message:    "The request body is not valid JSON.",
+		Suggestion: "Send a single JSON object with the header Content-Type: application/json.",
+	}
+	switch {
+	case errors.As(err, &tooLarge):
+		e = ErrBodyTooLarge
+	case errors.As(err, &typeErr):
+		e.Code, e.Param = "parameter_invalid", typeErr.Field
+		e.Message = "A parameter has the wrong type: expected " + typeErr.Type.String() + "."
+		e.Suggestion = "Check the parameter's type against the API reference."
+	case strings.HasPrefix(err.Error(), "json: unknown field "):
+		e.Code = "parameter_unknown"
+		e.Param = strings.Trim(strings.TrimPrefix(err.Error(), "json: unknown field "), `"`)
+		e.Message = "The request contains a parameter this endpoint does not accept."
+		e.Suggestion = "Remove it or check its spelling against the API reference."
+	}
+	WriteError(w, r, e)
+	return false
+}
