@@ -188,6 +188,15 @@ export interface WebhookEndpoint {
 }
 
 /** Every event type an endpoint can subscribe to, grouped for display. */
+export interface Domain {
+  id: string;
+  name: string;
+  status: "pending" | "verified" | "failed";
+  dns_records: { type: string; name: string; value: string }[];
+  verified_at: string | null;
+  created_at: string;
+}
+
 export const eventTypes = {
   Verifications: ["verification.created", "verification.verified", "verification.failed", "verification.expired", "verification.canceled", "verification.blocked"],
   Emails: ["email.sent", "email.delivered", "email.bounced", "email.complained", "email.failed"],
