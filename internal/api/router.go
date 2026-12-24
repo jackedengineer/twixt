@@ -1,0 +1,83 @@
+// Package api wires HTTP routes to handlers.
+package api
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/jackedengineer/twixt/internal/auth"
+	"github.com/jackedengineer/twixt/internal/httpx"
+)
+
+// Pinger reports whether the database is reachable.
+type Pinger interface {
+	Ping(ctx context.Context) error
+}
+
+// Deps are the collaborators the HTTP layer needs.
+type Deps struct {
+	Log  *slog.Logger
+	DB   Pinger
+	Keys auth.KeyStore
+}
+
+// NewRouter returns the root handler.
+func NewRouter(d Deps) http.Handler {
+	r := chi.NewRouter()
+	r.Use(httpx.WithRequestID)
+	r.Use(httpx.AccessLog(d.Log))
+	r.Use(httpx.Recover(d.Log))
+	r.Use(httpx.SecurityHeaders)
+	r.Use(httpx.LimitBody)
+
+	r.NotFound(func(w http.ResponseWriter, r *http.Request) { httpx.WriteError(w, r, httpx.ErrNotFound) })
+	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) { httpx.WriteError(w, r, httpx.ErrMethodNotAllowed) })
+
+	// Liveness: the process is up. Readiness: it can serve traffic.
+	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+	r.Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
+		if err := d.DB.Ping(r.Context()); err != nil {
+			d.Log.ErrorContext(r.Context(), "readiness check failed", "error", err)
+			httpx.WriteJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "unavailable"})
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+
+	r.Route("/v1", func(r chi.Router) {
+		r.Use(auth.Require(d.Keys, d.Log))
+		r.Get("/whoami", whoami)
+	})
+
+	return r
+}
+
+type whoamiResponse struct {
+	Object         string `json:"object"`
+	ProjectID      string `json:"project_id"`
+	OrganizationID string `json:"organization_id"`
+	KeyID          string `json:"key_id"`
+	Mode           string `json:"mode"`
+}
+
+// whoami lets a developer or agent confirm a key works and see which project
+// and mode it belongs to, without side effects.
+func whoami(w http.ResponseWriter, r *http.Request) {
+	p, ok := auth.From(r.Context())
+	if !ok {
+		httpx.WriteError(w, r, httpx.ErrInternal)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, whoamiResponse{
+		Object:         "identity",
+		ProjectID:      p.ProjectID,
+		OrganizationID: p.OrganizationID,
+		KeyID:          p.KeyID,
+		Mode:           string(p.Mode),
+	})
+}

@@ -1,0 +1,235 @@
+package api_test
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/jackedengineer/twixt/db"
+	"github.com/jackedengineer/twixt/internal/api"
+	"github.com/jackedengineer/twixt/internal/apikey"
+	"github.com/jackedengineer/twixt/internal/id"
+	"github.com/jackedengineer/twixt/internal/store"
+)
+
+// These tests run against a real Postgres so that the SQL, the constraints
+// and the handlers are exercised together. Set TEST_DATABASE_URL (the
+// Makefile does) or they are skipped.
+func setup(t *testing.T) (*httptest.Server, *pgxpool.Pool) {
+	t.Helper()
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	if err := db.Migrate(ctx, url); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	t.Cleanup(pool.Close)
+
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	srv := httptest.NewServer(api.NewRouter(api.Deps{Log: log, DB: pool, Keys: store.New(pool)}))
+	t.Cleanup(srv.Close)
+	return srv, pool
+}
+
+type project struct {
+	id, orgID string
+	key       apikey.Key
+	keyID     string
+}
+
+func newProject(t *testing.T, pool *pgxpool.Pool, mode apikey.Mode) project {
+	t.Helper()
+	ctx := context.Background()
+	q := store.New(pool)
+	org, err := q.CreateOrganization(ctx, store.CreateOrganizationParams{ID: id.New("org"), Name: "Test org"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	proj, err := q.CreateProject(ctx, store.CreateProjectParams{ID: id.New("proj"), OrganizationID: org.ID, Name: "Test project"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := apikey.Generate(mode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, err := q.CreateAPIKey(ctx, store.CreateAPIKeyParams{
+		ID: id.New("key"), ProjectID: proj.ID, Name: "test", Mode: string(mode), KeyHash: key.Hash, LastFour: key.LastFour,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return project{id: proj.ID, orgID: org.ID, key: key, keyID: row.ID}
+}
+
+type errorBody struct {
+	Error struct {
+		Type, Code, Message, Suggestion string
+		DocURL                          string `json:"doc_url"`
+		RequestID                       string `json:"request_id"`
+	}
+}
+
+func get(t *testing.T, url, authorization string) (*http.Response, []byte) {
+	t.Helper()
+	req, _ := http.NewRequest(http.MethodGet, url, nil)
+	if authorization != "" {
+		req.Header.Set("Authorization", authorization)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(res.Body)
+	return res, body
+}
+
+func TestHealthAndReadiness(t *testing.T) {
+	srv, _ := setup(t)
+	for _, path := range []string{"/healthz", "/readyz"} {
+		res, _ := get(t, srv.URL+path, "")
+		if res.StatusCode != http.StatusOK {
+			t.Errorf("%s = %d, want 200", path, res.StatusCode)
+		}
+	}
+}
+
+func TestWhoamiReturnsTheCallersOwnProject(t *testing.T) {
+	srv, pool := setup(t)
+	mine := newProject(t, pool, apikey.Test)
+	other := newProject(t, pool, apikey.Live)
+
+	res, body := get(t, srv.URL+"/v1/whoami", "Bearer "+mine.key.Plaintext)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", res.StatusCode, body)
+	}
+	var got struct {
+		ProjectID      string `json:"project_id"`
+		OrganizationID string `json:"organization_id"`
+		KeyID          string `json:"key_id"`
+		Mode           string
+	}
+	if err := json.Unmarshal(body, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.ProjectID != mine.id || got.OrganizationID != mine.orgID || got.KeyID != mine.keyID || got.Mode != "test" {
+		t.Errorf("whoami = %+v, want project %s in test mode", got, mine.id)
+	}
+	if got.ProjectID == other.id {
+		t.Error("whoami returned another tenant's project")
+	}
+	if strings.Contains(string(body), mine.key.Plaintext) {
+		t.Error("response echoed the secret key")
+	}
+}
+
+func TestAuthenticationFailures(t *testing.T) {
+	srv, pool := setup(t)
+	p := newProject(t, pool, apikey.Test)
+	unknown, _ := apikey.Generate(apikey.Test)
+
+	revoked := newProject(t, pool, apikey.Test)
+	if n, err := store.New(pool).RevokeAPIKey(context.Background(), store.RevokeAPIKeyParams{ID: revoked.keyID, ProjectID: revoked.id}); err != nil || n != 1 {
+		t.Fatalf("revoke: n=%d err=%v", n, err)
+	}
+
+	cases := []struct {
+		name, authorization, wantCode string
+	}{
+		{"no header", "", "missing_api_key"},
+		{"wrong scheme", "Basic " + p.key.Plaintext, "missing_api_key"},
+		{"empty bearer", "Bearer ", "missing_api_key"},
+		{"malformed key", "Bearer not-a-key", "invalid_api_key"},
+		{"well-formed but unknown key", "Bearer " + unknown.Plaintext, "invalid_api_key"},
+		{"test key presented as live", "Bearer " + strings.Replace(p.key.Plaintext, "sk_test_", "sk_live_", 1), "invalid_api_key"},
+		{"revoked key", "Bearer " + revoked.key.Plaintext, "revoked_api_key"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			res, body := get(t, srv.URL+"/v1/whoami", tc.authorization)
+			if res.StatusCode != http.StatusUnauthorized {
+				t.Fatalf("status = %d, want 401; body = %s", res.StatusCode, body)
+			}
+			var e errorBody
+			if err := json.Unmarshal(body, &e); err != nil {
+				t.Fatalf("body is not the error shape: %s", body)
+			}
+			if e.Error.Code != tc.wantCode {
+				t.Errorf("code = %q, want %q", e.Error.Code, tc.wantCode)
+			}
+			if e.Error.Type != "authentication_error" || e.Error.Suggestion == "" ||
+				!strings.HasSuffix(e.Error.DocURL, "/"+tc.wantCode) {
+				t.Errorf("incomplete error body: %+v", e.Error)
+			}
+			if e.Error.RequestID == "" || e.Error.RequestID != res.Header.Get("Twixt-Request-Id") {
+				t.Errorf("request_id %q does not match header %q", e.Error.RequestID, res.Header.Get("Twixt-Request-Id"))
+			}
+		})
+	}
+}
+
+func TestUnknownRoutesUseTheErrorShape(t *testing.T) {
+	srv, _ := setup(t)
+
+	res, body := get(t, srv.URL+"/nope", "")
+	var e errorBody
+	if res.StatusCode != http.StatusNotFound || json.Unmarshal(body, &e) != nil || e.Error.Code != "route_not_found" {
+		t.Errorf("GET /nope = %d %s", res.StatusCode, body)
+	}
+
+	req, _ := http.NewRequest(http.MethodDelete, srv.URL+"/healthz", nil)
+	res2, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res2.Body.Close()
+	if res2.StatusCode != http.StatusMethodNotAllowed {
+		t.Errorf("DELETE /healthz = %d, want 405", res2.StatusCode)
+	}
+}
+
+func TestSecurityHeaders(t *testing.T) {
+	srv, _ := setup(t)
+	res, _ := get(t, srv.URL+"/healthz", "")
+	for header, want := range map[string]string{
+		"X-Content-Type-Options": "nosniff",
+		"Cache-Control":          "no-store",
+	} {
+		if got := res.Header.Get(header); got != want {
+			t.Errorf("%s = %q, want %q", header, got, want)
+		}
+	}
+	if res.Header.Get("Strict-Transport-Security") == "" || res.Header.Get("Twixt-Request-Id") == "" {
+		t.Error("missing HSTS or request ID header")
+	}
+}
+
+func TestLastUsedIsRecorded(t *testing.T) {
+	srv, pool := setup(t)
+	p := newProject(t, pool, apikey.Test)
+	get(t, srv.URL+"/v1/whoami", "Bearer "+p.key.Plaintext)
+
+	var used bool
+	if err := pool.QueryRow(context.Background(),
+		"SELECT last_used_at IS NOT NULL FROM api_keys WHERE id = $1", p.keyID).Scan(&used); err != nil {
+		t.Fatal(err)
+	}
+	if !used {
+		t.Error("last_used_at was not set after an authenticated request")
+	}
+}

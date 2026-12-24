@@ -1,0 +1,48 @@
+// Package config loads and validates process configuration from the
+// environment. Configuration is an external input, so it is validated once
+// here and trusted everywhere else.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+)
+
+type Env string
+
+const (
+	Development Env = "development"
+	Production  Env = "production"
+)
+
+type Config struct {
+	Env         Env
+	HTTPAddr    string
+	DatabaseURL string
+}
+
+// Load reads configuration from environment variables.
+func Load() (Config, error) {
+	cfg := Config{
+		Env:         Env(getenv("TWIXT_ENV", string(Development))),
+		HTTPAddr:    getenv("TWIXT_HTTP_ADDR", ":8080"),
+		DatabaseURL: os.Getenv("DATABASE_URL"),
+	}
+
+	var errs []error
+	if cfg.Env != Development && cfg.Env != Production {
+		errs = append(errs, fmt.Errorf("TWIXT_ENV must be %q or %q, got %q", Development, Production, cfg.Env))
+	}
+	if cfg.DatabaseURL == "" {
+		errs = append(errs, errors.New("DATABASE_URL is required"))
+	}
+	return cfg, errors.Join(errs...)
+}
+
+func getenv(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}
