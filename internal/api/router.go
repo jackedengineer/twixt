@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/jackedengineer/twixt/internal/auth"
+	"github.com/jackedengineer/twixt/internal/email"
 	"github.com/jackedengineer/twixt/internal/httpx"
 	"github.com/jackedengineer/twixt/internal/idempotency"
 	"github.com/jackedengineer/twixt/internal/verify"
@@ -27,6 +28,8 @@ type Deps struct {
 	Idem idempotency.Store
 	// Verify runs phone and email verifications.
 	Verify *verify.Service
+	// Email sends transactional email.
+	Email *email.Service
 }
 
 // NewRouter returns the root handler.
@@ -66,6 +69,12 @@ func NewRouter(d Deps) http.Handler {
 		r.Post("/verifications/{id}/check", v.check)
 		r.Post("/verifications/{id}/resend", v.resend)
 		r.Post("/verifications/{id}/cancel", v.cancel)
+
+		e := emails{svc: d.Email, log: d.Log}
+		r.Post("/emails", e.send)
+		r.Get("/emails", e.list)
+		r.Get("/emails/{id}", e.get)
+		r.Get("/emails/{id}/content", e.content)
 	})
 
 	return r
