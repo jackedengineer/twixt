@@ -20,8 +20,9 @@ WHERE project_id = @project_id AND mode = @mode
 ORDER BY created_at DESC, id DESC
 LIMIT @row_limit;
 
--- name: CreateEmailEvent :exec
-INSERT INTO email_events (id, email_id, type, recipient, detail) VALUES ($1, $2, $3, $4, $5);
+-- name: CreateEmailEvent :one
+INSERT INTO email_events (id, email_id, type, recipient, detail) VALUES ($1, $2, $3, $4, $5)
+RETURNING *;
 
 -- name: ListEmailEvents :many
 SELECT * FROM email_events WHERE email_id = ANY(@email_ids::text[]) ORDER BY seq;

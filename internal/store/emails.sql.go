@@ -77,8 +77,9 @@ func (q *Queries) CreateEmail(ctx context.Context, arg CreateEmailParams) (Email
 	return i, err
 }
 
-const createEmailEvent = `-- name: CreateEmailEvent :exec
+const createEmailEvent = `-- name: CreateEmailEvent :one
 INSERT INTO email_events (id, email_id, type, recipient, detail) VALUES ($1, $2, $3, $4, $5)
+RETURNING id, seq, email_id, type, recipient, detail, occurred_at
 `
 
 type CreateEmailEventParams struct {
@@ -89,15 +90,25 @@ type CreateEmailEventParams struct {
 	Detail    []byte
 }
 
-func (q *Queries) CreateEmailEvent(ctx context.Context, arg CreateEmailEventParams) error {
-	_, err := q.db.Exec(ctx, createEmailEvent,
+func (q *Queries) CreateEmailEvent(ctx context.Context, arg CreateEmailEventParams) (EmailEvent, error) {
+	row := q.db.QueryRow(ctx, createEmailEvent,
 		arg.ID,
 		arg.EmailID,
 		arg.Type,
 		arg.Recipient,
 		arg.Detail,
 	)
-	return err
+	var i EmailEvent
+	err := row.Scan(
+		&i.ID,
+		&i.Seq,
+		&i.EmailID,
+		&i.Type,
+		&i.Recipient,
+		&i.Detail,
+		&i.OccurredAt,
+	)
+	return i, err
 }
 
 const getEmail = `-- name: GetEmail :one

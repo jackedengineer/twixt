@@ -19,6 +19,7 @@ import (
 
 	"github.com/jackedengineer/twixt/internal/apikey"
 	"github.com/jackedengineer/twixt/internal/auth"
+	"github.com/jackedengineer/twixt/internal/event"
 	"github.com/jackedengineer/twixt/internal/fault"
 	"github.com/jackedengineer/twixt/internal/id"
 	"github.com/jackedengineer/twixt/internal/store"
@@ -38,10 +39,10 @@ const (
 // Event types. These names are also the webhook event names.
 const (
 	EventQueued     = "email.queued"
-	EventSent       = "email.sent"
-	EventDelivered  = "email.delivered"
-	EventBounced    = "email.bounced"
-	EventComplained = "email.complained"
+	EventSent       = event.EmailSent
+	EventDelivered  = event.EmailDelivered
+	EventBounced    = event.EmailBounced
+	EventComplained = event.EmailComplained
 )
 
 // Test mode never sends. Every recipient is treated as delivered except
@@ -107,7 +108,7 @@ func (s *Service) Send(ctx context.Context, sc auth.Principal, p SendParams) (Em
 		return Email{}, fmt.Errorf("email: create: %w", err)
 	}
 
-	status, err := simulate(ctx, q, row.ID, in.recipients)
+	status, err := simulate(ctx, q, sc, row, in.recipients)
 	if err != nil {
 		return Email{}, fmt.Errorf("email: record events: %w", err)
 	}
@@ -217,50 +218,62 @@ type Detail struct {
 	Complaint *Complaint `json:"complaint,omitempty"`
 }
 
-// simulate writes the events test mode produces and returns the summary
-// status: the most severe outcome among the recipients.
-func simulate(ctx context.Context, q *store.Queries, emailID string, recipients []string) (string, error) {
-	add := func(typ string, recipient *string, d *Detail) error {
+// simulate writes what test mode makes happen to an email: each step is
+// added to the timeline and, except for queueing, recorded as an event
+// with the email as it stood at that moment. It returns the final status.
+func simulate(ctx context.Context, q *store.Queries, sc auth.Principal, row store.Email, recipients []string) (string, error) {
+	cur := Email{Email: row}
+	add := func(typ, status string, recipient *string, d *Detail) error {
 		var detail []byte
 		if d != nil {
 			detail, _ = json.Marshal(d) // plain structs always encode
 		}
-		return q.CreateEmailEvent(ctx, store.CreateEmailEventParams{
-			ID: id.New("evt"), EmailID: emailID, Type: typ, Recipient: recipient, Detail: detail,
+		ev, err := q.CreateEmailEvent(ctx, store.CreateEmailEventParams{
+			ID: id.New("evt"), EmailID: row.ID, Type: typ, Recipient: recipient, Detail: detail,
 		})
+		if err != nil {
+			return err
+		}
+		cur.Events = append(cur.Events, ev)
+		cur.Status = status
+		if typ == EventQueued {
+			return nil
+		}
+		// The event shares its id with the timeline entry it announces.
+		return event.Record(ctx, q, sc, event.New{ID: ev.ID, Type: typ, ObjectType: "email", ObjectID: row.ID, Snapshot: ToWire(cur)})
 	}
-	if err := add(EventQueued, nil, nil); err != nil {
+	if err := add(EventQueued, StatusQueued, nil, nil); err != nil {
 		return "", err
 	}
-	if err := add(EventSent, nil, nil); err != nil {
+	if err := add(EventSent, StatusSent, nil, nil); err != nil {
 		return "", err
 	}
 	status := StatusDelivered
 	for _, r := range recipients {
 		switch r {
 		case TestRecipientBounce:
-			if err := add(EventBounced, &r, &Detail{Bounce: &Bounce{
+			if status != StatusComplained {
+				status = StatusBounced
+			}
+			if err := add(EventBounced, status, &r, &Detail{Bounce: &Bounce{
 				Type: "permanent", Reason: "mailbox_not_found", SMTPResponse: "550 5.1.1 user unknown",
 				Suggestion: "The address does not exist. Ask the user to correct it, and do not send to it again.",
 			}}); err != nil {
 				return "", err
 			}
-			if status != StatusComplained {
-				status = StatusBounced
-			}
 		case TestRecipientComplaint:
-			if err := add(EventDelivered, &r, nil); err != nil {
+			if err := add(EventDelivered, status, &r, nil); err != nil {
 				return "", err
 			}
-			if err := add(EventComplained, &r, &Detail{Complaint: &Complaint{
+			status = StatusComplained
+			if err := add(EventComplained, status, &r, &Detail{Complaint: &Complaint{
 				Type:       "abuse",
 				Suggestion: "The recipient marked this email as spam. Stop sending to this address.",
 			}}); err != nil {
 				return "", err
 			}
-			status = StatusComplained
 		default:
-			if err := add(EventDelivered, &r, nil); err != nil {
+			if err := add(EventDelivered, status, &r, nil); err != nil {
 				return "", err
 			}
 		}

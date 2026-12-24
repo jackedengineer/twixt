@@ -23,6 +23,7 @@ import (
 
 	"github.com/jackedengineer/twixt/internal/apikey"
 	"github.com/jackedengineer/twixt/internal/auth"
+	"github.com/jackedengineer/twixt/internal/event"
 	"github.com/jackedengineer/twixt/internal/fault"
 	"github.com/jackedengineer/twixt/internal/id"
 	"github.com/jackedengineer/twixt/internal/metadata"
@@ -177,21 +178,24 @@ func (s *Service) Create(ctx context.Context, sc auth.Principal, p CreateParams)
 			created = true
 			if status != StatusPending {
 				v = Verification{Verification: row}
-				return nil
+				return emit(ctx, q, sc, event.VerificationBlocked, v)
 			}
 			row, delivered, derr := deliver(ctx, q, row, row.Channels)
 			if derr != nil {
 				return derr
 			}
-			if !delivered {
-				if row, derr = q.EndVerification(ctx, store.EndVerificationParams{
-					ID: row.ID, Status: StatusFailed, Reason: ptr("undeliverable"),
-				}); derr != nil {
-					return derr
-				}
+			if v, err = load(ctx, q, row); err != nil {
+				return err
 			}
-			v, err = load(ctx, q, row)
-			return err
+			if err = emit(ctx, q, sc, event.VerificationCreated, v); err != nil || delivered {
+				return err
+			}
+			if v.Verification, err = q.EndVerification(ctx, store.EndVerificationParams{
+				ID: row.ID, Status: StatusFailed, Reason: ptr("undeliverable"),
+			}); err != nil {
+				return err
+			}
+			return emit(ctx, q, sc, event.VerificationFailed, v)
 		})
 		if err != nil || !raced {
 			return v, created, err
@@ -316,6 +320,7 @@ func (s *Service) Check(ctx context.Context, sc auth.Principal, verificationID, 
 			res = CheckResult{Reason: "incorrect_code", Verification: Verification{Verification: row, Attempts: v.Attempts}}
 			if row.Status == StatusFailed {
 				res.Reason = "attempts_exhausted"
+				return emit(ctx, q, sc, event.VerificationFailed, res.Verification)
 			}
 			return nil
 		}
@@ -324,7 +329,7 @@ func (s *Service) Check(ctx context.Context, sc auth.Principal, verificationID, 
 			return gerr
 		}
 		res = CheckResult{Valid: true, Verification: Verification{Verification: row, Attempts: v.Attempts}}
-		return nil
+		return emit(ctx, q, sc, event.VerificationVerified, res.Verification)
 	})
 	return res, err
 }
@@ -376,15 +381,19 @@ func (s *Service) Cancel(ctx context.Context, sc auth.Principal, verificationID 
 		}
 		switch row.Status {
 		case StatusCanceled:
+			v, err = load(ctx, q, row)
+			return err
 		case StatusPending:
-			if row, gerr = q.EndVerification(ctx, store.EndVerificationParams{ID: row.ID, Status: StatusCanceled, Reason: ptr("canceled_by_customer")}); gerr != nil {
-				return gerr
-			}
 		default:
 			return ErrNotPending
 		}
-		v, err = load(ctx, q, row)
-		return err
+		if row, gerr = q.EndVerification(ctx, store.EndVerificationParams{ID: row.ID, Status: StatusCanceled, Reason: ptr("canceled_by_customer")}); gerr != nil {
+			return gerr
+		}
+		if v, err = load(ctx, q, row); err != nil {
+			return err
+		}
+		return emit(ctx, q, sc, event.VerificationCanceled, v)
 	})
 	return v, err
 }
@@ -399,8 +408,12 @@ func (s *Service) inTx(ctx context.Context, sc auth.Principal, fn func(q *store.
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
 	q := store.New(tx)
-	if err := q.ExpireDueVerifications(ctx, store.ExpireDueVerificationsParams{ProjectID: sc.ProjectID, Mode: string(sc.Mode)}); err != nil {
+	expired, err := q.ExpireDueVerifications(ctx, store.ExpireDueVerificationsParams{ProjectID: sc.ProjectID, Mode: string(sc.Mode)})
+	if err != nil {
 		return fmt.Errorf("verify: expire: %w", err)
+	}
+	if err := announceExpired(ctx, q, expired); err != nil {
+		return err
 	}
 	if err := fn(q); err != nil {
 		return err
@@ -409,6 +422,45 @@ func (s *Service) inTx(ctx context.Context, sc auth.Principal, fn func(q *store.
 		return fmt.Errorf("verify: commit: %w", err)
 	}
 	return nil
+}
+
+// ExpireDue expires verifications that have run out of time, for every
+// tenant, and reports how many. The worker calls it so that a verification
+// nobody asks about again still ends, and still announces that it did.
+func (s *Service) ExpireDue(ctx context.Context) (int, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("verify: begin: %w", err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
+	q := store.New(tx)
+	expired, err := q.ExpireAllDueVerifications(ctx, 500)
+	if err != nil {
+		return 0, fmt.Errorf("verify: expire: %w", err)
+	}
+	if err := announceExpired(ctx, q, expired); err != nil {
+		return 0, err
+	}
+	return len(expired), tx.Commit(ctx)
+}
+
+func announceExpired(ctx context.Context, q *store.Queries, rows []store.Verification) error {
+	for _, row := range rows {
+		v, err := load(ctx, q, row)
+		if err != nil {
+			return err
+		}
+		tenant := auth.Principal{ProjectID: row.ProjectID, Mode: apikey.Mode(row.Mode)}
+		if err := emit(ctx, q, tenant, event.VerificationExpired, v); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// emit records an event carrying the verification as the API returns it.
+func emit(ctx context.Context, q *store.Queries, sc auth.Principal, typ string, v Verification) error {
+	return event.Record(ctx, q, sc, event.New{Type: typ, ObjectType: "verification", ObjectID: v.ID, Snapshot: ToWire(v)})
 }
 
 // screen decides whether a new verification may send at all. A refusal is

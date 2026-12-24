@@ -1,12 +1,27 @@
 -- name: GetProjectAllowedCountries :one
 SELECT allowed_countries FROM projects WHERE id = $1;
 
--- name: ExpireDueVerifications :exec
+-- name: ExpireDueVerifications :many
 -- Run at the start of every operation, so no code path has to remember
 -- that a pending verification may have run out of time.
 UPDATE verifications
 SET status = 'expired', reason = 'ttl_elapsed', updated_at = now()
-WHERE project_id = $1 AND mode = $2 AND status = 'pending' AND expires_at <= now();
+WHERE project_id = $1 AND mode = $2 AND status = 'pending' AND expires_at <= now()
+RETURNING *;
+
+-- name: ExpireAllDueVerifications :many
+-- The worker's sweep across every tenant, so a verification nobody looks at
+-- again still expires and still announces it.
+UPDATE verifications
+SET status = 'expired', reason = 'ttl_elapsed', updated_at = now()
+WHERE id IN (
+    SELECT v.id FROM verifications v
+    WHERE v.status = 'pending' AND v.expires_at <= now()
+    ORDER BY v.expires_at
+    LIMIT $1
+    FOR UPDATE SKIP LOCKED
+)
+RETURNING *;
 
 -- name: CreateVerification :one
 -- Returns no row when the recipient already has a pending verification.
