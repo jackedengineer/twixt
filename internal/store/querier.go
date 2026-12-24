@@ -6,13 +6,25 @@ package store
 
 import (
 	"context"
+	"time"
 )
 
 type Querier interface {
+	// Claims a key for the current request in one statement. A row is returned
+	// only when this request now owns the key: it is new, the previous use has
+	// expired, or an identical request was abandoned mid-flight (its process
+	// died; handlers are transactional, so nothing was applied).
+	ClaimIdempotencyKey(ctx context.Context, arg ClaimIdempotencyKeyParams) (time.Time, error)
+	// locked_at guards against finishing a claim that was since taken over.
+	CompleteIdempotencyKey(ctx context.Context, arg CompleteIdempotencyKeyParams) error
 	CreateAPIKey(ctx context.Context, arg CreateAPIKeyParams) (CreateAPIKeyRow, error)
 	CreateOrganization(ctx context.Context, arg CreateOrganizationParams) (Organization, error)
 	CreateProject(ctx context.Context, arg CreateProjectParams) (Project, error)
+	DeleteExpiredIdempotencyKeys(ctx context.Context) (int64, error)
 	GetAPIKeyByHash(ctx context.Context, keyHash []byte) (GetAPIKeyByHashRow, error)
+	GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyParams) (GetIdempotencyKeyRow, error)
+	// Used when the request failed on our side, so the client may retry it.
+	ReleaseIdempotencyKey(ctx context.Context, arg ReleaseIdempotencyKeyParams) error
 	RevokeAPIKey(ctx context.Context, arg RevokeAPIKeyParams) (int64, error)
 	// Records use at most once a minute per key so authentication does not turn
 	// every request into a write.
