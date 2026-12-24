@@ -14,10 +14,13 @@ import (
 	"strings"
 )
 
+// Mode says whether a key acts on real messages and money.
 type Mode string
 
 const (
+	// Test keys never send a real message and are never charged.
 	Test Mode = "test"
+	// Live keys send real messages and spend from the wallet.
 	Live Mode = "live"
 )
 
@@ -100,10 +103,10 @@ func prefixFor(mode Mode) (string, error) {
 }
 
 func randomString(n int) (string, error) {
-	max := big.NewInt(int64(len(alphabet)))
+	limit := big.NewInt(int64(len(alphabet)))
 	out := make([]byte, n)
 	for i := range out {
-		v, err := rand.Int(rand.Reader, max)
+		v, err := rand.Int(rand.Reader, limit)
 		if err != nil {
 			return "", err
 		}

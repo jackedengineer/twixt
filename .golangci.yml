@@ -1,0 +1,32 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: standard
+  enable:
+    - bodyclose     # HTTP response bodies are closed
+    - errorlint     # errors are compared with errors.Is / errors.As
+    - gocritic
+    - gosec         # common security mistakes
+    - misspell
+    - noctx         # outbound requests and queries carry a context
+    - revive
+    - sqlclosecheck
+    - unconvert
+    - unparam
+  exclusions:
+    generated: strict
+    rules:
+      - path: _test\.go
+        linters: [gosec, noctx, bodyclose]
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/jackedengineer/twixt

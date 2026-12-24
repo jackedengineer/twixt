@@ -94,7 +94,7 @@ func get(t *testing.T, url, authorization string) (*http.Response, []byte) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer res.Body.Close()
+	defer res.Body.Close() //nolint:errcheck // test cleanup
 	body, _ := io.ReadAll(res.Body)
 	return res, body
 }
@@ -197,7 +197,7 @@ func TestUnknownRoutesUseTheErrorShape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer res2.Body.Close()
+	defer res2.Body.Close() //nolint:errcheck // test cleanup
 	if res2.StatusCode != http.StatusMethodNotAllowed {
 		t.Errorf("DELETE /healthz = %d, want 405", res2.StatusCode)
 	}

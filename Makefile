@@ -2,7 +2,7 @@ DATABASE_URL ?= postgres://twixt:twixt_dev@localhost:54329/twixt?sslmode=disable
 TEST_DATABASE_URL ?= postgres://twixt:twixt_dev@localhost:54329/twixt_test?sslmode=disable
 export DATABASE_URL
 
-.PHONY: up down migrate seed run gen test vet check
+.PHONY: up down migrate seed run gen test vet lint check
 
 up: ## start local Postgres
 	docker compose up -d --wait
@@ -25,9 +25,12 @@ gen: ## regenerate typed queries from db/queries
 vet:
 	go vet ./...
 
+lint: ## needs golangci-lint v2 (see CONTRIBUTING.md)
+	golangci-lint run
+
 test: ## run all tests, including database tests
 	docker compose exec -T postgres psql -U twixt -d twixt -qc "SELECT 1 FROM pg_database WHERE datname='twixt_test'" | grep -q 1 || \
 		docker compose exec -T postgres createdb -U twixt twixt_test
 	TEST_DATABASE_URL="$(TEST_DATABASE_URL)" go test -race -count=1 ./...
 
-check: vet test
+check: vet lint test

@@ -7,7 +7,7 @@ untracked on purpose; never add them to git.
 
 ## Commands
 
-- `make up` starts Postgres; `make check` runs vet and all tests.
+- `make up` starts Postgres; `make check` runs vet, lint and all tests.
 - `make gen` regenerates `internal/store` from `db/queries`. Never edit
   `internal/store` by hand.
 
