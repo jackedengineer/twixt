@@ -1,0 +1,18 @@
+# Secrets and local config
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Build output
+/bin/
+/dist/
+*.test
+*.out
+coverage.*
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/
