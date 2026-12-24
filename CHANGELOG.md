@@ -9,6 +9,11 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 
 ### Added
 
+- Sending domains. `POST /v1/domains` returns the DNS records that prove
+  you control a domain; `POST /v1/domains/{id}/verify` checks them, and
+  Twixt also checks on its own. Also retrieve, list and delete. Events
+  `domain.verified` and `domain.failed`.
+
 - Live verifications by email. With a live key, `POST /v1/verifications`
   emails a random code to `to.email`. Each code sent is charged when the
   mail provider accepts it; one that is never sent costs nothing. SMS and
@@ -88,3 +93,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
   body returns the original response with `Idempotent-Replayed: true`; a
   duplicate that arrives mid-flight gets `409`, and a key reused with a
   different body gets `422`. Keys are remembered for 24 hours.
+### Changed
+
+- Live email must be sent from a verified domain, or a subdomain of one.
+  Otherwise it is refused with `domain_not_verified`. Test mode still
+  sends from any address.
+

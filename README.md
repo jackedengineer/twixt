@@ -136,7 +136,8 @@ The full contract is in [`api/openapi.yaml`](api/openapi.yaml).
 | ⏳ | Live verifications over SMS and WhatsApp |
 | ✅ | Email API in test mode: send, per-recipient events, bounce explanations |
 | 🚧 | Live email: queued sending through Amazon SES, charged on acceptance, daily spend limit |
-| ⏳ | Sending domains, suppression list, and delivery and bounce events for live email |
+| ✅ | Sending domains: DNS records to publish, verified automatically; live email must come from one |
+| ⏳ | Suppression list, and delivery and bounce events for live email |
 | ✅ | Signed webhooks, retried for three days, with delivery status per event |
 | ⏳ | Webhook replay, secret rotation and failure alerts |
 | 🚧 | Dashboard: quickstart, messages with timelines, API keys, webhooks |
@@ -186,7 +187,9 @@ go run ./cmd/twixt admin go-live <project_id>
 go run ./cmd/twixt admin top-up <project_id> 100 first-payment
 ```
 
-Create a live key in the dashboard and send with it. `make worker` hands
+Create a live key in the dashboard, add the domain you will send from
+with `POST /v1/domains` and verify it (with the `dev` provider every
+domain verifies at once), then send with the key. `make worker` hands
 queued emails and verification codes to the provider. Because nothing is
 really sent, and a live code is never logged or returned, a live
 verification rehearsed this way cannot be completed; use test mode to
@@ -219,6 +222,7 @@ rehearse checking a code.
 | [`internal/auth`](internal/auth) | API-key authentication |
 | [`internal/apikey`](internal/apikey) | Key format, generation and hashing |
 | [`internal/billing`](internal/billing) | The checks before a live message may spend: approval, daily limit, wallet hold |
+| [`internal/domain`](internal/domain) | Sending domains: registering, verifying and releasing them |
 | [`internal/email`](internal/email) | Transactional email: send, validate, events, and the worker that delivers live email |
 | [`internal/email/ses`](internal/email/ses) | Sending through Amazon SES |
 | [`internal/event`](internal/event) | Recording what happened, in the same transaction |
