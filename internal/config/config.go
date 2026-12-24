@@ -9,6 +9,7 @@ import (
 	"net/mail"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/jackedengineer/twixt/internal/money"
@@ -58,6 +59,10 @@ type Config struct {
 	// PublicURL is this API's own address as browsers reach it. Identity
 	// providers send people back to it after sign-in.
 	PublicURL string
+	// TrustedProxies is how many reverse proxies of our own are in front
+	// of the API. The caller's address is read that many entries from the
+	// right of X-Forwarded-For; with zero the header is ignored.
+	TrustedProxies int
 	// Google and GitHub are this application's registrations with each
 	// provider. A provider with no client ID is switched off.
 	Google, GitHub OAuthClient
@@ -94,6 +99,13 @@ func Load() (Config, error) {
 	cfg.AllowPrivateWebhookTargets = cfg.Env == Development
 
 	var errs []error
+	if raw := os.Getenv("TWIXT_TRUSTED_PROXIES"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 0 || n > 8 {
+			errs = append(errs, errors.New("TWIXT_TRUSTED_PROXIES must be the number of your own reverse proxies in front of the API, such as 1 behind a load balancer"))
+		}
+		cfg.TrustedProxies = n
+	}
 	cfg.EmailProvider = os.Getenv("TWIXT_EMAIL_PROVIDER")
 	cfg.SESConfigurationSet = os.Getenv("TWIXT_SES_CONFIGURATION_SET")
 	cfg.SESEventsQueueURL = os.Getenv("TWIXT_SES_EVENTS_QUEUE_URL")

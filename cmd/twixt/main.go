@@ -31,6 +31,7 @@ import (
 	"github.com/jackedengineer/twixt/internal/ledger"
 	"github.com/jackedengineer/twixt/internal/money"
 	"github.com/jackedengineer/twixt/internal/oauth"
+	"github.com/jackedengineer/twixt/internal/ratelimit"
 	"github.com/jackedengineer/twixt/internal/session"
 	"github.com/jackedengineer/twixt/internal/store"
 	"github.com/jackedengineer/twixt/internal/verify"
@@ -223,6 +224,17 @@ func newHandler(log *slog.Logger, pool *pgxpool.Pool, cfg config.Config, domains
 			// Signing in with no proof of identity is for local development.
 			DevSignIn:       cfg.Env == config.Development,
 			InsecureCookies: cfg.Env == config.Development,
+		},
+		Limits: api.Limits{
+			// The figures the API contract promises.
+			API: ratelimit.New(ratelimit.Limit{Rate: 20, Burst: 40}),
+			// A wrong key is a mistake to fix, not something to retry.
+			BadKeys: ratelimit.New(ratelimit.Limit{Rate: 0.5, Burst: 30}),
+			// Far more than a person signs in, far less than a script.
+			SignIn: ratelimit.New(ratelimit.Limit{Rate: 1, Burst: 60}),
+			// The web app refreshes several lists every few seconds.
+			Dashboard:      ratelimit.New(ratelimit.Limit{Rate: 20, Burst: 80}),
+			TrustedProxies: cfg.TrustedProxies,
 		},
 	})
 }
