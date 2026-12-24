@@ -24,6 +24,7 @@ import (
 	"github.com/jackedengineer/twixt/internal/config"
 	"github.com/jackedengineer/twixt/internal/email"
 	"github.com/jackedengineer/twixt/internal/id"
+	"github.com/jackedengineer/twixt/internal/session"
 	"github.com/jackedengineer/twixt/internal/store"
 	"github.com/jackedengineer/twixt/internal/verify"
 	"github.com/jackedengineer/twixt/internal/webhook"
@@ -104,6 +105,14 @@ func newHandler(log *slog.Logger, pool *pgxpool.Pool, cfg config.Config) http.Ha
 		Log: log, DB: pool, Keys: q, Idem: q,
 		Verify: verify.New(pool), Email: email.New(pool),
 		Webhooks: webhook.New(pool, webhook.Options{AllowPrivateTargets: cfg.AllowPrivateWebhookTargets}),
+		Sessions: session.New(pool), Queries: q,
+		Dashboard: api.DashboardOptions{
+			Origin: cfg.DashboardOrigin,
+			// Until an identity provider is wired in, sign-in exists only
+			// for local development.
+			DevSignIn:       cfg.Env == config.Development,
+			InsecureCookies: cfg.Env == config.Development,
+		},
 	})
 }
 
@@ -157,6 +166,15 @@ func seed(ctx context.Context, cfg config.Config) error {
 	}
 	proj, err := q.CreateProject(ctx, store.CreateProjectParams{ID: id.New("proj"), OrganizationID: org.ID, Name: "Default"})
 	if err != nil {
+		return err
+	}
+	// The dashboard's development sign-in uses this address by default, so
+	// the seeded project is what you see when you open it.
+	user, err := q.UpsertUser(ctx, store.UpsertUserParams{ID: id.New("usr"), Email: "dev@twixt.test", Name: "Developer"})
+	if err != nil {
+		return err
+	}
+	if err := q.AddOrganizationMember(ctx, store.AddOrganizationMemberParams{OrganizationID: org.ID, UserID: user.ID}); err != nil {
 		return err
 	}
 	key, err := apikey.Generate(apikey.Test)

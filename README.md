@@ -177,6 +177,7 @@ curl localhost:8080/v1/whoami -H "Authorization: Bearer sk_test_..."
 | Path | What lives there |
 |---|---|
 | [`api/openapi.yaml`](api/openapi.yaml) | The API contract |
+| [`api/dashboard.yaml`](api/dashboard.yaml) | The private routes behind the web app |
 | [`cmd/twixt`](cmd/twixt) | The binary and its subcommands |
 | [`db/migrations`](db/migrations) | Schema, applied in order |
 | [`db/queries`](db/queries) | SQL that becomes typed Go |
@@ -190,6 +191,7 @@ curl localhost:8080/v1/whoami -H "Authorization: Bearer sk_test_..."
 | [`internal/ledger`](internal/ledger) | Wallet money movements: top up, reserve, settle, release |
 | [`internal/verify`](internal/verify) | Verifications: create, check, resend, cancel, limits |
 | [`internal/webhook`](internal/webhook) | Webhook endpoints, signing, delivery and retries |
+| [`internal/session`](internal/session) | Dashboard sign-in: users and browser sessions |
 | [`internal/store`](internal/store) | Generated database code |
 
 ## Develop

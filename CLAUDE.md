@@ -15,6 +15,10 @@ untracked on purpose; never add them to git.
 
 - **Contract first.** Add or change an endpoint in `api/openapi.yaml`, with
   an example, before writing the handler.
+- **Two surfaces.** `/v1` is the public API and takes only API keys.
+  `/dashboard` serves the web app, takes only a session cookie, and is
+  specified in `api/dashboard.yaml`. It reuses the `/v1` handlers behind a
+  membership check and never sends messages.
 - **One error shape.** Every non-2xx body is `httpx.Error` via
   `httpx.WriteError`. Every error has a stable `code` and a `suggestion`
   that says what to do next. Codes are public: add, never rename.
