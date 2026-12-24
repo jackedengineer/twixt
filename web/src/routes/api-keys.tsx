@@ -52,8 +52,8 @@ export function ApiKeys() {
       {keys.error ? (
         <ErrorNote error={keys.error} onRetry={() => keys.refetch()} />
       ) : (
-        <Card className="overflow-hidden">
-          <table className="w-full border-collapse">
+        <Card>
+          <table className="w-full min-w-[560px] border-collapse md:min-w-0">
             <thead>
               <tr className="border-b border-border">
                 <th className={`${head} w-full`}>Name</th>

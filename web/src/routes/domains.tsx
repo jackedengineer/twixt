@@ -106,7 +106,7 @@ export function Domains() {
       {domains.error ? (
         <ErrorNote error={domains.error} onRetry={() => domains.refetch()} />
       ) : domains.isPending ? (
-        <Card className="overflow-hidden">
+        <Card>
           <SkeletonRows rows={2} columns={["flex-1", "w-20", "w-16"]} />
         </Card>
       ) : domains.data.data.length === 0 ? (

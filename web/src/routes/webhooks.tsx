@@ -76,8 +76,8 @@ export function Webhooks() {
       {endpoints.error ? (
         <ErrorNote error={endpoints.error} onRetry={() => endpoints.refetch()} />
       ) : (
-        <Card className="mb-6 overflow-hidden">
-          <table className="w-full border-collapse">
+        <Card className="mb-6">
+          <table className="w-full min-w-[560px] border-collapse md:min-w-0">
             <thead>
               <tr className="border-b border-border">
                 <th className={`${head} w-full`}>URL</th>
@@ -128,7 +128,7 @@ export function Webhooks() {
         ) : deliveries.length === 0 ? (
           <p className="px-4 py-3 text-muted">{events.isPending ? "Loading…" : "Nothing has been delivered yet. Deliveries appear here as events happen."}</p>
         ) : (
-          <table className="w-full border-collapse">
+          <table className="w-full min-w-[560px] border-collapse md:min-w-0">
             <tbody>
               {deliveries.map(({ e, d }) => {
                 const kind = e.data.object === "email" ? "emails" : e.data.object === "verification" ? "verifications" : null;

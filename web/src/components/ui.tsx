@@ -81,7 +81,7 @@ export function CopyButton({ value, label = "Copy" }: { value: string; label?: s
 
 export function PageHeader({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
   return (
-    <header className="mb-6 flex items-start justify-between gap-4">
+    <header className="mb-6 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
       {/* React moves this into the document head: each screen names its tab. */}
       <title>{`${title} · Twixt`}</title>
       <div>
@@ -94,7 +94,11 @@ export function PageHeader({ title, description, action }: { title: string; desc
 }
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <section className={`rounded-card border border-border bg-surface ${className}`}>{children}</section>;
+  // A wide table scrolls sideways inside its card on a narrow screen,
+  // instead of widening the page. `relative` keeps visually hidden labels
+  // inside the table (which are absolutely positioned) scrolling with it;
+  // without it they sit outside the card and widen the page themselves.
+  return <section className={`relative overflow-x-auto rounded-card border border-border bg-surface ${className}`}>{children}</section>;
 }
 
 /** Errors say what happened and what to do next. */

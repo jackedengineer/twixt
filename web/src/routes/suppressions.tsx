@@ -97,7 +97,7 @@ export function Suppressions() {
       {list.error ? (
         <ErrorNote error={list.error} onRetry={() => list.refetch()} />
       ) : (
-        <Card className="overflow-hidden">
+        <Card>
           {list.isPending ? (
             <SkeletonRows rows={3} columns={["flex-1", "w-28", "w-20", "w-14"]} />
           ) : rows.length === 0 ? (
@@ -109,7 +109,7 @@ export function Suppressions() {
               <Empty title="No suppressed addresses">Addresses that bounce permanently or complain will be listed here.</Empty>
             )
           ) : (
-            <table className="w-full border-collapse">
+            <table className="w-full min-w-[560px] border-collapse md:min-w-0">
               <thead>
                 <tr className="border-b border-border">
                   <th className={`${head} w-full`}>Address</th>
