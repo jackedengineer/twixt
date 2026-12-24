@@ -11,7 +11,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/jackedengineer/twixt/internal/auth"
 	"github.com/jackedengineer/twixt/internal/httpx"
 	"github.com/jackedengineer/twixt/internal/metadata"
 	"github.com/jackedengineer/twixt/internal/verify"
@@ -125,15 +124,11 @@ func (h verifications) get(w http.ResponseWriter, r *http.Request) {
 
 func (h verifications) list(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	p := verify.ListParams{Status: q.Get("status"), StartingAfter: q.Get("starting_after"), Limit: 20}
-	if raw := q.Get("limit"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 || n > 100 {
-			httpx.WriteError(w, r, invalidParam("limit", "limit must be a whole number from 1 to 100.", "Leave it out to get 20 results."))
-			return
-		}
-		p.Limit = n
+	limit, ok := pageLimit(w, r)
+	if !ok {
+		return
 	}
+	p := verify.ListParams{Status: q.Get("status"), StartingAfter: q.Get("starting_after"), Limit: limit}
 	switch p.Status {
 	case "", verify.StatusPending, verify.StatusVerified, verify.StatusFailed, verify.StatusExpired, verify.StatusCanceled, verify.StatusBlocked:
 	default:
@@ -198,24 +193,13 @@ func (h verifications) cancel(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, toJSON(v))
 }
 
-// scope is the tenant for this request. Routes using it sit behind
-// auth.Require, so a principal is always present.
-func scope(r *http.Request) auth.Principal {
-	p, _ := auth.From(r.Context())
-	return p
-}
-
-func invalidParam(param, message, suggestion string) httpx.Error {
-	return httpx.Error{Status: http.StatusBadRequest, Type: httpx.TypeInvalidRequest, Code: "parameter_invalid", Param: param, Message: message, Suggestion: suggestion}
-}
-
 // fail maps a service error to the public error contract.
 func (h verifications) fail(w http.ResponseWriter, r *http.Request, err error) {
-	var in *verify.InputError
+	if writeCommonError(w, r, err) {
+		return
+	}
 	var rate *verify.RateError
 	switch {
-	case errors.As(err, &in):
-		httpx.WriteError(w, r, httpx.Error{Status: http.StatusBadRequest, Type: httpx.TypeInvalidRequest, Code: in.Code, Param: in.Param, Message: in.Message, Suggestion: in.Suggestion})
 	case errors.As(err, &rate):
 		e := rateErrors[rate.Code]
 		if rate.RetryAfter > 0 {
@@ -234,15 +218,8 @@ func (h verifications) fail(w http.ResponseWriter, r *http.Request, err error) {
 			Message:    "This verification has already ended, so it cannot be changed.",
 			Suggestion: "Read the verification to see its status, or create a new one.",
 		})
-	case errors.Is(err, verify.ErrLiveUnavailable):
-		httpx.WriteError(w, r, httpx.Error{
-			Status: http.StatusForbidden, Type: httpx.TypePermission, Code: "live_mode_unavailable",
-			Message:    "Live sending is not available yet.",
-			Suggestion: "Use a test key (sk_test_...). Test mode behaves like live mode but sends nothing and costs nothing.",
-		})
 	default:
-		h.log.ErrorContext(r.Context(), "verification request failed", "request_id", httpx.RequestID(r.Context()), "error", err)
-		httpx.WriteError(w, r, httpx.ErrInternal)
+		writeInternalError(w, r, h.log, "verification request failed", err)
 	}
 }
 
