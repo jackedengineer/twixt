@@ -9,6 +9,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 
 ### Added
 
+- Dashboard: a Suppressions screen to see which addresses are blocked and
+  why, look one up, add one by hand and remove one.
 - `GET /v1/balance/transactions` lists money added to the wallet and each
   charge taken from it, newest first.
 - Dashboard: a Wallet screen with the balance, today's spend against the
