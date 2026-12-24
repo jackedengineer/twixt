@@ -474,6 +474,236 @@ paths:
                 headers: {}
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/EmailNotFound" }
+  /v1/webhook_endpoints:
+    post:
+      operationId: createWebhookEndpoint
+      summary: Create a webhook endpoint
+      description: |
+        Registers a URL on your server to be told about events. Twixt sends
+        each event as a signed `POST` whose body is the event object.
+
+        The response includes the endpoint's signing `secret`. It is shown
+        only now: store it, and use it to verify every delivery.
+
+        A project can have up to 10 endpoints in each mode. The URL must use
+        HTTPS and be publicly reachable.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WebhookEndpointCreate" }
+            example:
+              url: https://acme.example/webhooks/twixt
+              events: [verification.verified, email.bounced]
+              description: Production signup service
+      responses:
+        "201":
+          description: The endpoint was created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookEndpoint" }
+              example:
+                id: whe_3n7q1t5w9y2b6d0f4h8k2m6p
+                object: webhook_endpoint
+                mode: test
+                url: https://acme.example/webhooks/twixt
+                events: [verification.verified, email.bounced]
+                description: Production signup service
+                status: enabled
+                disabled_reason: null
+                secret: whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw
+                created_at: "2026-12-24T09:30:00.120Z"
+                updated_at: "2026-12-24T09:30:00.120Z"
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/IdempotencyInProgress" }
+        "422": { $ref: "#/components/responses/IdempotencyKeyReused" }
+    get:
+      operationId: listWebhookEndpoints
+      summary: List webhook endpoints
+      description: Every endpoint in this project and mode, newest first. Secrets are not included.
+      responses:
+        "200":
+          description: The endpoints.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookEndpointList" }
+              example: { object: list, data: [], has_more: false }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/webhook_endpoints/{id}:
+    parameters:
+      - $ref: "#/components/parameters/WebhookEndpointId"
+    get:
+      operationId: getWebhookEndpoint
+      summary: Retrieve a webhook endpoint
+      responses:
+        "200":
+          description: The endpoint, without its secret.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookEndpoint" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/WebhookEndpointNotFound" }
+    delete:
+      operationId: deleteWebhookEndpoint
+      summary: Delete a webhook endpoint
+      description: Stops all deliveries to the endpoint, including retries already scheduled.
+      responses:
+        "200":
+          description: The endpoint was deleted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WebhookEndpointDeleted" }
+              example: { id: whe_3n7q1t5w9y2b6d0f4h8k2m6p, object: webhook_endpoint, deleted: true }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/WebhookEndpointNotFound" }
+  /v1/events:
+    get:
+      operationId: listEvents
+      summary: List events
+      description: |
+        Everything that has happened in this project and mode, newest first,
+        whether or not a webhook endpoint was listening. Each event shows
+        what became of its deliveries.
+
+        To see the history of one verification or email, filter by
+        `object_id`.
+      parameters:
+        - name: type
+          in: query
+          schema: { $ref: "#/components/schemas/EventType" }
+        - name: object_id
+          in: query
+          description: Only events about this verification or email.
+          schema: { type: string }
+          example: ver_7k2m9q4x8r1t5w3y6z0b2c4d
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: starting_after
+          in: query
+          description: The `id` of the last event on the previous page.
+          schema: { type: string }
+      responses:
+        "200":
+          description: A page of events.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EventList" }
+              example: { object: list, data: [], has_more: false }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/events/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+        example: evt_8m3p7s1v5x9z2c6f0h4k8n2q
+    get:
+      operationId: getEvent
+      summary: Retrieve an event
+      responses:
+        "200":
+          description: The event.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Event" }
+              example:
+                id: evt_8m3p7s1v5x9z2c6f0h4k8n2q
+                object: event
+                type: verification.canceled
+                mode: test
+                sequence: 2
+                created_at: "2026-12-24T09:31:10.400Z"
+                data:
+                  id: ver_7k2m9q4x8r1t5w3y6z0b2c4d
+                  object: verification
+                  status: canceled
+                  reason: canceled_by_customer
+                deliveries:
+                  - id: whd_6r0t4w8y1b5d9f3h7k1m5p9s
+                    object: webhook_delivery
+                    endpoint_id: whe_3n7q1t5w9y2b6d0f4h8k2m6p
+                    status: pending
+                    attempts: 1
+                    last_response_status: 503
+                    last_error: http_503
+                    next_attempt_at: "2026-12-24T09:31:15.900Z"
+                    completed_at: null
+                    created_at: "2026-12-24T09:31:10.900Z"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/EventNotFound" }
+webhooks:
+  event:
+    post:
+      operationId: receiveEvent
+      summary: An event, delivered to your endpoint
+      description: |
+        Twixt sends this request to each of your endpoints subscribed to the
+        event's type.
+
+        **Verify it.** Deliveries are signed as the
+        [Standard Webhooks](https://www.standardwebhooks.com) specification
+        describes, so you can use any of its libraries with your endpoint's
+        secret. The signature is an HMAC-SHA256, keyed with the secret, of
+        `{webhook-id}.{webhook-timestamp}.{raw body}`. Verify against the
+        raw bytes you received, before parsing them, and reject a timestamp
+        more than five minutes old.
+
+        **Answer quickly.** Any `2xx` within 10 seconds counts as received;
+        do slow work after responding. Redirects are not followed.
+
+        **Expect retries.** Anything else is retried with growing delays,
+        up to 10 attempts over about three days. A retry carries the same
+        `webhook-id`, so use it to ignore an event you already handled.
+        Answering `410 Gone` disables the endpoint.
+
+        **Do not rely on order.** Deliveries can arrive out of order. Each
+        event carries a `sequence` that counts up per object: ignore an
+        event whose `sequence` is lower than one you have already handled
+        for the same object.
+      parameters:
+        - name: webhook-id
+          in: header
+          required: true
+          description: The event's id. The same on every retry.
+          schema: { type: string }
+          example: evt_8m3p7s1v5x9z2c6f0h4k8n2q
+        - name: webhook-timestamp
+          in: header
+          required: true
+          description: When this attempt was sent, in seconds since the Unix epoch.
+          schema: { type: integer }
+          example: 1798104670
+        - name: webhook-signature
+          in: header
+          required: true
+          description: "`v1,` followed by the base64 signature."
+          schema: { type: string }
+          example: v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EventPayload" }
+            example:
+              id: evt_8m3p7s1v5x9z2c6f0h4k8n2q
+              object: event
+              type: verification.verified
+              mode: test
+              sequence: 2
+              created_at: "2026-12-24T09:31:10.400Z"
+              data:
+                id: ver_7k2m9q4x8r1t5w3y6z0b2c4d
+                object: verification
+                status: verified
+                verified_to: { phone_number: "+919876543210" }
+      responses:
+        "2XX":
+          description: Received. Any other response is retried.
 components:
   securitySchemes:
     secretKey:
@@ -502,6 +732,12 @@ components:
       required: true
       schema: { type: string }
       example: em_5t8v2x6z9b3d7f1h4k8m2p6r
+    WebhookEndpointId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+      example: whe_3n7q1t5w9y2b6d0f4h8k2m6p
   headers:
     IdempotentReplayed:
       description: Present and `true` when the response was served from a stored result.
@@ -630,6 +866,34 @@ components:
               suggestion: Check the id, and that you are using a key for the same project and the same mode (test or live) that sent it.
               doc_url: https://twixt.in/docs/errors/email_not_found
               request_id: req_xg3k82w5rmf5jr1f941n4svf
+    WebhookEndpointNotFound:
+      description: No such endpoint in this project and mode.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            error:
+              type: not_found_error
+              code: webhook_endpoint_not_found
+              message: No webhook endpoint with this id exists in this project and mode.
+              param: id
+              suggestion: List your endpoints with GET /v1/webhook_endpoints. Test and live mode have separate endpoints.
+              doc_url: https://twixt.in/docs/errors/webhook_endpoint_not_found
+              request_id: req_2x4z6b8d0f2h4k6m8p0r2t4v
+    EventNotFound:
+      description: No such event in this project and mode.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            error:
+              type: not_found_error
+              code: event_not_found
+              message: No event with this id exists in this project and mode.
+              param: id
+              suggestion: Check the id, and that you are using a key for the same project and mode.
+              doc_url: https://twixt.in/docs/errors/event_not_found
+              request_id: req_2x4z6b8d0f2h4k6m8p0r2t4v
     Unauthorized:
       description: The key is missing, invalid or revoked.
       content:
@@ -924,6 +1188,135 @@ components:
         data:
           type: array
           items: { $ref: "#/components/schemas/Email" }
+        has_more: { type: boolean }
+    EventType:
+      type: string
+      description: New types may be added; ignore the ones you do not handle.
+      enum:
+        - verification.created
+        - verification.verified
+        - verification.failed
+        - verification.expired
+        - verification.canceled
+        - verification.blocked
+        - email.sent
+        - email.delivered
+        - email.bounced
+        - email.complained
+    WebhookEndpointCreate:
+      type: object
+      additionalProperties: false
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: An HTTPS URL on a public address, without credentials or a fragment.
+        events:
+          type: array
+          description: The event types to deliver, or `["*"]` for all. Defaults to all.
+          items:
+            oneOf:
+              - $ref: "#/components/schemas/EventType"
+              - { type: string, enum: ["*"] }
+        description: { type: string, maxLength: 200 }
+    WebhookEndpoint:
+      type: object
+      required: [id, object, mode, url, events, description, status, disabled_reason, created_at, updated_at]
+      properties:
+        id: { type: string }
+        object: { type: string, enum: [webhook_endpoint] }
+        mode: { type: string, enum: [test, live] }
+        url: { type: string, format: uri }
+        events: { type: array, items: { type: string } }
+        description: { type: string }
+        status:
+          type: string
+          enum: [enabled, disabled]
+          description: A disabled endpoint receives nothing.
+        disabled_reason:
+          type: [string, "null"]
+          description: Why Twixt disabled the endpoint, such as `endpoint_returned_410`.
+        secret:
+          type: string
+          description: The signing secret. Present only in the response that creates the endpoint.
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    WebhookEndpointDeleted:
+      type: object
+      required: [id, object, deleted]
+      properties:
+        id: { type: string }
+        object: { type: string, enum: [webhook_endpoint] }
+        deleted: { type: boolean, enum: [true] }
+    WebhookEndpointList:
+      type: object
+      required: [object, data, has_more]
+      properties:
+        object: { type: string, enum: [list] }
+        data: { type: array, items: { $ref: "#/components/schemas/WebhookEndpoint" } }
+        has_more: { type: boolean }
+    EventPayload:
+      type: object
+      required: [id, object, type, mode, sequence, created_at, data]
+      properties:
+        id: { type: string }
+        object: { type: string, enum: [event] }
+        type: { $ref: "#/components/schemas/EventType" }
+        mode: { type: string, enum: [test, live] }
+        sequence:
+          type: integer
+          minimum: 1
+          description: The position of this event among those about the same object.
+        created_at: { type: string, format: date-time }
+        data:
+          description: |
+            The object the event is about, exactly as the API returned it
+            when the event occurred. A verification code is never included.
+          oneOf:
+            - $ref: "#/components/schemas/Verification"
+            - $ref: "#/components/schemas/Email"
+    WebhookDelivery:
+      type: object
+      required: [id, object, endpoint_id, status, attempts, last_response_status, last_error, next_attempt_at, completed_at, created_at]
+      properties:
+        id: { type: string }
+        object: { type: string, enum: [webhook_delivery] }
+        endpoint_id: { type: string }
+        status:
+          type: string
+          enum: [pending, succeeded, failed]
+          description: "`pending` until a 2xx is received or the attempts run out."
+        attempts: { type: integer, minimum: 0 }
+        last_response_status:
+          type: [integer, "null"]
+          description: The HTTP status of the latest attempt, or null if there was no response.
+        last_error:
+          type: [string, "null"]
+          description: |
+            Why the latest attempt failed: `http_<status>`, `timeout`,
+            `connection_failed`, `blocked_address`, or
+            `endpoint_removed_or_disabled`. Null after a success.
+        next_attempt_at: { type: [string, "null"], format: date-time }
+        completed_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+    Event:
+      allOf:
+        - $ref: "#/components/schemas/EventPayload"
+        - type: object
+          required: [deliveries]
+          properties:
+            deliveries:
+              type: array
+              description: One per endpoint that was subscribed when the event occurred.
+              items: { $ref: "#/components/schemas/WebhookDelivery" }
+    EventList:
+      type: object
+      required: [object, data, has_more]
+      properties:
+        object: { type: string, enum: [list] }
+        data: { type: array, items: { $ref: "#/components/schemas/Event" } }
         has_more: { type: boolean }
     ErrorResponse:
       type: object
