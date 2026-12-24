@@ -44,7 +44,7 @@ func setupDashboard(t *testing.T, opts api.DashboardOptions) (*httptest.Server, 
 	if err := db.Migrate(ctx, url); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
-	pool, err := pgxpool.New(ctx, url)
+	pool, err := db.Connect(ctx, url)
 	if err != nil {
 		t.Fatalf("connect: %v", err)
 	}
