@@ -108,12 +108,34 @@ type Organization struct {
 	CreatedAt time.Time
 }
 
+type OrganizationMember struct {
+	OrganizationID string
+	UserID         string
+	Role           string
+	CreatedAt      time.Time
+}
+
 type Project struct {
 	ID               string
 	OrganizationID   string
 	Name             string
 	CreatedAt        time.Time
 	AllowedCountries []string
+}
+
+type Session struct {
+	ID        string
+	TokenHash []byte
+	UserID    string
+	CreatedAt time.Time
+	ExpiresAt time.Time
+}
+
+type User struct {
+	ID        string
+	Email     string
+	Name      string
+	CreatedAt time.Time
 }
 
 type Verification struct {
