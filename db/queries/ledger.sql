@@ -29,3 +29,19 @@ WHERE t.kind = $1 AND t.reference = $2 AND t.project_id = $3 AND e.account_id = 
 
 -- name: SumLedgerEntries :one
 SELECT COALESCE(SUM(amount_micros), 0)::bigint AS total FROM ledger_entries;
+
+-- name: ListWalletActivity :many
+-- Money in (top-ups) and money out (settled charges), newest first. Holds
+-- and their release are not activity: nothing has left the wallet for good.
+SELECT t.id, t.kind, t.reference, t.created_at,
+       (SELECT max(e.amount_micros) FROM ledger_entries e WHERE e.transaction_id = t.id)::bigint AS amount_micros
+FROM ledger_transactions t
+WHERE t.project_id = @project_id AND t.kind IN ('top_up', 'settle')
+  AND (sqlc.narg('after_created_at')::timestamptz IS NULL
+       OR (t.created_at, t.id) < (sqlc.narg('after_created_at')::timestamptz, sqlc.narg('after_id')::text))
+ORDER BY t.created_at DESC, t.id DESC
+LIMIT @row_limit;
+
+-- name: GetWalletActivityCursor :one
+SELECT created_at FROM ledger_transactions
+WHERE id = $1 AND project_id = $2 AND kind IN ('top_up', 'settle');
