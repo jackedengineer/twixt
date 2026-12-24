@@ -11,6 +11,7 @@ import (
 	"github.com/jackedengineer/twixt/internal/auth"
 	"github.com/jackedengineer/twixt/internal/httpx"
 	"github.com/jackedengineer/twixt/internal/idempotency"
+	"github.com/jackedengineer/twixt/internal/verify"
 )
 
 // Pinger reports whether the database is reachable.
@@ -24,6 +25,8 @@ type Deps struct {
 	DB   Pinger
 	Keys auth.KeyStore
 	Idem idempotency.Store
+	// Verify runs phone and email verifications.
+	Verify *verify.Service
 }
 
 // NewRouter returns the root handler.
@@ -55,6 +58,14 @@ func NewRouter(d Deps) http.Handler {
 		r.Use(auth.Require(d.Keys, d.Log))
 		r.Use(idempotency.Middleware(d.Idem, d.Log))
 		r.Get("/whoami", whoami)
+
+		v := verifications{svc: d.Verify, log: d.Log}
+		r.Post("/verifications", v.create)
+		r.Get("/verifications", v.list)
+		r.Get("/verifications/{id}", v.get)
+		r.Post("/verifications/{id}/check", v.check)
+		r.Post("/verifications/{id}/resend", v.resend)
+		r.Post("/verifications/{id}/cancel", v.cancel)
 	})
 
 	return r

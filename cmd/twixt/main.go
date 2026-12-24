@@ -24,6 +24,7 @@ import (
 	"github.com/jackedengineer/twixt/internal/config"
 	"github.com/jackedengineer/twixt/internal/id"
 	"github.com/jackedengineer/twixt/internal/store"
+	"github.com/jackedengineer/twixt/internal/verify"
 )
 
 func main() {
@@ -95,7 +96,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 
 func newHandler(log *slog.Logger, pool *pgxpool.Pool) http.Handler {
 	q := store.New(pool)
-	return api.NewRouter(api.Deps{Log: log, DB: pool, Keys: q, Idem: q})
+	return api.NewRouter(api.Deps{Log: log, DB: pool, Keys: q, Idem: q, Verify: verify.New(pool)})
 }
 
 func migrate(ctx context.Context, cfg config.Config) error {
