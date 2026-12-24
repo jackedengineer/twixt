@@ -188,6 +188,34 @@ func TestARetriedLiveSendIsHeldOnce(t *testing.T) {
 	}
 }
 
+// The error says to add money and send the same request again. A job that
+// retries with its original key must then succeed, not be handed the
+// refusal it got while the wallet was empty.
+func TestARefusalForAnEmptyWalletDoesNotUseUpTheKey(t *testing.T) {
+	c := liveClient(t, 0)
+	key := id.New("idem")
+	c.do(http.MethodPost, "/v1/emails", welcome(nil), "Idempotency-Key", key).
+		want(t, http.StatusPaymentRequired, "error.code", "insufficient_balance")
+	if c.stored() != 0 {
+		t.Fatal("a refused send stored an email")
+	}
+
+	c.topUp(ledger.MicrosPerRupee)
+	sent := c.do(http.MethodPost, "/v1/emails", welcome(nil), "Idempotency-Key", key)
+	sent.want(t, http.StatusCreated, "status", "queued")
+	if sent.header.Get("Idempotent-Replayed") != "" {
+		t.Fatal("the refusal was replayed")
+	}
+
+	// From here the key is used up: a further retry sends nothing more.
+	again := c.do(http.MethodPost, "/v1/emails", welcome(nil), "Idempotency-Key", key)
+	again.want(t, http.StatusCreated, "id", sent.body["id"])
+	if again.header.Get("Idempotent-Replayed") != "true" || c.stored() != 1 {
+		t.Fatalf("retry after success: replayed=%q, stored=%d", again.header.Get("Idempotent-Replayed"), c.stored())
+	}
+	c.wantBalance("0.95", "0.05", "0.05")
+}
+
 func TestTheDailySpendLimitRefusesWhatWouldExceedIt(t *testing.T) {
 	c := liveClient(t, 1)
 	c.exec("UPDATE projects SET daily_spend_cap_micros = 120000 WHERE id = $1", c.proj.id) // 0.12 rupees

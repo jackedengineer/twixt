@@ -32,7 +32,7 @@ Flow:
 6. To resend, repeat step 1 with a new Idempotency-Key. Do not offer it before resend_available_at.
 
 Rules:
-- Send an Idempotency-Key header (a UUID) on every POST. Reuse it only to retry the same request after a network failure or a 5xx.
+- Send an Idempotency-Key header (a UUID) on every POST. Reuse it for every retry of the same operation; an error response does not use it up.
 - On an error, branch on error.code and do what error.suggestion says. Wait for Retry-After when it is present. Log error.request_id.
 - Do not send fields that are not in the contract; unknown fields are rejected.
 
@@ -52,7 +52,7 @@ SMS and WhatsApp work in test mode only for now. Tell me this before suggesting 
 3. **Check `status` after creating.** A refused verification is a `201` with `status: "blocked"`.
 4. **Trust `verified_to`.** With a phone number and an email, only one of them is proven.
 5. **Follow `suggestion`.** Every error says what to do next. Branch on `code`; do not match on `message`.
-6. **Use idempotency keys.** Use one key for each operation, reused only for retries. A `4xx` is replayed for the same key, so send a new key after fixing the cause. See [Idempotency](/docs/reference/limits/#idempotency).
+6. **Use idempotency keys.** Use one key for each operation, reused only for retries. An error does not use up the key, so after fixing the cause retry with the same one. See [Idempotency](/docs/reference/limits/#idempotency).
 7. **Verify webhook signatures** against the raw body, before parsing it. Copy a function from [Webhooks](/docs/guides/webhooks/#verify-the-signature).
 8. **Do not promise live SMS or WhatsApp.** They do not exist yet. Going live also needs a person at Twixt to approve the project and fund the wallet. See [Going live](/docs/guides/going-live/).
 

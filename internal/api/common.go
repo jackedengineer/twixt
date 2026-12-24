@@ -49,7 +49,7 @@ func writeCommonError(w http.ResponseWriter, r *http.Request, err error) bool {
 		httpx.WriteError(w, r, httpx.Error{
 			Status: http.StatusPaymentRequired, Type: httpx.TypePayment, Code: "insufficient_balance",
 			Message:    "The wallet balance does not cover this message.",
-			Suggestion: "Add money to the wallet, then send the same request again. GET /v1/balance shows what is available.",
+			Suggestion: "Add money to the wallet, then send the same request again; the same Idempotency-Key can be reused. GET /v1/balance shows what is available.",
 		})
 	case errors.Is(err, fault.ErrSpendCapReached):
 		httpx.WriteError(w, r, httpx.Error{

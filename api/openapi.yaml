@@ -16,16 +16,19 @@ info:
     Every `POST` accepts an `Idempotency-Key` header. Generate one key per
     operation and send the same key on every retry of it.
 
-    - The first request runs. Its response is stored for 24 hours.
+    - The first request runs. If it succeeds, its response is stored for
+      24 hours.
     - A retry with the same key and the same body returns the stored
       response, with the header `Idempotent-Replayed: true`. Nothing runs
       twice.
     - A retry that arrives while the first request is still running returns
       `409 idempotency_request_in_progress`. Wait and retry with the same key.
-    - The same key with a different body returns
+    - The same key with a different body, after a success, returns
       `422 idempotency_key_reused`.
-    - Responses with a 5xx status are not stored, so the same key can be
-      retried safely after a server error.
+    - An error response, `4xx` or `5xx`, is not stored. An error always
+      means nothing was done, so the key is still free: put right whatever
+      the error named, or wait, and send the request again with the same
+      key.
 
     Keys are scoped to a project and to test or live mode.
 
@@ -1263,7 +1266,7 @@ components:
               type: payment_error
               code: insufficient_balance
               message: The wallet balance does not cover this message.
-              suggestion: Add money to the wallet, then send the same request again. GET /v1/balance shows what is available.
+              suggestion: Add money to the wallet, then send the same request again; the same Idempotency-Key can be reused. GET /v1/balance shows what is available.
               doc_url: https://twixt.in/docs/errors/insufficient_balance
               request_id: req_xg3k82w5rmf5jr1f941n4svf
     SpendLimitReached:

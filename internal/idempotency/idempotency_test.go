@@ -205,15 +205,33 @@ func TestKeysAreScopedToTheProject(t *testing.T) {
 	}
 }
 
-func TestClientErrorsAreReplayed(t *testing.T) {
+// A refusal is not an outcome to remember: the caller fixes the cause and
+// retries, with the same key or with a corrected body.
+func TestClientErrorsReleaseTheKey(t *testing.T) {
 	f := newFixture(t)
 	f.handler = func(w http.ResponseWriter, r *http.Request) {
-		httpx.WriteError(w, r, httpx.Error{Status: http.StatusUnprocessableEntity, Type: httpx.TypeInvalidRequest, Code: "bad_thing", Message: "no"})
+		httpx.WriteError(w, r, httpx.Error{Status: http.StatusPaymentRequired, Type: httpx.TypePayment, Code: "no_money", Message: "no"})
 	}
-	first := f.post("op-1", `{}`)
-	second := f.post("op-1", `{}`)
-	if second.status != http.StatusUnprocessableEntity || !second.replayed || second.body != first.body {
-		t.Errorf("second = %+v, want a replay of the 422", second)
+	if got := f.post("op-1", `{}`); got.status != http.StatusPaymentRequired {
+		t.Fatalf("first = %+v", got)
+	}
+	if got := f.post("op-1", `{}`); got.status != http.StatusPaymentRequired || got.replayed {
+		t.Fatalf("second = %+v, want the request run again and refused again", got)
+	}
+
+	f.handler = func(w http.ResponseWriter, _ *http.Request) {
+		httpx.WriteJSON(w, http.StatusCreated, map[string]string{"ok": "true"})
+	}
+	// A corrected body under the same key is a fresh request, not a reuse.
+	if got := f.post("op-1", `{"fixed":true}`); got.status != http.StatusCreated || got.replayed {
+		t.Errorf("retry after a 4xx = %+v, want a fresh 201", got)
+	}
+	if n := f.calls.Load(); n != 3 {
+		t.Errorf("handler ran %d times, want 3", n)
+	}
+	// Once it has succeeded, the key is used up as before.
+	if got := f.post("op-1", `{"fixed":true}`); got.status != http.StatusCreated || !got.replayed {
+		t.Errorf("retry after success = %+v, want a replay", got)
 	}
 }
 

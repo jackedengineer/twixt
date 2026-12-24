@@ -6,9 +6,15 @@
 // A request that arrives while the first is still running gets 409, never a
 // second execution. The same key with a different body gets 422.
 //
-// Responses with a 5xx status are not stored: the key is released so the
-// client can retry. That is only safe because handlers commit their effects
-// in a single database transaction, so a 5xx means nothing was applied.
+// Only a request that was carried out is remembered. An error response,
+// 4xx or 5xx, is not stored: the key is released, and the same key runs the
+// request afresh. That is only safe because handlers commit their effects
+// in a single database transaction, so an error means nothing was applied.
+//
+// Releasing on a 4xx matters because most refusals depend on something the
+// caller can change: an empty wallet, a project not yet approved, a limit
+// that resets. A caller told to retry with the same key must not be handed
+// yesterday's refusal after putting it right.
 package idempotency
 
 import (
@@ -138,7 +144,7 @@ func Middleware(s Store, log *slog.Logger) func(http.Handler) http.Handler {
 			defer func() {
 				ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
 				defer cancel()
-				if !finished || rec.status >= http.StatusInternalServerError {
+				if !finished || rec.status >= http.StatusBadRequest {
 					if err := s.ReleaseIdempotencyKey(ctx, store.ReleaseIdempotencyKeyParams{
 						ProjectID: p.ProjectID, Mode: string(p.Mode), Key: key, LockedAt: lockedAt,
 					}); err != nil {
