@@ -1,0 +1,167 @@
+// The dashboard's client for the Twixt dashboard API. The session lives in
+// an HttpOnly cookie the browser attaches; this code never sees or stores a
+// credential.
+
+const BASE = (import.meta.env.VITE_API_URL ?? "") + "/dashboard";
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly suggestion: string,
+    readonly requestId: string,
+  ) {
+    super(message);
+  }
+}
+
+export async function api<T>(method: "GET" | "POST" | "DELETE", path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(BASE + path, {
+      method,
+      credentials: "include",
+      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, "network_error", "Could not reach Twixt.", "Check your connection and try again.", "");
+  }
+  const text = await res.text();
+  let data: unknown = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    // Not JSON: handled below as an unexpected response.
+  }
+  if (!res.ok) {
+    const e = (data as { error?: Record<string, string> } | null)?.error;
+    throw new ApiError(
+      res.status,
+      e?.code ?? "unexpected_response",
+      e?.message ?? "Something went wrong.",
+      e?.suggestion ?? "Try again in a moment.",
+      e?.request_id ?? res.headers.get("Twixt-Request-Id") ?? "",
+    );
+  }
+  return data as T;
+}
+
+export type Mode = "test" | "live";
+
+export interface Page<T> {
+  object: "list";
+  data: T[];
+  has_more: boolean;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  organization_id: string;
+}
+
+export interface Session {
+  user: { id: string; email: string; name: string };
+  projects: Project[];
+}
+
+export interface Money {
+  amount: string;
+  currency: string;
+}
+
+export interface Address {
+  phone_number?: string;
+  email?: string;
+}
+
+export interface Attempt {
+  id: string;
+  channel: string;
+  status: string;
+  reason: string | null;
+  cost: Money;
+  sent_at: string | null;
+  delivered_at: string | null;
+  created_at: string;
+}
+
+export interface Verification {
+  id: string;
+  object: "verification";
+  status: string;
+  reason: string | null;
+  to: Address;
+  channels: string[];
+  verified_to: Address | null;
+  verified_channel: string | null;
+  checks: { failed: number; remaining: number };
+  attempts: Attempt[];
+  cost: Money;
+  metadata: Record<string, string>;
+  expires_at: string;
+  verified_at: string | null;
+  created_at: string;
+}
+
+export interface EmailEvent {
+  id: string;
+  type: string;
+  recipient: string | null;
+  bounce?: { type: string; reason: string; smtp_response: string; suggestion: string };
+  complaint?: { type: string; suggestion: string };
+  occurred_at: string;
+}
+
+export interface Email {
+  id: string;
+  object: "email";
+  status: string;
+  from: string;
+  to: string[];
+  cc: string[];
+  bcc: string[];
+  subject: string;
+  tags: string[];
+  metadata: Record<string, string>;
+  events: EmailEvent[];
+  created_at: string;
+}
+
+export interface EmailContent {
+  html: string | null;
+  text: string | null;
+  headers: Record<string, string>;
+}
+
+export interface Delivery {
+  id: string;
+  endpoint_id: string;
+  status: "pending" | "succeeded" | "failed";
+  attempts: number;
+  last_response_status: number | null;
+  last_error: string | null;
+  next_attempt_at: string | null;
+}
+
+export interface TwixtEvent {
+  id: string;
+  type: string;
+  sequence: number;
+  created_at: string;
+  data: { status?: string };
+  deliveries: Delivery[];
+}
+
+export interface ApiKey {
+  id: string;
+  name: string;
+  mode: Mode;
+  last_four: string;
+  created_at: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
+  secret?: string;
+}

@@ -16,3 +16,7 @@ coverage.*
 .DS_Store
 .idea/
 .vscode/
+
+# Web dashboard
+node_modules/
+/web/dist/
