@@ -1,0 +1,20 @@
+# Local development services only. Production runs managed Postgres.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: twixt
+      POSTGRES_PASSWORD: twixt_dev
+      POSTGRES_DB: twixt
+    ports:
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - twixt_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U twixt -d twixt"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  twixt_pg:
