@@ -281,10 +281,10 @@
   },
   {
     "code": "webhook_endpoint_limit_reached",
-    "type": "invalid_request_error",
-    "status": 400,
+    "type": "conflict_error",
+    "status": 409,
     "meaning": "The project already has 10 webhook endpoints in this mode, which is the most it can have.",
-    "fix": "Delete an endpoint you no longer use, or route several event types to one endpoint."
+    "fix": "Delete an endpoint you no longer use with DELETE /v1/webhook_endpoints/{id}, or send several event types to one endpoint."
   },
   {
     "code": "webhook_endpoint_not_found",

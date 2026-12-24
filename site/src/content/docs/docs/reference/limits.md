@@ -75,6 +75,7 @@ Generate one key for each operation and send the same key on every retry of it. 
 | `verification_not_pending` | The verification has already ended. | Read it, or start a new one. |
 | `domain_taken` | Another project has the domain. | Use a subdomain, or delete it from the other project. |
 | `domain_limit_reached` | The project has 10 domains in this mode. | Delete one. |
+| `webhook_endpoint_limit_reached` | The project has 10 webhook endpoints in this mode. | Delete one. |
 
 ### When to use a new key
 

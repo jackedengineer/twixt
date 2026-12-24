@@ -170,10 +170,8 @@ func TestAProjectCanHaveTenEndpoints(t *testing.T) {
 	for range webhook.MaxEndpoints {
 		c.mustAddEndpoint("https://example.com/hook")
 	}
-	r := c.addEndpoint(obj{"url": "https://example.com/hook"})
-	if r.status < 400 || at(r.body, "error", "code") != "webhook_endpoint_limit_reached" {
-		t.Fatalf("eleventh endpoint = %d %s", r.status, r.raw)
-	}
+	c.addEndpoint(obj{"url": "https://example.com/hook"}).
+		want(t, http.StatusConflict, "error.type", "conflict_error", "error.code", "webhook_endpoint_limit_reached")
 }
 
 func TestEveryStateChangeIsRecordedAsAnEvent(t *testing.T) {
