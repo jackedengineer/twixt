@@ -26,6 +26,9 @@ untracked on purpose; never add them to git.
   code, a request body, a full phone number or an email address.
 - **Money** is integer sub-paise in an append-only double-entry ledger,
   written in the same transaction as the state change it pays for.
+- **Writes are atomic.** A handler commits all its effects in one database
+  transaction. Idempotency relies on this: a 5xx releases the key for retry,
+  which is only safe if a 5xx means nothing was applied.
 - **Schema changes** are new files in `db/migrations`; never edit an applied
   migration.
 - **Tests** that touch SQL run against real Postgres, not mocks.
