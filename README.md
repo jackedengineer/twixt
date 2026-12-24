@@ -118,7 +118,8 @@ The full contract is in [`api/openapi.yaml`](api/openapi.yaml).
 | ✅ | Verification API in test mode: codes, fallback, limits, full attempt history |
 | ✅ | Test mode with fixed codes and magic recipients |
 | ⏳ | Live sending for verifications over SMS, WhatsApp and email |
-| ⏳ | Transactional email API with domain verification |
+| ✅ | Email API in test mode: send, per-recipient events, bounce explanations |
+| ⏳ | Live email sending with domain verification and suppression |
 | ⏳ | Signed webhooks with retries and replay |
 | ⏳ | Dashboard, CLI and SDKs |
 
@@ -161,6 +162,7 @@ curl localhost:8080/v1/whoami -H "Authorization: Bearer sk_test_..."
 | [`internal/api`](internal/api) | Routes and handlers |
 | [`internal/auth`](internal/auth) | API-key authentication |
 | [`internal/apikey`](internal/apikey) | Key format, generation and hashing |
+| [`internal/email`](internal/email) | Transactional email: send, validate, events |
 | [`internal/httpx`](internal/httpx) | Error shape, request IDs, shared middleware |
 | [`internal/idempotency`](internal/idempotency) | Safe retries for write requests |
 | [`internal/ledger`](internal/ledger) | Wallet money movements: top up, reserve, settle, release |
