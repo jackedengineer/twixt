@@ -58,6 +58,25 @@ func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
 // It does not check that the caller owns the address. Callers must have
 // established that already, for example through an identity provider.
 func (s *Service) SignIn(ctx context.Context, email, name string) (token string, sess Session, err error) {
+	return s.signIn(ctx, "", "", email, name)
+}
+
+// SignInWith starts a session for the person a provider identified. The
+// provider must have verified the email.
+//
+// A provider account seen before signs in as the same user even if its
+// email has changed. One seen for the first time joins the user who
+// already has that email, or becomes a new user: both providers verify
+// addresses, so owning the address at either is proof enough that it is
+// the same person.
+func (s *Service) SignInWith(ctx context.Context, provider, subject, email, name string) (token string, sess Session, err error) {
+	if provider == "" || subject == "" {
+		return "", Session{}, errors.New("session: provider and subject are required")
+	}
+	return s.signIn(ctx, provider, subject, email, name)
+}
+
+func (s *Service) signIn(ctx context.Context, provider, subject, email, name string) (token string, sess Session, err error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	if addr, perr := mail.ParseAddress(email); perr != nil || addr.Address != email || len(email) > 254 {
 		return "", Session{}, ErrInvalidEmail
@@ -75,9 +94,32 @@ func (s *Service) SignIn(ctx context.Context, email, name string) (token string,
 	defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
 	q := store.New(tx)
 
-	user, err := q.UpsertUser(ctx, store.UpsertUserParams{ID: id.New("usr"), Email: email, Name: name})
-	if err != nil {
-		return "", Session{}, fmt.Errorf("session: upsert user: %w", err)
+	var user store.User
+	known := false
+	if provider != "" {
+		user, err = q.GetUserByIdentity(ctx, store.GetUserByIdentityParams{Provider: provider, Subject: subject})
+		switch {
+		case err == nil:
+			known = true
+		case !errors.Is(err, pgx.ErrNoRows):
+			return "", Session{}, fmt.Errorf("session: find identity: %w", err)
+		}
+	}
+	if !known {
+		if user, err = q.UpsertUser(ctx, store.UpsertUserParams{ID: id.New("usr"), Email: email, Name: name}); err != nil {
+			return "", Session{}, fmt.Errorf("session: upsert user: %w", err)
+		}
+		if provider != "" {
+			if err := q.AddUserIdentity(ctx, store.AddUserIdentityParams{Provider: provider, Subject: subject, UserID: user.ID}); err != nil {
+				return "", Session{}, fmt.Errorf("session: add identity: %w", err)
+			}
+		}
+	}
+	if user.Name == "" && name != "" {
+		if err := q.SetUserNameIfEmpty(ctx, store.SetUserNameIfEmptyParams{ID: user.ID, Name: name}); err != nil {
+			return "", Session{}, fmt.Errorf("session: set name: %w", err)
+		}
+		user.Name = name
 	}
 	projects, err := q.ListProjectsForUser(ctx, user.ID)
 	if err != nil {

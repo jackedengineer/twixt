@@ -25,6 +25,21 @@ func (q *Queries) AddOrganizationMember(ctx context.Context, arg AddOrganization
 	return err
 }
 
+const addUserIdentity = `-- name: AddUserIdentity :exec
+INSERT INTO user_identities (provider, subject, user_id) VALUES ($1, $2, $3)
+`
+
+type AddUserIdentityParams struct {
+	Provider string
+	Subject  string
+	UserID   string
+}
+
+func (q *Queries) AddUserIdentity(ctx context.Context, arg AddUserIdentityParams) error {
+	_, err := q.db.Exec(ctx, addUserIdentity, arg.Provider, arg.Subject, arg.UserID)
+	return err
+}
+
 const createSession = `-- name: CreateSession :exec
 INSERT INTO sessions (id, token_hash, user_id, expires_at) VALUES ($1, $2, $3, $4)
 `
@@ -121,6 +136,29 @@ func (q *Queries) GetSessionByHash(ctx context.Context, tokenHash []byte) (GetSe
 	return i, err
 }
 
+const getUserByIdentity = `-- name: GetUserByIdentity :one
+SELECT u.id, u.email, u.name, u.created_at FROM users u
+JOIN user_identities i ON i.user_id = u.id
+WHERE i.provider = $1 AND i.subject = $2
+`
+
+type GetUserByIdentityParams struct {
+	Provider string
+	Subject  string
+}
+
+func (q *Queries) GetUserByIdentity(ctx context.Context, arg GetUserByIdentityParams) (User, error) {
+	row := q.db.QueryRow(ctx, getUserByIdentity, arg.Provider, arg.Subject)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const listProjectsForUser = `-- name: ListProjectsForUser :many
 SELECT p.id, p.organization_id, p.name, p.created_at, p.allowed_countries FROM projects p
 JOIN organization_members m ON m.organization_id = p.organization_id
@@ -152,6 +190,20 @@ func (q *Queries) ListProjectsForUser(ctx context.Context, userID string) ([]Pro
 		return nil, err
 	}
 	return items, nil
+}
+
+const setUserNameIfEmpty = `-- name: SetUserNameIfEmpty :exec
+UPDATE users SET name = $2 WHERE id = $1 AND name = ''
+`
+
+type SetUserNameIfEmptyParams struct {
+	ID   string
+	Name string
+}
+
+func (q *Queries) SetUserNameIfEmpty(ctx context.Context, arg SetUserNameIfEmptyParams) error {
+	_, err := q.db.Exec(ctx, setUserNameIfEmpty, arg.ID, arg.Name)
+	return err
 }
 
 const upsertUser = `-- name: UpsertUser :one

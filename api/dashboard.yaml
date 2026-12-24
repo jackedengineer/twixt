@@ -12,6 +12,13 @@ info:
     holding a random token; only its SHA-256 is stored. A session lasts 30
     days.
 
+    **Signing in.** People sign in through Google or GitHub with the OAuth
+    2.0 authorization-code flow and PKCE. Twixt asks only for the person's
+    name and email address, accepts only an address the provider has
+    verified, and discards the provider's access token as soon as it has
+    read them. Two provider accounts with the same verified address are the
+    same Twixt user.
+
     **Cross-site requests.** Every request that is not a `GET` must carry an
     `Origin` header equal to the dashboard's own origin, or it is refused
     with `origin_not_allowed`. Only that origin is allowed by CORS.
@@ -28,6 +35,59 @@ servers:
 security:
   - session: []
 paths:
+  /dashboard/auth/providers:
+    get:
+      operationId: listAuthProviders
+      summary: Which ways of signing in this server offers
+      security: []
+      responses:
+        "200":
+          description: The configured providers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [object, providers, dev_sign_in]
+                properties:
+                  object: { type: string, enum: [auth_providers] }
+                  providers:
+                    type: array
+                    items: { type: string, enum: [google, github] }
+                  dev_sign_in: { type: boolean }
+              example: { object: auth_providers, providers: [github, google], dev_sign_in: false }
+  /dashboard/auth/{provider}/start:
+    get:
+      operationId: startSignIn
+      summary: Send the browser to the provider
+      description: |
+        Sets a short-lived `HttpOnly` cookie holding a random state and a
+        PKCE verifier, then redirects to the provider. Open it as a page
+        navigation, not with `fetch`.
+      security: []
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string, enum: [google, github] } }
+      responses:
+        "302": { description: Redirect to the provider's consent page. }
+        "404": { description: The provider is not configured. }
+  /dashboard/auth/{provider}/callback:
+    get:
+      operationId: finishSignIn
+      summary: Where the provider sends the browser back
+      description: |
+        Checks that `state` matches the cookie set by the start route,
+        exchanges the code, starts a session and redirects to the dashboard.
+        On failure it redirects to the dashboard's `/sign-in?error=<code>`
+        with one of `state_mismatch`, `access_denied`, `exchange_failed`,
+        `email_unverified` or `sign_in_failed`. It never redirects anywhere
+        else. Register this URL with each provider.
+      security: []
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string, enum: [google, github] } }
+        - { name: code, in: query, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string } }
+      responses:
+        "302": { description: Redirect to the dashboard, signed in or with an error code. }
+        "404": { description: The provider is not configured. }
   /dashboard/session/dev:
     post:
       operationId: devSignIn

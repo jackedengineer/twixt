@@ -11,6 +11,7 @@ import (
 
 type Querier interface {
 	AddOrganizationMember(ctx context.Context, arg AddOrganizationMemberParams) error
+	AddUserIdentity(ctx context.Context, arg AddUserIdentityParams) error
 	// Claims deliveries by pushing their next attempt into the future. If the
 	// worker dies mid-request the lease lapses and the delivery is tried again:
 	// at-least-once, never lost.
@@ -75,6 +76,7 @@ type Querier interface {
 	GetProjectForUser(ctx context.Context, arg GetProjectForUserParams) (Project, error)
 	GetProjectLedgerAccounts(ctx context.Context, projectID *string) ([]GetProjectLedgerAccountsRow, error)
 	GetSessionByHash(ctx context.Context, tokenHash []byte) (GetSessionByHashRow, error)
+	GetUserByIdentity(ctx context.Context, arg GetUserByIdentityParams) (User, error)
 	GetVerification(ctx context.Context, arg GetVerificationParams) (Verification, error)
 	GetVerificationForUpdate(ctx context.Context, arg GetVerificationForUpdateParams) (Verification, error)
 	GetWebhookDeliveryTarget(ctx context.Context, id string) (GetWebhookDeliveryTargetRow, error)
@@ -101,6 +103,7 @@ type Querier interface {
 	// Revoking twice keeps the first revocation time.
 	RevokeProjectAPIKey(ctx context.Context, arg RevokeProjectAPIKeyParams) (RevokeProjectAPIKeyRow, error)
 	SetEmailStatus(ctx context.Context, arg SetEmailStatusParams) (Email, error)
+	SetUserNameIfEmpty(ctx context.Context, arg SetUserNameIfEmptyParams) error
 	SumLedgerEntries(ctx context.Context) (int64, error)
 	// Records use at most once a minute per key so authentication does not turn
 	// every request into a write.

@@ -29,6 +29,12 @@ import (
 // Makefile does) or they are skipped.
 func setup(t *testing.T) (*httptest.Server, *pgxpool.Pool) {
 	t.Helper()
+	return setupDashboard(t, api.DashboardOptions{Origin: dashboardOrigin, DevSignIn: true, InsecureCookies: true})
+}
+
+// setupDashboard starts the API with the given dashboard options.
+func setupDashboard(t *testing.T, opts api.DashboardOptions) (*httptest.Server, *pgxpool.Pool) {
+	t.Helper()
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
 		t.Skip("TEST_DATABASE_URL not set")
@@ -46,7 +52,7 @@ func setup(t *testing.T) (*httptest.Server, *pgxpool.Pool) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	q := store.New(pool)
 	srv := httptest.NewServer(api.NewRouter(api.Deps{Log: log, DB: pool, Keys: q, Idem: q, Verify: verify.New(pool), Email: email.New(pool), Webhooks: webhook.New(pool, webhook.Options{AllowPrivateTargets: true}),
-		Sessions: session.New(pool), Queries: q, Dashboard: api.DashboardOptions{Origin: dashboardOrigin, DevSignIn: true, InsecureCookies: true}}))
+		Sessions: session.New(pool), Queries: q, Dashboard: opts}))
 	t.Cleanup(srv.Close)
 	return srv, pool
 }

@@ -49,9 +49,11 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
   delivery status, API key creation and revocation, and a webhooks screen
   for adding endpoints and watching recent deliveries. Light and dark
   themes follow the system setting.
+- Sign in to the dashboard with Google or GitHub. Twixt reads only your name
+  and verified email address. The same address at both providers is one
+  account.
 - Dashboard groundwork: browser sessions for people, kept separate from API
-  keys, with API key creation and revocation. Sign-in is available only in
-  local development until an identity provider is connected.
+  keys, with API key creation and revocation.
 - Test mode: fixed codes and magic recipients for rehearsing failures,
   documented in the API description. Live sending is not available yet.
 - Request bodies are strict: an unknown or misspelled parameter is rejected

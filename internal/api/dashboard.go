@@ -13,6 +13,7 @@ import (
 	"github.com/jackedengineer/twixt/internal/auth"
 	"github.com/jackedengineer/twixt/internal/httpx"
 	"github.com/jackedengineer/twixt/internal/id"
+	"github.com/jackedengineer/twixt/internal/oauth"
 	"github.com/jackedengineer/twixt/internal/session"
 	"github.com/jackedengineer/twixt/internal/store"
 )
@@ -34,16 +35,23 @@ type DashboardOptions struct {
 	DevSignIn bool
 	// InsecureCookies drops the Secure attribute, for http://localhost.
 	InsecureCookies bool
+	// PublicURL is this API's own address as browsers reach it, such as
+	// https://api.twixt.in. Providers send people back to it.
+	PublicURL string
+	// Providers are the identity providers people can sign in with, by name.
+	Providers map[string]*oauth.Provider
 }
 
 // MaxActiveAPIKeys is how many unrevoked keys a project may have per mode.
 const MaxActiveAPIKeys = 20
 
 type dashboard struct {
-	sessions *session.Service
-	q        *store.Queries
-	opts     DashboardOptions
-	log      *slog.Logger
+	providers map[string]*oauth.Provider
+	http      *http.Client
+	sessions  *session.Service
+	q         *store.Queries
+	opts      DashboardOptions
+	log       *slog.Logger
 }
 
 var (

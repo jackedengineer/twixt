@@ -12,6 +12,7 @@ import (
 	"github.com/jackedengineer/twixt/internal/email"
 	"github.com/jackedengineer/twixt/internal/httpx"
 	"github.com/jackedengineer/twixt/internal/idempotency"
+	"github.com/jackedengineer/twixt/internal/oauth"
 	"github.com/jackedengineer/twixt/internal/session"
 	"github.com/jackedengineer/twixt/internal/store"
 	"github.com/jackedengineer/twixt/internal/verify"
@@ -77,9 +78,12 @@ func NewRouter(d Deps) http.Handler {
 	})
 
 	if d.Sessions != nil {
-		dash := dashboard{sessions: d.Sessions, q: d.Queries, opts: d.Dashboard, log: d.Log}
+		dash := dashboard{sessions: d.Sessions, q: d.Queries, opts: d.Dashboard, log: d.Log, providers: d.Dashboard.Providers, http: oauth.NewClient()}
 		r.Route("/dashboard", func(r chi.Router) {
 			r.Use(dash.guardOrigin)
+			r.Get("/auth/providers", dash.authProviders)
+			r.Get("/auth/{provider}/start", dash.authStart)
+			r.Get("/auth/{provider}/callback", dash.authCallback)
 			if d.Dashboard.DevSignIn {
 				r.Post("/session/dev", dash.devSignIn)
 			}

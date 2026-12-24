@@ -36,3 +36,14 @@ ORDER BY p.created_at, p.id;
 SELECT p.* FROM projects p
 JOIN organization_members m ON m.organization_id = p.organization_id
 WHERE p.id = $1 AND m.user_id = $2;
+
+-- name: GetUserByIdentity :one
+SELECT u.* FROM users u
+JOIN user_identities i ON i.user_id = u.id
+WHERE i.provider = $1 AND i.subject = $2;
+
+-- name: AddUserIdentity :exec
+INSERT INTO user_identities (provider, subject, user_id) VALUES ($1, $2, $3);
+
+-- name: SetUserNameIfEmpty :exec
+UPDATE users SET name = $2 WHERE id = $1 AND name = '';

@@ -24,6 +24,7 @@ import (
 	"github.com/jackedengineer/twixt/internal/config"
 	"github.com/jackedengineer/twixt/internal/email"
 	"github.com/jackedengineer/twixt/internal/id"
+	"github.com/jackedengineer/twixt/internal/oauth"
 	"github.com/jackedengineer/twixt/internal/session"
 	"github.com/jackedengineer/twixt/internal/store"
 	"github.com/jackedengineer/twixt/internal/verify"
@@ -101,15 +102,21 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 
 func newHandler(log *slog.Logger, pool *pgxpool.Pool, cfg config.Config) http.Handler {
 	q := store.New(pool)
+	providers := map[string]*oauth.Provider{}
+	if cfg.Google.Enabled() {
+		providers["google"] = oauth.Google(cfg.Google.ID, cfg.Google.Secret)
+	}
+	if cfg.GitHub.Enabled() {
+		providers["github"] = oauth.GitHub(cfg.GitHub.ID, cfg.GitHub.Secret)
+	}
 	return api.NewRouter(api.Deps{
 		Log: log, DB: pool, Keys: q, Idem: q,
 		Verify: verify.New(pool), Email: email.New(pool),
 		Webhooks: webhook.New(pool, webhook.Options{AllowPrivateTargets: cfg.AllowPrivateWebhookTargets}),
 		Sessions: session.New(pool), Queries: q,
 		Dashboard: api.DashboardOptions{
-			Origin: cfg.DashboardOrigin,
-			// Until an identity provider is wired in, sign-in exists only
-			// for local development.
+			Origin: cfg.DashboardOrigin, PublicURL: cfg.PublicURL, Providers: providers,
+			// Signing in with no proof of identity is for local development.
 			DevSignIn:       cfg.Env == config.Development,
 			InsecureCookies: cfg.Env == config.Development,
 		},
