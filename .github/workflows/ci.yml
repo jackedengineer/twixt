@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: twixt
+          POSTGRES_PASSWORD: twixt_dev
+          POSTGRES_DB: twixt_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U twixt -d twixt_test"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Verify dependencies
+        run: go mod verify
+      - name: Check generated code and module files are current
+        run: |
+          go mod tidy
+          docker run --rm -v "$PWD":/src -w /src sqlc/sqlc:1.30.0 generate
+          git diff --exit-code
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        env:
+          TEST_DATABASE_URL: postgres://twixt:twixt_dev@localhost:5432/twixt_test?sslmode=disable
+        run: go test -race -count=1 ./...
+      - name: Vulnerability scan
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
