@@ -7,12 +7,10 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/jackedengineer/twixt/internal/httpx"
-	"github.com/jackedengineer/twixt/internal/metadata"
 	"github.com/jackedengineer/twixt/internal/verify"
 )
 
@@ -21,78 +19,27 @@ type verifications struct {
 	log *slog.Logger
 }
 
-// Wire types. Field order here is the order clients see.
-
-type addressJSON struct {
-	PhoneNumber string `json:"phone_number,omitempty"`
-	Email       string `json:"email,omitempty"`
-}
-
-type moneyJSON struct {
-	Amount   string `json:"amount"`
-	Currency string `json:"currency"`
-}
-
-type attemptJSON struct {
-	ID          string     `json:"id"`
-	Object      string     `json:"object"`
-	Channel     string     `json:"channel"`
-	Status      string     `json:"status"`
-	Reason      *string    `json:"reason"`
-	Cost        moneyJSON  `json:"cost"`
-	SentAt      *time.Time `json:"sent_at"`
-	DeliveredAt *time.Time `json:"delivered_at"`
-	CreatedAt   time.Time  `json:"created_at"`
-}
-
-type checksJSON struct {
-	Failed    int32 `json:"failed"`
-	Remaining int32 `json:"remaining"`
-}
-
-type verificationJSON struct {
-	ID                string            `json:"id"`
-	Object            string            `json:"object"`
-	Mode              string            `json:"mode"`
-	Status            string            `json:"status"`
-	Reason            *string           `json:"reason"`
-	To                addressJSON       `json:"to"`
-	Channels          []string          `json:"channels"`
-	CodeLength        int32             `json:"code_length"`
-	VerifiedTo        *addressJSON      `json:"verified_to"`
-	VerifiedChannel   *string           `json:"verified_channel"`
-	Checks            checksJSON        `json:"checks"`
-	Attempts          []attemptJSON     `json:"attempts"`
-	Cost              moneyJSON         `json:"cost"`
-	Metadata          map[string]string `json:"metadata"`
-	ResendAvailableAt *time.Time        `json:"resend_available_at"`
-	ExpiresAt         time.Time         `json:"expires_at"`
-	VerifiedAt        *time.Time        `json:"verified_at"`
-	CreatedAt         time.Time         `json:"created_at"`
-	UpdatedAt         time.Time         `json:"updated_at"`
-}
-
 type checkJSON struct {
-	Object            string           `json:"object"`
-	Valid             bool             `json:"valid"`
-	Reason            *string          `json:"reason"`
-	AttemptsRemaining int32            `json:"attempts_remaining"`
-	Verification      verificationJSON `json:"verification"`
+	Object            string      `json:"object"`
+	Valid             bool        `json:"valid"`
+	Reason            *string     `json:"reason"`
+	AttemptsRemaining int32       `json:"attempts_remaining"`
+	Verification      verify.Wire `json:"verification"`
 }
 
 type listJSON struct {
-	Object  string             `json:"object"`
-	Data    []verificationJSON `json:"data"`
-	HasMore bool               `json:"has_more"`
+	Object  string        `json:"object"`
+	Data    []verify.Wire `json:"data"`
+	HasMore bool          `json:"has_more"`
 }
 
 func (h verifications) create(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		To         *addressJSON      `json:"to"`
-		Channels   []string          `json:"channels"`
-		CodeLength int               `json:"code_length"`
-		ExpiresIn  int               `json:"expires_in"`
-		Metadata   map[string]string `json:"metadata"`
+		To         *verify.WireAddress `json:"to"`
+		Channels   []string            `json:"channels"`
+		CodeLength int                 `json:"code_length"`
+		ExpiresIn  int                 `json:"expires_in"`
+		Metadata   map[string]string   `json:"metadata"`
 	}
 	if !httpx.DecodeJSON(w, r, &body) {
 		return
@@ -110,7 +57,7 @@ func (h verifications) create(w http.ResponseWriter, r *http.Request) {
 	if created {
 		status = http.StatusCreated
 	}
-	httpx.WriteJSON(w, status, toJSON(v))
+	httpx.WriteJSON(w, status, verify.ToWire(v))
 }
 
 func (h verifications) get(w http.ResponseWriter, r *http.Request) {
@@ -119,7 +66,7 @@ func (h verifications) get(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, toJSON(v))
+	httpx.WriteJSON(w, http.StatusOK, verify.ToWire(v))
 }
 
 func (h verifications) list(w http.ResponseWriter, r *http.Request) {
@@ -140,9 +87,9 @@ func (h verifications) list(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	out := listJSON{Object: "list", Data: make([]verificationJSON, len(page)), HasMore: hasMore}
+	out := listJSON{Object: "list", Data: make([]verify.Wire, len(page)), HasMore: hasMore}
 	for i, v := range page {
-		out.Data[i] = toJSON(v)
+		out.Data[i] = verify.ToWire(v)
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
 }
@@ -159,7 +106,7 @@ func (h verifications) check(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	out := checkJSON{Object: "verification_check", Valid: res.Valid, Verification: toJSON(res.Verification)}
+	out := checkJSON{Object: "verification_check", Valid: res.Valid, Verification: verify.ToWire(res.Verification)}
 	out.AttemptsRemaining = out.Verification.Checks.Remaining
 	if !res.Valid {
 		out.Reason = &res.Reason
@@ -181,7 +128,7 @@ func (h verifications) resend(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, toJSON(v))
+	httpx.WriteJSON(w, http.StatusOK, verify.ToWire(v))
 }
 
 func (h verifications) cancel(w http.ResponseWriter, r *http.Request) {
@@ -190,7 +137,7 @@ func (h verifications) cancel(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, toJSON(v))
+	httpx.WriteJSON(w, http.StatusOK, verify.ToWire(v))
 }
 
 // fail maps a service error to the public error contract.
@@ -239,59 +186,4 @@ var rateErrors = map[string]httpx.Error{
 		Message:    "Too many messages have been sent to this recipient in the last hour.",
 		Suggestion: "Wait before trying again. This limit protects recipients from floods and your wallet from abuse.",
 	},
-}
-
-func toJSON(v verify.Verification) verificationJSON {
-	out := verificationJSON{
-		ID: v.ID, Object: "verification", Mode: v.Mode, Status: v.Status, Reason: v.Reason,
-		To:       addressJSON{PhoneNumber: derefStr(v.ToPhone), Email: derefStr(v.ToEmail)},
-		Channels: v.Channels, CodeLength: v.CodeLength, VerifiedChannel: v.VerifiedChannel,
-		Checks:            checksJSON{Failed: v.FailedChecks, Remaining: max(0, verify.MaxFailedChecks-v.FailedChecks)},
-		Attempts:          make([]attemptJSON, len(v.Attempts)),
-		Metadata:          metadata.Decode(v.Metadata),
-		ResendAvailableAt: v.ResendAvailableAt(),
-		ExpiresAt:         v.ExpiresAt, VerifiedAt: v.VerifiedAt, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
-	}
-	if v.Status != verify.StatusPending {
-		out.Checks.Remaining = 0
-	}
-	// Name exactly the address that was proven, and nothing else.
-	switch derefStr(v.VerifiedAddress) {
-	case verify.AddressPhone:
-		out.VerifiedTo = &addressJSON{PhoneNumber: derefStr(v.ToPhone)}
-	case verify.AddressEmail:
-		out.VerifiedTo = &addressJSON{Email: derefStr(v.ToEmail)}
-	}
-	var total int64
-	for i, a := range v.Attempts {
-		out.Attempts[i] = attemptJSON{
-			ID: a.ID, Object: "verification_attempt", Channel: a.Channel, Status: a.Status, Reason: a.Reason,
-			Cost: money(a.CostMicros), SentAt: a.SentAt, DeliveredAt: a.DeliveredAt, CreatedAt: a.CreatedAt,
-		}
-		total += a.CostMicros
-	}
-	out.Cost = money(total)
-	return out
-}
-
-// money renders micro-rupees as a decimal string. Prices can be fractions
-// of a paisa, which a minor-unit integer cannot express, and a JSON number
-// would invite floating-point arithmetic on money.
-func money(micros int64) moneyJSON {
-	s := strconv.FormatInt(micros/1_000_000, 10) + "." + leftPad(strconv.FormatInt(micros%1_000_000, 10), 6)
-	for strings.HasSuffix(s, "0") && len(s)-strings.IndexByte(s, '.') > 3 {
-		s = s[:len(s)-1]
-	}
-	return moneyJSON{Amount: s, Currency: "INR"}
-}
-
-func leftPad(s string, n int) string {
-	return strings.Repeat("0", max(0, n-len(s))) + s
-}
-
-func derefStr(s *string) string {
-	if s == nil {
-		return ""
-	}
-	return *s
 }
