@@ -20,6 +20,11 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 - A container image, built with `make image`. One image runs the API, the
   worker and migrations; it is about 33 MB, has no shell and runs as an
   unprivileged user.
+- The dashboard builds for a static host: it emits its security headers
+  (a content policy that allows scripts only from the app and connections
+  only to the API) and refuses to build without the API's address.
+- Each dashboard screen names its browser tab, and a screen that fails
+  shows a way out instead of a blank page.
 - `/healthz` reports the `version` of the build that answered, and
   `twixt version` prints it.
 - `ip_address` on `POST /v1/verifications`: the end user's address. One

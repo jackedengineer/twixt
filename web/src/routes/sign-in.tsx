@@ -37,6 +37,7 @@ export function SignIn() {
 
   return (
     <main className="grid min-h-dvh place-items-center px-6">
+      <title>Sign in · Twixt</title>
       <div className="w-full max-w-[340px]">
         <p className="mb-8 text-[15px] font-semibold tracking-[-0.01em]">Twixt</p>
         <h1 className="text-[20px] leading-7 font-semibold tracking-[-0.01em]">Sign in</h1>

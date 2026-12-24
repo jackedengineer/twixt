@@ -73,6 +73,10 @@ jobs:
       - name: Check colour contrast
         run: node scripts/contrast.mjs
       - name: Type-check and build
+        # A production build must be told where its API is. These stand in.
+        env:
+          VITE_API_URL: https://api.twixt.example
+          VITE_PUBLIC_API_URL: https://api.twixt.example
         run: pnpm build
       - name: Audit dependencies
         run: pnpm audit --prod --audit-level high
@@ -115,6 +119,10 @@ jobs:
         env:
           DATABASE_URL: postgres://twixt:twixt_dev@localhost:5432/twixt_test?sslmode=disable
         run: pnpm e2e
+      - name: Run the production build from its own origin, under its security headers
+        env:
+          DATABASE_URL: postgres://twixt:twixt_dev@localhost:5432/twixt_test?sslmode=disable
+        run: pnpm e2e:built
 
   image:
     runs-on: ubuntu-latest

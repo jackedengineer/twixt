@@ -41,7 +41,7 @@ check: vet lint test
 # Browser tests for the dashboard, against the real API and database.
 # Uses the API and dev server already running, or starts them.
 e2e:
-	cd web && pnpm e2e
+	cd web && pnpm e2e && pnpm e2e:built
 
 image: ## build the production image as twixt:local
 	docker build --build-arg VERSION="$$(git describe --tags --always --dirty)" -t twixt:local .
