@@ -43,7 +43,7 @@ func writeCommonError(w http.ResponseWriter, r *http.Request, err error) bool {
 		httpx.WriteError(w, r, httpx.Error{
 			Status: http.StatusForbidden, Type: httpx.TypePermission, Code: "project_not_live",
 			Message:    "This project is not approved for live sending yet.",
-			Suggestion: "Keep building with a test key (sk_test_...). Complete go-live in the dashboard to send real messages.",
+			Suggestion: "Keep building with a test key (sk_test_...). Twixt approves each project for live sending; the live field of GET /v1/balance shows whether yours is approved.",
 		})
 	case errors.Is(err, fault.ErrInsufficientBalance):
 		httpx.WriteError(w, r, httpx.Error{
@@ -55,7 +55,7 @@ func writeCommonError(w http.ResponseWriter, r *http.Request, err error) bool {
 		httpx.WriteError(w, r, httpx.Error{
 			Status: http.StatusTooManyRequests, Type: httpx.TypeRateLimit, Code: "daily_spend_limit_reached",
 			Message:    "This message would take today's live spend over the project's daily limit.",
-			Suggestion: "The limit resets at midnight India time. If this traffic is expected, raise the limit; if not, check for abuse of your sign-up or sending flow.",
+			Suggestion: "The limit resets at midnight India time. If this traffic is expected, ask Twixt to raise the limit; if not, check for abuse of your sign-up or sending flow.",
 		})
 	default:
 		return false

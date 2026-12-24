@@ -134,7 +134,8 @@ info:
     webhooks or `GET /v1/emails/{id}`. Twixt retries a temporary provider
     failure for about twenty minutes before giving up.
 
-    Live verifications are not available yet.
+    A live verification code is sent the same way, and its attempt stops
+    at `sent`: Twixt does not track whether a code's email was delivered.
 
     ## Limits
 
@@ -288,7 +289,8 @@ paths:
               schema: { $ref: "#/components/schemas/Verification" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/LiveModeUnavailable" }
+        "402": { $ref: "#/components/responses/InsufficientBalance" }
+        "403": { $ref: "#/components/responses/LiveNotAllowed" }
         "409": { $ref: "#/components/responses/IdempotencyInProgress" }
         "422": { $ref: "#/components/responses/IdempotencyKeyReused" }
         "429": { $ref: "#/components/responses/RateLimited" }
@@ -425,8 +427,11 @@ paths:
               schema: { $ref: "#/components/schemas/Verification" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "402": { $ref: "#/components/responses/InsufficientBalance" }
+        "403": { $ref: "#/components/responses/LiveNotAllowed" }
         "404": { $ref: "#/components/responses/VerificationNotFound" }
         "409": { $ref: "#/components/responses/VerificationNotPending" }
+        "422": { $ref: "#/components/responses/IdempotencyKeyReused" }
         "429": { $ref: "#/components/responses/RateLimited" }
   /v1/verifications/{id}/cancel:
     parameters:
@@ -438,6 +443,8 @@ paths:
         Ends a pending verification; its code stops working. Canceling an
         already-canceled verification succeeds, so the call is safe to
         repeat.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
       responses:
         "200":
           description: The canceled verification.
@@ -494,6 +501,7 @@ paths:
                 bcc: []
                 reply_to: []
                 subject: Your sign-in link
+                cost: { amount: "0.00", currency: INR }
                 tags: [sign_in]
                 metadata: { user_id: u_92 }
                 events:
@@ -695,6 +703,7 @@ paths:
                   doc_url: https://twixt.in/docs/errors/webhook_endpoint_limit_reached
                   request_id: req_xg3k82w5rmf5jr1f941n4svf
         "422": { $ref: "#/components/responses/IdempotencyKeyReused" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
     get:
       operationId: listWebhookEndpoints
       summary: List webhook endpoints
@@ -762,6 +771,8 @@ paths:
         becomes `failed`. Test email can be sent from any address.
 
         A project can have up to 10 domains in each mode.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
@@ -849,6 +860,8 @@ paths:
         domain with its status up to date. DNS changes can take minutes to
         hours to become visible, so `pending` after publishing the records
         usually means wait and call again. Safe to repeat.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
       responses:
         "200":
           description: The domain, after the check.
@@ -875,6 +888,8 @@ paths:
 
         Suppressing an address that is already suppressed returns the
         existing suppression with status `200`.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
@@ -1242,24 +1257,12 @@ components:
               suggestion: Read the verification to see its status, or create a new one.
               doc_url: https://twixt.in/docs/errors/verification_not_pending
               request_id: req_xg3k82w5rmf5jr1f941n4svf
-    LiveModeUnavailable:
-      description: Live sending is not available yet.
-      content:
-        application/json:
-          schema: { $ref: "#/components/schemas/ErrorResponse" }
-          example:
-            error:
-              type: permission_error
-              code: live_mode_unavailable
-              message: Live sending is not available yet.
-              suggestion: Use a test key (sk_test_...). Test mode behaves like live mode but sends nothing and costs nothing.
-              doc_url: https://twixt.in/docs/errors/live_mode_unavailable
-              request_id: req_xg3k82w5rmf5jr1f941n4svf
     LiveNotAllowed:
       description: |
         Live sending is not possible. Codes: `project_not_live` (the project
-        is not approved yet), `live_mode_unavailable` (this product has no
-        live mode yet).
+        is not approved yet), `live_mode_unavailable` (this request needs a
+        channel that has no live mode yet, such as a live verification with
+        no email address).
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorResponse" }
@@ -1268,7 +1271,7 @@ components:
               type: permission_error
               code: project_not_live
               message: This project is not approved for live sending yet.
-              suggestion: Keep building with a test key (sk_test_...). Complete go-live in the dashboard to send real messages.
+              suggestion: Keep building with a test key (sk_test_...). Twixt approves each project for live sending; the live field of GET /v1/balance shows whether yours is approved.
               doc_url: https://twixt.in/docs/errors/project_not_live
               request_id: req_xg3k82w5rmf5jr1f941n4svf
     InsufficientBalance:
@@ -1298,7 +1301,7 @@ components:
               type: rate_limit_error
               code: daily_spend_limit_reached
               message: This message would take today's live spend over the project's daily limit.
-              suggestion: The limit resets at midnight India time. If this traffic is expected, raise the limit; if not, check for abuse of your sign-up or sending flow.
+              suggestion: The limit resets at midnight India time. If this traffic is expected, ask Twixt to raise the limit; if not, check for abuse of your sign-up or sending flow.
               doc_url: https://twixt.in/docs/errors/daily_spend_limit_reached
               request_id: req_xg3k82w5rmf5jr1f941n4svf
     TooManyRequests:
@@ -1322,7 +1325,7 @@ components:
       description: |
         A sending limit was reached. Codes: `resend_too_soon` (with a
         `Retry-After` header), `max_sends_reached`, `recipient_rate_limited`,
-        `ip_rate_limited`.
+        `ip_rate_limited`, and in live mode `daily_spend_limit_reached`.
         Also `rate_limit_exceeded` (with `Retry-After`) when the project is
         making requests too fast.
       headers:
@@ -1941,6 +1944,7 @@ components:
           oneOf:
             - $ref: "#/components/schemas/Verification"
             - $ref: "#/components/schemas/Email"
+            - $ref: "#/components/schemas/Domain"
     WebhookDelivery:
       type: object
       required: [id, object, endpoint_id, status, attempts, last_response_status, last_error, next_attempt_at, completed_at, created_at]
