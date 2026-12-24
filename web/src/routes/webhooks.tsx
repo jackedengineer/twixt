@@ -131,7 +131,7 @@ export function Webhooks() {
           <table className="w-full border-collapse">
             <tbody>
               {deliveries.map(({ e, d }) => {
-                const kind = e.data.object === "email" ? "emails" : "verifications";
+                const kind = e.data.object === "email" ? "emails" : e.data.object === "verification" ? "verifications" : null;
                 return (
                   <tr key={d.id} className="border-b border-border last:border-b-0">
                     <td className={cell}>
@@ -150,10 +150,12 @@ export function Webhooks() {
                       {hostOf(urlOf.get(d.endpoint_id)) ?? "Deleted endpoint"}
                     </td>
                     <td className={cell}>
-                      {e.data.id && (
+                      {e.data.id && kind ? (
                         <Link to={`${home}/messages/${kind}/${e.data.id}`} className="text-muted hover:text-accent">
                           <Mono>{e.data.id}</Mono>
                         </Link>
+                      ) : (
+                        e.data.id && <Mono className="text-muted">{e.data.id}</Mono>
                       )}
                     </td>
                     <td className={`${cell} text-right text-muted`} title={exact(e.created_at)}>
