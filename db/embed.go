@@ -20,7 +20,7 @@ func Migrate(ctx context.Context, url string) error {
 	if err != nil {
 		return err
 	}
-	defer sqlDB.Close()
+	defer sqlDB.Close() //nolint:errcheck // nothing useful to do if close fails after migrating
 
 	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, mustSub())
 	if err != nil {

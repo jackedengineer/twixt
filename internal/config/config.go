@@ -9,13 +9,16 @@ import (
 	"os"
 )
 
+// Env is the deployment environment.
 type Env string
 
+// Supported environments.
 const (
 	Development Env = "development"
 	Production  Env = "production"
 )
 
+// Config is the validated process configuration.
 type Config struct {
 	Env         Env
 	HTTPAddr    string
