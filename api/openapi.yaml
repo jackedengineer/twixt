@@ -157,11 +157,11 @@ paths:
       security: []
       responses:
         "200":
-          description: The process is running.
+          description: The process is running. `version` names the build that answered.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Status" }
-              example: { status: ok }
+              example: { status: ok, version: v0.2.0 }
   /readyz:
     get:
       operationId: getReadiness
@@ -169,7 +169,9 @@ paths:
       security: []
       responses:
         "200":
-          description: The service can reach its database.
+          description: |
+            The service can reach its database, and the database has every
+            schema change this build needs.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Status" }
@@ -1407,6 +1409,9 @@ components:
       required: [status]
       properties:
         status: { type: string, enum: [ok, unavailable] }
+        version:
+          type: string
+          description: The build that answered, on `/healthz` only. A release tag such as `v0.2.0`, or `dev` for a local build.
     Identity:
       type: object
       required: [object, project_id, organization_id, key_id, mode]
