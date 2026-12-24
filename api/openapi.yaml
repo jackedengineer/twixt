@@ -28,6 +28,34 @@ info:
       retried safely after a server error.
 
     Keys are scoped to a project and to test or live mode.
+
+    ## Test mode
+
+    A `sk_test_` key behaves like a live key but never sends a message and
+    never charges. Any valid number or address is treated as delivered on
+    the first channel. The code is always the same, so a test or an agent
+    can complete the flow without reading a message:
+
+    | Sent to | Code (6 digits) | In general |
+    |---|---|---|
+    | Phone (SMS or WhatsApp) | `123456` | the first `code_length` digits of `12345678` |
+    | Email | `876543` | the first `code_length` digits of `87654321` |
+
+    These recipients rehearse the unhappy paths:
+
+    | Recipient | Behaviour |
+    |---|---|
+    | `+910000000001` | SMS is undeliverable; the next channel is tried |
+    | `+910000000002` | Not on WhatsApp; that channel is skipped |
+    | `+910000000003` | Blocked as suspected fraud; nothing is sent |
+    | `undeliverable@twixt.test` | Email bounces |
+
+    ## Limits
+
+    Five wrong codes end a verification. A verification sends at most five
+    messages, at least 30 seconds apart, and one recipient receives at most
+    ten messages an hour across a project. A project sends only to the
+    countries on its allow-list, which starts as India only.
 servers:
   - url: https://api.twixt.in
 security:
@@ -83,6 +111,244 @@ paths:
                 key_id: key_kh1n67jh4d65zax2ccg6v7es
                 mode: test
         "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/verifications:
+    post:
+      operationId: createVerification
+      summary: Start a verification
+      description: |
+        Sends a one-time code to a phone number, an email address, or both,
+        trying `channels` in order until one delivers.
+
+        If the recipient already has a pending verification, that one is
+        returned with `200` instead of creating another, and the code is sent
+        again if `resend_available_at` has passed. Starting over never grants
+        a fresh set of guesses.
+
+        A request that is refused for safety (a blocked country, suspected
+        fraud) still creates a verification, with `status: blocked` and a
+        `reason`. Nothing is sent.
+
+        **Supplying both addresses.** With a phone number and an email, the
+        code may reach the user by email. Then only the email is proven.
+        Always read `verified_to` after a successful check; never assume the
+        phone number was verified. To require proof of the phone, leave
+        `email` out.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VerificationCreate" }
+            examples:
+              phone:
+                summary: Verify a phone number by SMS
+                value:
+                  to: { phone_number: "+919876543210" }
+              fallback:
+                summary: WhatsApp, then SMS, then email
+                value:
+                  to: { phone_number: "+919876543210", email: asha@example.com }
+                  channels: [whatsapp, sms, email]
+                  metadata: { signup_id: su_481 }
+      responses:
+        "201":
+          description: A new verification was created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Verification" }
+              example:
+                id: ver_7k2m9q4x8r1t5w3y6z0b2c4d
+                object: verification
+                mode: test
+                status: pending
+                reason: null
+                to: { phone_number: "+919876543210" }
+                channels: [sms]
+                code_length: 6
+                verified_to: null
+                verified_channel: null
+                checks: { failed: 0, remaining: 5 }
+                attempts:
+                  - id: att_2b3c4d5e6f7g8h9j0k1m2n3p
+                    object: verification_attempt
+                    channel: sms
+                    status: delivered
+                    reason: null
+                    cost: { amount: "0.00", currency: INR }
+                    sent_at: "2026-12-24T09:30:01.204Z"
+                    delivered_at: "2026-12-24T09:30:01.204Z"
+                    created_at: "2026-12-24T09:30:01.204Z"
+                cost: { amount: "0.00", currency: INR }
+                metadata: {}
+                resend_available_at: "2026-12-24T09:30:31.204Z"
+                expires_at: "2026-12-24T09:40:00.911Z"
+                verified_at: null
+                created_at: "2026-12-24T09:30:00.911Z"
+                updated_at: "2026-12-24T09:30:01.204Z"
+        "200":
+          description: The recipient's existing pending verification.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Verification" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/LiveModeUnavailable" }
+        "409": { $ref: "#/components/responses/IdempotencyInProgress" }
+        "422": { $ref: "#/components/responses/IdempotencyKeyReused" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    get:
+      operationId: listVerifications
+      summary: List verifications
+      description: Newest first.
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/VerificationStatus" }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: starting_after
+          in: query
+          description: The `id` of the last verification on the previous page.
+          schema: { type: string }
+      responses:
+        "200":
+          description: A page of verifications.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VerificationList" }
+              example:
+                object: list
+                data: []
+                has_more: false
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/verifications/{id}:
+    parameters:
+      - $ref: "#/components/parameters/VerificationId"
+    get:
+      operationId: getVerification
+      summary: Retrieve a verification
+      description: |
+        Works at any time, including after the verification has ended. A
+        verification is never deleted, so you can always find out what
+        happened to it.
+      responses:
+        "200":
+          description: The verification.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Verification" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/VerificationNotFound" }
+  /v1/verifications/{id}/check:
+    parameters:
+      - $ref: "#/components/parameters/VerificationId"
+    post:
+      operationId: checkVerification
+      summary: Check a code
+      description: |
+        A wrong code is not an error: the response is `200` with
+        `valid: false` and a `reason`. Each wrong code uses one of five
+        guesses; after the fifth the verification fails.
+
+        A correct code works once. Checking it again returns
+        `already_verified`. If you may have lost the response to a check,
+        retry it with the same `Idempotency-Key` to get the original answer.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, pattern: "^[0-9]{4,8}$" }
+            example: { code: "123456" }
+      responses:
+        "200":
+          description: The answer, right or wrong.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VerificationCheck" }
+              examples:
+                wrong:
+                  summary: Wrong code
+                  value:
+                    object: verification_check
+                    valid: false
+                    reason: incorrect_code
+                    attempts_remaining: 4
+                    verification: { id: ver_7k2m9q4x8r1t5w3y6z0b2c4d, object: verification, status: pending }
+                right:
+                  summary: Correct code
+                  value:
+                    object: verification_check
+                    valid: true
+                    reason: null
+                    attempts_remaining: 0
+                    verification:
+                      id: ver_7k2m9q4x8r1t5w3y6z0b2c4d
+                      object: verification
+                      status: verified
+                      verified_to: { phone_number: "+919876543210" }
+                      verified_channel: sms
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/VerificationNotFound" }
+  /v1/verifications/{id}/resend:
+    parameters:
+      - $ref: "#/components/parameters/VerificationId"
+    post:
+      operationId: resendVerification
+      summary: Send the code again
+      description: |
+        Sends the same code again: on every channel in order, or on one
+        channel if `channel` is given. Allowed once `resend_available_at` has
+        passed, up to five messages per verification.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                channel: { $ref: "#/components/schemas/Channel" }
+            example: { channel: sms }
+      responses:
+        "200":
+          description: The verification, with the new attempt.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Verification" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/VerificationNotFound" }
+        "409": { $ref: "#/components/responses/VerificationNotPending" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /v1/verifications/{id}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/VerificationId"
+    post:
+      operationId: cancelVerification
+      summary: Cancel a verification
+      description: |
+        Ends a pending verification; its code stops working. Canceling an
+        already-canceled verification succeeds, so the call is safe to
+        repeat.
+      responses:
+        "200":
+          description: The canceled verification.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Verification" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/VerificationNotFound" }
+        "409": { $ref: "#/components/responses/VerificationNotPending" }
 components:
   securitySchemes:
     secretKey:
@@ -99,6 +365,12 @@ components:
         characters. A UUID is ideal. Reuse it only to retry the same request.
       schema: { type: string, minLength: 1, maxLength: 255 }
       example: 6f1c2a9e-3b7d-4e0a-9c55-0d8e2b1f7a43
+    VerificationId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+      example: ver_7k2m9q4x8r1t5w3y6z0b2c4d
   headers:
     IdempotentReplayed:
       description: Present and `true` when the response was served from a stored result.
@@ -136,6 +408,83 @@ components:
               suggestion: Generate a new key for a new operation. Reuse a key only to retry the exact same request.
               doc_url: https://twixt.in/docs/errors/idempotency_key_reused
               request_id: req_xg3k82w5rmf5jr1f941n4svf
+    InvalidRequest:
+      description: |
+        The request could not be understood. `param` names the field at
+        fault. Codes: `parameter_missing`, `parameter_invalid`,
+        `parameter_unknown`, `invalid_json`, `invalid_phone_number`,
+        `invalid_email`.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            error:
+              type: invalid_request_error
+              code: invalid_phone_number
+              message: The phone number is not a valid number.
+              param: to.phone_number
+              suggestion: "Send the number in E.164 format: a plus sign, the country code, then the number, for example +919876543210."
+              doc_url: https://twixt.in/docs/errors/invalid_phone_number
+              request_id: req_xg3k82w5rmf5jr1f941n4svf
+    VerificationNotFound:
+      description: No such verification in this project and mode.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            error:
+              type: not_found_error
+              code: verification_not_found
+              message: No verification with this id exists in this project and mode.
+              param: id
+              suggestion: Check the id, and that you are using a key for the same project and the same mode (test or live) that created it.
+              doc_url: https://twixt.in/docs/errors/verification_not_found
+              request_id: req_xg3k82w5rmf5jr1f941n4svf
+    VerificationNotPending:
+      description: The verification has already ended.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            error:
+              type: conflict_error
+              code: verification_not_pending
+              message: This verification has already ended, so it cannot be changed.
+              suggestion: Read the verification to see its status, or create a new one.
+              doc_url: https://twixt.in/docs/errors/verification_not_pending
+              request_id: req_xg3k82w5rmf5jr1f941n4svf
+    LiveModeUnavailable:
+      description: Live sending is not available yet.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            error:
+              type: permission_error
+              code: live_mode_unavailable
+              message: Live sending is not available yet.
+              suggestion: Use a test key (sk_test_...). Test mode behaves like live mode but sends nothing and costs nothing.
+              doc_url: https://twixt.in/docs/errors/live_mode_unavailable
+              request_id: req_xg3k82w5rmf5jr1f941n4svf
+    RateLimited:
+      description: |
+        A sending limit was reached. Codes: `resend_too_soon` (with a
+        `Retry-After` header), `max_sends_reached`, `recipient_rate_limited`.
+      headers:
+        Retry-After:
+          description: Seconds to wait, when waiting will help.
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            error:
+              type: rate_limit_error
+              code: resend_too_soon
+              message: A code was sent to this recipient a moment ago.
+              suggestion: Wait until the verification's resend_available_at, or the Retry-After header, then try again.
+              doc_url: https://twixt.in/docs/errors/resend_too_soon
+              request_id: req_xg3k82w5rmf5jr1f941n4svf
     Unauthorized:
       description: The key is missing, invalid or revoked.
       content:
@@ -164,6 +513,152 @@ components:
         organization_id: { type: string }
         key_id: { type: string }
         mode: { type: string, enum: [test, live] }
+    Channel:
+      type: string
+      enum: [sms, whatsapp, email]
+    VerificationStatus:
+      type: string
+      enum: [pending, verified, failed, expired, canceled, blocked]
+      description: |
+        `pending` is the only status that can change. Every other status is
+        final.
+    Address:
+      type: object
+      properties:
+        phone_number:
+          type: string
+          description: E.164 format.
+          example: "+919876543210"
+        email: { type: string, format: email }
+    Money:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount:
+          type: string
+          description: A decimal string, never a float. Prices can be fractions of a paisa.
+          example: "0.25"
+        currency: { type: string, const: INR }
+    VerificationCreate:
+      type: object
+      required: [to]
+      properties:
+        to:
+          allOf: [{ $ref: "#/components/schemas/Address" }]
+          description: A phone number, an email, or both.
+        channels:
+          type: array
+          description: |
+            Channels to try, in order. Defaults to `sms` for a phone number,
+            followed by `email` if an email is given.
+          items: { $ref: "#/components/schemas/Channel" }
+          uniqueItems: true
+          minItems: 1
+        code_length: { type: integer, minimum: 4, maximum: 8, default: 6 }
+        expires_in:
+          type: integer
+          description: Seconds the code stays valid.
+          minimum: 60
+          maximum: 600
+          default: 600
+        metadata:
+          type: object
+          description: Up to 20 of your own key-value pairs, returned unchanged.
+          additionalProperties: { type: string, maxLength: 500 }
+          maxProperties: 20
+    VerificationAttempt:
+      type: object
+      description: One message Twixt tried to send, or a channel it skipped.
+      required: [id, object, channel, status, reason, cost, sent_at, delivered_at, created_at]
+      properties:
+        id: { type: string }
+        object: { type: string, const: verification_attempt }
+        channel: { $ref: "#/components/schemas/Channel" }
+        status:
+          type: string
+          enum: [queued, sent, delivered, undelivered, skipped]
+          description: "`skipped` means the channel was passed over without sending; `reason` says why."
+        reason:
+          type: [string, "null"]
+          description: "Why it was skipped or not delivered. New values may be added. Known: `undeliverable`, `bounced`, `recipient_not_on_channel`."
+        cost: { $ref: "#/components/schemas/Money" }
+        sent_at: { type: [string, "null"], format: date-time }
+        delivered_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+    Verification:
+      type: object
+      required: [id, object, mode, status, reason, to, channels, code_length, verified_to, verified_channel, checks, attempts, cost, metadata, resend_available_at, expires_at, verified_at, created_at, updated_at]
+      properties:
+        id: { type: string, example: ver_7k2m9q4x8r1t5w3y6z0b2c4d }
+        object: { type: string, const: verification }
+        mode: { type: string, enum: [test, live] }
+        status: { $ref: "#/components/schemas/VerificationStatus" }
+        reason:
+          type: [string, "null"]
+          description: "Why it ended, when it did not end in `verified`. New values may be added. Known: `attempts_exhausted`, `undeliverable`, `ttl_elapsed`, `canceled_by_customer`, `suspected_fraud`, `country_not_allowed`."
+        to: { $ref: "#/components/schemas/Address" }
+        channels:
+          type: array
+          items: { $ref: "#/components/schemas/Channel" }
+        code_length: { type: integer }
+        verified_to:
+          description: |
+            The one address that was proven, or null. Trust this field, not
+            the address your client sent. If the code arrived by email, only
+            the email appears here.
+          oneOf:
+            - $ref: "#/components/schemas/Address"
+            - type: "null"
+        verified_channel:
+          oneOf:
+            - $ref: "#/components/schemas/Channel"
+            - type: "null"
+        checks:
+          type: object
+          required: [failed, remaining]
+          properties:
+            failed: { type: integer, description: Wrong codes so far. }
+            remaining: { type: integer, description: Guesses left. Zero once the verification has ended. }
+        attempts:
+          type: array
+          description: Oldest first.
+          items: { $ref: "#/components/schemas/VerificationAttempt" }
+        cost:
+          allOf: [{ $ref: "#/components/schemas/Money" }]
+          description: Total across all attempts. Always zero in test mode.
+        metadata:
+          type: object
+          additionalProperties: { type: string }
+        resend_available_at:
+          type: [string, "null"]
+          format: date-time
+          description: When another send is allowed. Null when none is.
+        expires_at: { type: string, format: date-time }
+        verified_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    VerificationCheck:
+      type: object
+      required: [object, valid, reason, attempts_remaining, verification]
+      properties:
+        object: { type: string, const: verification_check }
+        valid: { type: boolean }
+        reason:
+          type: [string, "null"]
+          description: "Null when valid. Otherwise one of `incorrect_code`, `attempts_exhausted`, `expired`, `already_verified`, `canceled`, `blocked`, `failed`. New values may be added."
+        attempts_remaining: { type: integer }
+        verification: { $ref: "#/components/schemas/Verification" }
+    VerificationList:
+      type: object
+      required: [object, data, has_more]
+      properties:
+        object: { type: string, const: list }
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/Verification" }
+        has_more:
+          type: boolean
+          description: Pass the last item's `id` as `starting_after` to get the next page.
     ErrorResponse:
       type: object
       required: [error]
@@ -176,7 +671,7 @@ components:
         type:
           type: string
           description: Broad category, for coarse handling.
-          enum: [invalid_request_error, authentication_error, not_found_error, rate_limit_error, idempotency_error, api_error]
+          enum: [invalid_request_error, authentication_error, permission_error, not_found_error, conflict_error, rate_limit_error, idempotency_error, api_error]
         code:
           type: string
           description: Stable, specific identifier. Branch on this.
