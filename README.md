@@ -78,6 +78,7 @@ The full contract is in [`api/openapi.yaml`](api/openapi.yaml).
 | ✅ | Authentication and tenant isolation |
 | ✅ | One error format with stable codes and suggestions |
 | ✅ | Idempotency keys on every write |
+| ✅ | Prepaid wallet on a double-entry ledger, with its rules enforced by the database |
 | 🚧 | Message and event model with per-message timelines |
 | ⏳ | Verification API: SMS, WhatsApp and email with fallback |
 | ⏳ | Transactional email API with domain verification |
@@ -125,6 +126,8 @@ curl localhost:8080/v1/whoami -H "Authorization: Bearer sk_test_..."
 | [`internal/auth`](internal/auth) | API-key authentication |
 | [`internal/apikey`](internal/apikey) | Key format, generation and hashing |
 | [`internal/httpx`](internal/httpx) | Error shape, request IDs, shared middleware |
+| [`internal/idempotency`](internal/idempotency) | Safe retries for write requests |
+| [`internal/ledger`](internal/ledger) | Wallet money movements: top up, reserve, settle, release |
 | [`internal/store`](internal/store) | Generated database code |
 
 ## Develop
