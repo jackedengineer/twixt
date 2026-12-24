@@ -225,7 +225,7 @@ func TestEventsForEachEnding(t *testing.T) {
 	// Nobody asks about this one again; the worker's sweep expires it.
 	expired := c.mustCreate(phoneOnly("+919876500003"))
 	c.sql(`UPDATE verifications SET expires_at = now() - interval '1 second' WHERE id = $1`, expired)
-	if _, err := verify.New(c.pool).ExpireDue(context.Background()); err != nil {
+	if _, err := verify.New(c.pool, verifyOptions).ExpireDue(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if got := typesOf(c.events("?object_id=" + expired)); got != "verification.expired verification.created" {

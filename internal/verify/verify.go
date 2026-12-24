@@ -5,8 +5,10 @@
 // channels, and ends exactly once: verified, failed, expired, canceled or
 // blocked. It is never deleted, so a caller can always ask what happened.
 //
-// Each operation runs in one database transaction. Only test mode exists so
-// far: it simulates delivery inside that transaction and sends nothing.
+// Each operation runs in one database transaction. Test mode simulates
+// delivery inside that transaction and sends nothing. Live mode holds the
+// cost and queues the message there; a Deliverer sends it afterwards. Live
+// mode sends by email only so far.
 package verify
 
 import (
@@ -23,6 +25,7 @@ import (
 
 	"github.com/jackedengineer/twixt/internal/apikey"
 	"github.com/jackedengineer/twixt/internal/auth"
+	"github.com/jackedengineer/twixt/internal/billing"
 	"github.com/jackedengineer/twixt/internal/event"
 	"github.com/jackedengineer/twixt/internal/fault"
 	"github.com/jackedengineer/twixt/internal/id"
@@ -114,13 +117,27 @@ type CheckResult struct {
 	Verification Verification
 }
 
+// Options configures live verifications.
+type Options struct {
+	// Live says live verifications can be sent. Without it every live
+	// request is refused.
+	Live bool
+	// EmailPriceMicros is what one code sent by email costs, in
+	// micro-rupees.
+	EmailPriceMicros int64
+	// CodeSecret keys the derivation of live codes. It must be long,
+	// random and the same for every API and worker process.
+	CodeSecret []byte
+}
+
 // Service runs verifications.
 type Service struct {
 	pool *pgxpool.Pool
+	opts Options
 }
 
 // New returns a Service backed by pool.
-func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
+func New(pool *pgxpool.Pool, opts Options) *Service { return &Service{pool: pool, opts: opts} }
 
 // Create starts a verification and sends the first code. If the recipient
 // already has a pending one it is returned instead, with created false, and
@@ -131,7 +148,9 @@ func (s *Service) Create(ctx context.Context, sc auth.Principal, p CreateParams)
 	if ierr != nil {
 		return Verification{}, false, ierr
 	}
-	if sc.Mode != apikey.Test {
+	// Live mode can only send by email so far, so a live verification
+	// needs an email channel to fall back to.
+	if sc.Mode == apikey.Live && (!s.opts.Live || !slices.Contains(in.channels, ChannelEmail)) {
 		return Verification{}, false, ErrLiveUnavailable
 	}
 
@@ -139,13 +158,13 @@ func (s *Service) Create(ctx context.Context, sc auth.Principal, p CreateParams)
 	// we looked; the second pass then finds its row.
 	for range 2 {
 		var raced bool
-		err = s.inTx(ctx, sc, func(q *store.Queries) error {
+		err = s.inTxWith(ctx, sc, func(tx pgx.Tx, q *store.Queries) error {
 			existing, gerr := q.GetPendingVerificationForRecipient(ctx, store.GetPendingVerificationForRecipientParams{
 				ProjectID: sc.ProjectID, Mode: string(sc.Mode), RecipientKey: in.key,
 			})
 			switch {
 			case gerr == nil:
-				v, err = s.resendIfAllowed(ctx, q, sc, existing)
+				v, err = s.resendIfAllowed(ctx, tx, q, sc, existing)
 				return err
 			case !errors.Is(gerr, pgx.ErrNoRows):
 				return gerr
@@ -180,7 +199,7 @@ func (s *Service) Create(ctx context.Context, sc auth.Principal, p CreateParams)
 				v = Verification{Verification: row}
 				return emit(ctx, q, sc, event.VerificationBlocked, v)
 			}
-			row, delivered, derr := deliver(ctx, q, row, row.Channels)
+			row, delivered, derr := s.deliver(ctx, tx, q, row, row.Channels)
 			if derr != nil {
 				return derr
 			}
@@ -306,7 +325,7 @@ func (s *Service) Check(ctx context.Context, sc auth.Principal, verificationID, 
 			if a.Status == attemptSkipped || a.Status == attemptUndelivered {
 				continue
 			}
-			want := TestCode(a.Address, int(row.CodeLength))
+			want := s.opts.code(row, a.Address)
 			if subtle.ConstantTimeCompare([]byte(code), []byte(want)) == 1 {
 				matched, channel = a.Address, a.Channel
 			}
@@ -337,7 +356,7 @@ func (s *Service) Check(ctx context.Context, sc auth.Principal, verificationID, 
 // Resend sends the code again: on every channel in order when channel is
 // empty, otherwise on that channel only.
 func (s *Service) Resend(ctx context.Context, sc auth.Principal, verificationID, channel string) (v Verification, err error) {
-	err = s.inTx(ctx, sc, func(q *store.Queries) error {
+	err = s.inTxWith(ctx, sc, func(tx pgx.Tx, q *store.Queries) error {
 		row, gerr := q.GetVerificationForUpdate(ctx, store.GetVerificationForUpdateParams{ID: verificationID, ProjectID: sc.ProjectID, Mode: string(sc.Mode)})
 		if gerr != nil {
 			return notFound(gerr)
@@ -362,7 +381,7 @@ func (s *Service) Resend(ctx context.Context, sc auth.Principal, verificationID,
 		if rerr := checkHourlyCap(ctx, q, sc, deref(row.ToPhone), deref(row.ToEmail)); rerr != nil {
 			return rerr
 		}
-		if row, _, gerr = deliver(ctx, q, row, channels); gerr != nil {
+		if row, _, gerr = s.deliver(ctx, tx, q, row, channels); gerr != nil {
 			return gerr
 		}
 		v, err = load(ctx, q, row)
@@ -402,6 +421,12 @@ func (s *Service) Cancel(ctx context.Context, sc auth.Principal, verificationID 
 // verifications that have run out of time. Doing that here means no
 // operation can act on a verification that should already be over.
 func (s *Service) inTx(ctx context.Context, sc auth.Principal, fn func(q *store.Queries) error) error {
+	return s.inTxWith(ctx, sc, func(_ pgx.Tx, q *store.Queries) error { return fn(q) })
+}
+
+// inTxWith is inTx for operations that also move money, which needs the
+// transaction itself.
+func (s *Service) inTxWith(ctx context.Context, sc auth.Principal, fn func(tx pgx.Tx, q *store.Queries) error) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("verify: begin: %w", err)
@@ -415,7 +440,7 @@ func (s *Service) inTx(ctx context.Context, sc auth.Principal, fn func(q *store.
 	if err := announceExpired(ctx, q, expired); err != nil {
 		return err
 	}
-	if err := fn(q); err != nil {
+	if err := fn(tx, q); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -485,10 +510,10 @@ func (s *Service) screen(ctx context.Context, q *store.Queries, sc auth.Principa
 // resendIfAllowed handles a create for a recipient who already has a
 // pending verification: send again if the limits allow, otherwise return
 // it untouched.
-func (s *Service) resendIfAllowed(ctx context.Context, q *store.Queries, sc auth.Principal, row store.Verification) (Verification, error) {
+func (s *Service) resendIfAllowed(ctx context.Context, tx pgx.Tx, q *store.Queries, sc auth.Principal, row store.Verification) (Verification, error) {
 	if sendAllowed(row) == nil && checkHourlyCap(ctx, q, sc, deref(row.ToPhone), deref(row.ToEmail)) == nil {
 		var err error
-		if row, _, err = deliver(ctx, q, row, row.Channels); err != nil {
+		if row, _, err = s.deliver(ctx, tx, q, row, row.Channels); err != nil {
 			return Verification{}, err
 		}
 	}
@@ -520,28 +545,42 @@ func checkHourlyCap(ctx context.Context, q *store.Queries, sc auth.Principal, ph
 	return nil
 }
 
-// deliver tries channels in order until one delivers, recording an attempt
-// for each, and reports whether one did.
-func deliver(ctx context.Context, q *store.Queries, row store.Verification, channels []string) (store.Verification, bool, error) {
+// deliver tries channels in order until one takes the message, recording
+// an attempt for each, and reports whether one did. In test mode the
+// outcome is simulated at once. In live mode the message is paid for and
+// queued, and a Deliverer sends it after this transaction commits.
+func (s *Service) deliver(ctx context.Context, tx pgx.Tx, q *store.Queries, row store.Verification, channels []string) (store.Verification, bool, error) {
 	var sends int32
 	delivered := false
+	live := row.Mode == string(apikey.Live)
 	for _, ch := range channels {
 		if row.SendCount+sends >= MaxSends {
 			break
 		}
-		status, reason := simulate(row, ch)
-		a := store.CreateVerificationAttemptParams{
-			ID: id.New("att"), VerificationID: row.ID, Channel: ch, Address: addressOf(ch),
-			Status: status, Reason: nilIfEmpty(reason),
-		}
-		if status != attemptSkipped {
-			now := time.Now().UTC()
-			a.SentAt = &now
+		a := store.CreateVerificationAttemptParams{ID: id.New("att"), VerificationID: row.ID, Channel: ch, Address: addressOf(ch)}
+		now := time.Now().UTC()
+		switch {
+		case live && ch != ChannelEmail:
+			a.Status, a.Reason = attemptSkipped, ptr("channel_unavailable")
+		case live:
+			// Refused, with nothing stored, if the project may not spend.
+			if err := billing.Hold(ctx, tx, row.ProjectID, s.opts.EmailPriceMicros, a.ID); err != nil {
+				return row, false, err
+			}
+			a.Status, a.CostMicros, a.NextAttemptAt = attemptQueued, s.opts.EmailPriceMicros, &now
 			sends++
-		}
-		if status == attemptDelivered {
-			a.DeliveredAt = a.SentAt
 			delivered = true
+		default:
+			status, reason := simulate(row, ch)
+			a.Status, a.Reason = status, nilIfEmpty(reason)
+			if status != attemptSkipped {
+				a.SentAt = &now
+				sends++
+			}
+			if status == attemptDelivered {
+				a.DeliveredAt = a.SentAt
+				delivered = true
+			}
 		}
 		if err := q.CreateVerificationAttempt(ctx, a); err != nil {
 			return row, false, err

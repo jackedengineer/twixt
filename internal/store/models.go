@@ -176,17 +176,21 @@ type Verification struct {
 }
 
 type VerificationAttempt struct {
-	ID             string
-	Seq            *int64
-	VerificationID string
-	Channel        string
-	Address        string
-	Status         string
-	Reason         *string
-	CostMicros     int64
-	SentAt         *time.Time
-	DeliveredAt    *time.Time
-	CreatedAt      time.Time
+	ID                string
+	Seq               *int64
+	VerificationID    string
+	Channel           string
+	Address           string
+	Status            string
+	Reason            *string
+	CostMicros        int64
+	SentAt            *time.Time
+	DeliveredAt       *time.Time
+	CreatedAt         time.Time
+	ProviderMessageID *string
+	SendAttempts      int32
+	NextAttemptAt     *time.Time
+	LeasedUntil       *time.Time
 }
 
 type WebhookDelivery struct {

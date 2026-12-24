@@ -39,7 +39,7 @@ func (h balance) get(w http.ResponseWriter, r *http.Request) {
 		writeInternalError(w, r, h.log, "balance read failed", err)
 		return
 	}
-	spent, err := q.LiveEmailSpendToday(ctx, projectID)
+	spent, err := q.LiveSpendToday(ctx, projectID)
 	if err != nil {
 		writeInternalError(w, r, h.log, "balance read failed", err)
 		return

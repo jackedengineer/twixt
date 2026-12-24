@@ -28,6 +28,8 @@ var magicPhones = map[string]magicPhone{
 
 // Attempt statuses.
 const (
+	attemptQueued      = "queued"
+	attemptSent        = "sent"
 	attemptDelivered   = "delivered"
 	attemptUndelivered = "undelivered"
 	attemptSkipped     = "skipped"

@@ -14,6 +14,8 @@ type Querier interface {
 	AddUserIdentity(ctx context.Context, arg AddUserIdentityParams) error
 	// Takes a batch of emails that are due and hides them from other workers.
 	ClaimDueEmails(ctx context.Context, arg ClaimDueEmailsParams) ([]Email, error)
+	// Takes a batch of attempts that are due and hides them from other workers.
+	ClaimDueVerificationAttempts(ctx context.Context, arg ClaimDueVerificationAttemptsParams) ([]VerificationAttempt, error)
 	// Claims deliveries by pushing their next attempt into the future. If the
 	// worker dies mid-request the lease lapses and the delivery is tried again:
 	// at-least-once, never lost.
@@ -26,6 +28,8 @@ type Querier interface {
 	// SKIP LOCKED lets several workers dispatch at once without blocking or
 	// double-handling.
 	ClaimUndispatchedEvents(ctx context.Context, limit int32) ([]Event, error)
+	// Ends a queued attempt that was never sent. It costs nothing.
+	CloseVerificationAttempt(ctx context.Context, arg CloseVerificationAttemptParams) (int64, error)
 	// locked_at guards against finishing a claim that was since taken over.
 	CompleteIdempotencyKey(ctx context.Context, arg CompleteIdempotencyKeyParams) error
 	CompleteWebhookDelivery(ctx context.Context, arg CompleteWebhookDeliveryParams) error
@@ -83,6 +87,9 @@ type Querier interface {
 	GetUserByIdentity(ctx context.Context, arg GetUserByIdentityParams) (User, error)
 	GetVerification(ctx context.Context, arg GetVerificationParams) (Verification, error)
 	GetVerificationForUpdate(ctx context.Context, arg GetVerificationForUpdateParams) (Verification, error)
+	// For the delivery worker, which serves every tenant and reaches a
+	// verification only through an attempt it has claimed.
+	GetVerificationForWorker(ctx context.Context, id string) (Verification, error)
 	GetWebhookDeliveryTarget(ctx context.Context, id string) (GetWebhookDeliveryTargetRow, error)
 	GetWebhookEndpoint(ctx context.Context, arg GetWebhookEndpointParams) (WebhookEndpoint, error)
 	ListAPIKeys(ctx context.Context, arg ListAPIKeysParams) ([]ListAPIKeysRow, error)
@@ -96,21 +103,25 @@ type Querier interface {
 	ListVerifications(ctx context.Context, arg ListVerificationsParams) ([]Verification, error)
 	ListWebhookDeliveriesForEvents(ctx context.Context, eventIds []string) ([]WebhookDelivery, error)
 	ListWebhookEndpoints(ctx context.Context, arg ListWebhookEndpointsParams) ([]WebhookEndpoint, error)
-	// What the project has spent or is holding for live email since midnight
-	// India time. Failed emails cost nothing.
-	LiveEmailSpendToday(ctx context.Context, projectID string) (int64, error)
+	// What the project has spent or is holding for live messages since
+	// midnight India time. Failed emails and unsent verification messages cost
+	// nothing.
+	LiveSpendToday(ctx context.Context, projectID string) (int64, error)
 	// Locks the project row so two live sends cannot both pass the daily spend
 	// check with the same remaining allowance.
 	LockProjectForSending(ctx context.Context, id string) (LockProjectForSendingRow, error)
+	LockVerificationForWorker(ctx context.Context, id string) (Verification, error)
 	MarkEmailFailed(ctx context.Context, id string) (Email, error)
 	MarkEmailSent(ctx context.Context, arg MarkEmailSentParams) (Email, error)
 	MarkEventDispatched(ctx context.Context, id string) error
+	MarkVerificationAttemptSent(ctx context.Context, arg MarkVerificationAttemptSentParams) (int64, error)
 	MarkVerificationVerified(ctx context.Context, arg MarkVerificationVerifiedParams) (Verification, error)
 	RecordFailedVerificationCheck(ctx context.Context, arg RecordFailedVerificationCheckParams) (Verification, error)
 	RecordVerificationSends(ctx context.Context, arg RecordVerificationSendsParams) (Verification, error)
 	// Used when the request failed on our side, so the client may retry it.
 	ReleaseIdempotencyKey(ctx context.Context, arg ReleaseIdempotencyKeyParams) error
 	RescheduleEmail(ctx context.Context, arg RescheduleEmailParams) error
+	RescheduleVerificationAttempt(ctx context.Context, arg RescheduleVerificationAttemptParams) error
 	RescheduleWebhookDelivery(ctx context.Context, arg RescheduleWebhookDeliveryParams) error
 	RevokeAPIKey(ctx context.Context, arg RevokeAPIKeyParams) (int64, error)
 	// Revoking twice keeps the first revocation time.

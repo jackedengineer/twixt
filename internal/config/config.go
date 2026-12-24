@@ -6,11 +6,13 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/mail"
 	"net/url"
 	"os"
 	"strings"
 
 	"github.com/jackedengineer/twixt/internal/money"
+	"github.com/jackedengineer/twixt/internal/verify"
 )
 
 // Env is the deployment environment.
@@ -37,6 +39,14 @@ type Config struct {
 	// EmailPriceMicros is what one recipient of a live email costs, in
 	// micro-rupees.
 	EmailPriceMicros int64
+	// VerifyEmailPriceMicros is what one verification code sent by email
+	// costs, in micro-rupees.
+	VerifyEmailPriceMicros int64
+	// VerifyFrom is the address verification codes are emailed from.
+	VerifyFrom string
+	// CodeSecret keys the derivation of live verification codes. It must
+	// never be logged, and changing it invalidates every pending code.
+	CodeSecret string
 	// SESConfigurationSet is attached to every message sent through SES.
 	SESConfigurationSet string
 	// DashboardOrigin is where the web app is served from. Only it may use
@@ -95,6 +105,26 @@ func Load() (Config, error) {
 			errs = append(errs, errors.New(`TWIXT_EMAIL_PRICE must be the price of one email recipient in rupees, such as "0.05"`))
 		}
 		cfg.EmailPriceMicros = price
+		if cfg.VerifyEmailPriceMicros, err = money.ParseRupees(os.Getenv("TWIXT_VERIFY_EMAIL_PRICE")); err != nil {
+			errs = append(errs, errors.New(`TWIXT_VERIFY_EMAIL_PRICE must be the price of one emailed verification code in rupees, such as "0.05"`))
+		}
+		cfg.VerifyFrom, cfg.CodeSecret = os.Getenv("TWIXT_VERIFY_FROM"), os.Getenv("TWIXT_CODE_SECRET")
+		if cfg.Env == Development {
+			// Stand-ins so a developer's machine needs no setup. They are
+			// never used in production, which must set both.
+			if cfg.VerifyFrom == "" {
+				cfg.VerifyFrom = "Twixt <verify@twixt.test>"
+			}
+			if cfg.CodeSecret == "" {
+				cfg.CodeSecret = "development-only-code-secret-not-for-production"
+			}
+		}
+		if _, err := mail.ParseAddress(cfg.VerifyFrom); err != nil {
+			errs = append(errs, errors.New(`TWIXT_VERIFY_FROM must be the address verification codes are sent from, such as "Acme <verify@acme.example>"`))
+		}
+		if len(cfg.CodeSecret) < verify.MinCodeSecretLength {
+			errs = append(errs, fmt.Errorf("TWIXT_CODE_SECRET must be a random string of at least %d characters", verify.MinCodeSecretLength))
+		}
 	default:
 		errs = append(errs, fmt.Errorf(`TWIXT_EMAIL_PROVIDER must be "ses", "dev" or empty, got %q`, cfg.EmailProvider))
 	}

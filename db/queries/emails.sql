@@ -27,12 +27,19 @@ RETURNING *;
 -- name: ListEmailEvents :many
 SELECT * FROM email_events WHERE email_id = ANY(@email_ids::text[]) ORDER BY seq;
 
--- name: LiveEmailSpendToday :one
--- What the project has spent or is holding for live email since midnight
--- India time. Failed emails cost nothing.
-SELECT coalesce(sum(cost_micros), 0)::bigint FROM emails
-WHERE project_id = $1 AND mode = 'live' AND status <> 'failed'
-  AND created_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata';
+-- name: LiveSpendToday :one
+-- What the project has spent or is holding for live messages since
+-- midnight India time. Failed emails and unsent verification messages cost
+-- nothing.
+SELECT (
+    (SELECT coalesce(sum(e.cost_micros), 0) FROM emails e
+     WHERE e.project_id = $1 AND e.mode = 'live' AND e.status <> 'failed'
+       AND e.created_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata')
+  + (SELECT coalesce(sum(a.cost_micros), 0) FROM verification_attempts a
+     JOIN verifications v ON v.id = a.verification_id
+     WHERE v.project_id = $1 AND v.mode = 'live'
+       AND a.created_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata')
+)::bigint;
 
 -- name: ClaimDueEmails :many
 -- Takes a batch of emails that are due and hides them from other workers.
