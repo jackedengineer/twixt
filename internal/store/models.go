@@ -20,6 +20,19 @@ type ApiKey struct {
 	RevokedAt  *time.Time
 }
 
+type IdempotencyKey struct {
+	ProjectID      string
+	Mode           string
+	Key            string
+	RequestHash    []byte
+	State          string
+	LockedAt       time.Time
+	ResponseStatus *int32
+	ResponseBody   []byte
+	CreatedAt      time.Time
+	ExpiresAt      time.Time
+}
+
 type Organization struct {
 	ID        string
 	Name      string
