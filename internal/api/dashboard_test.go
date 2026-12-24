@@ -81,7 +81,7 @@ func TestSigningInStartsASessionWithAFirstProject(t *testing.T) {
 	// Only a hash of the token is stored.
 	var stored, byHash int
 	row := b.pool.QueryRow(context.Background(),
-		`SELECT count(*) FILTER (WHERE convert_from(token_hash, 'LATIN1') = $1), count(*) FILTER (WHERE token_hash = sha256($1::bytea)) FROM sessions`, b.cookie.Value)
+		`SELECT count(*) FILTER (WHERE token_hash = $1::bytea), count(*) FILTER (WHERE token_hash = sha256($1::bytea)) FROM sessions`, b.cookie.Value)
 	if err := row.Scan(&stored, &byHash); err != nil || stored != 0 || byHash != 1 {
 		t.Fatalf("stored plain = %d, by hash = %d, err = %v", stored, byHash, err)
 	}
