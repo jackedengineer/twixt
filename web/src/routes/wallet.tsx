@@ -64,7 +64,7 @@ export function Wallet() {
             ) : rows.length === 0 ? (
               <Empty title="No activity yet">Money added to the wallet and each message charged from it will be listed here.</Empty>
             ) : (
-              <table className="w-full border-collapse">
+              <table className="w-full min-w-[560px] border-collapse md:min-w-0">
                 <thead>
                   <tr className="border-b border-border">
                     <th className={head}>When</th>

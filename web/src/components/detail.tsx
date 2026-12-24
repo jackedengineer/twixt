@@ -78,7 +78,7 @@ export function Timeline({ steps }: { steps: Step[] }) {
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Card className="mb-6 overflow-hidden">
+    <Card className="mb-6">
       <h2 className="border-b border-border px-4 py-2.5 text-[12px] font-medium text-muted">{title}</h2>
       {children}
     </Card>
@@ -97,13 +97,13 @@ export function Webhooks({ events }: { events: TwixtEvent[] | undefined }) {
           <tbody>
             {rows.map(({ e, d }) => (
               <tr key={d.id} className="border-b border-border last:border-b-0">
-                <td className="h-9 px-4">
+                <td className="h-9 px-4 whitespace-nowrap">
                   <Mono>{e.type}</Mono>
                 </td>
-                <td className="h-9 px-4">
+                <td className="h-9 px-4 whitespace-nowrap">
                   <Status value={d.status} />
                 </td>
-                <td className="h-9 px-4 text-muted">
+                <td className="h-9 px-4 whitespace-nowrap text-muted">
                   {d.attempts} {d.attempts === 1 ? "attempt" : "attempts"}
                   {d.last_error && `, last: ${words(d.last_error)}`}
                   {d.next_attempt_at && `, next ${when(d.next_attempt_at)}`}

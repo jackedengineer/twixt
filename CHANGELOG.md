@@ -23,6 +23,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 - The dashboard builds for a static host: it emits its security headers
   (a content policy that allows scripts only from the app and connections
   only to the API) and refuses to build without the API's address.
+- The dashboard works on a phone: the menu becomes a drawer, and wide
+  tables scroll inside their cards instead of widening the page.
 - Each dashboard screen names its browser tab, and a screen that fails
   shows a way out instead of a blank page.
 - `/healthz` reports the `version` of the build that answered, and
