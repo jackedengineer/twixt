@@ -49,6 +49,41 @@ curl https://api.twixt.in/v1/whoami \
 }
 ```
 
+Verify a phone number in two calls. In test mode nothing is sent and the
+code is always `123456`:
+
+```bash
+curl https://api.twixt.in/v1/verifications \
+  -H "Authorization: Bearer sk_test_..." \
+  -d '{"to": {"phone_number": "+919876543210"}}'
+```
+
+```bash
+curl https://api.twixt.in/v1/verifications/ver_.../check \
+  -H "Authorization: Bearer sk_test_..." \
+  -d '{"code": "123456"}'
+```
+
+```json
+{
+  "object": "verification_check",
+  "valid": true,
+  "reason": null,
+  "attempts_remaining": 0,
+  "verification": {
+    "id": "ver_7k2m9q4x8r1t5w3y6z0b2c4d",
+    "status": "verified",
+    "verified_to": { "phone_number": "+919876543210" },
+    "verified_channel": "sms"
+  }
+}
+```
+
+A wrong code is not an error: it is a `200` with `valid: false`, a `reason`
+and `attempts_remaining`. The verification stays readable after it ends, and
+its `attempts` list shows every message tried, on which channel, and why any
+was skipped or failed.
+
 Every failure, on every endpoint, has the same shape:
 
 ```json
@@ -80,10 +115,11 @@ The full contract is in [`api/openapi.yaml`](api/openapi.yaml).
 | ✅ | Idempotency keys on every write |
 | ✅ | Prepaid wallet on a double-entry ledger, with its rules enforced by the database |
 | 🚧 | Message and event model with per-message timelines |
-| ⏳ | Verification API: SMS, WhatsApp and email with fallback |
+| ✅ | Verification API in test mode: codes, fallback, limits, full attempt history |
+| ✅ | Test mode with fixed codes and magic recipients |
+| ⏳ | Live sending for verifications over SMS, WhatsApp and email |
 | ⏳ | Transactional email API with domain verification |
 | ⏳ | Signed webhooks with retries and replay |
-| ⏳ | Test mode with magic numbers and addresses |
 | ⏳ | Dashboard, CLI and SDKs |
 
 ✅ done · 🚧 in progress · ⏳ planned
@@ -128,6 +164,7 @@ curl localhost:8080/v1/whoami -H "Authorization: Bearer sk_test_..."
 | [`internal/httpx`](internal/httpx) | Error shape, request IDs, shared middleware |
 | [`internal/idempotency`](internal/idempotency) | Safe retries for write requests |
 | [`internal/ledger`](internal/ledger) | Wallet money movements: top up, reserve, settle, release |
+| [`internal/verify`](internal/verify) | Verifications: create, check, resend, cancel, limits |
 | [`internal/store`](internal/store) | Generated database code |
 
 ## Develop
