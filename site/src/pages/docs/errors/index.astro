@@ -1,0 +1,51 @@
+---
+// The list of every error code, generated from src/data/errors.json. CI
+// checks that file against the codes the server can return.
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
+import errors from "../../../data/errors.json";
+
+const byType = Map.groupBy(errors, (e) => e.type);
+const types = [...byType.keys()].sort();
+---
+
+<StarlightPage
+  frontmatter={{ title: "Errors", description: "Every error code the Twixt API returns, what it means and what to do about it." }}
+  headings={types.map((t) => ({ depth: 2, slug: t, text: t }))}
+>
+  <p>
+    Every response that is not a success has the same body. <code>code</code> is stable and safe to branch on;
+    <code>suggestion</code> says what to do next; <code>doc_url</code> links to the page for that code below.
+  </p>
+  <p>The shape and its fields are described in <a href="/docs/reference/errors/">the error format</a>.</p>
+  {
+    types.map((type) => (
+      <>
+        <h2 id={type}>
+          <code>{type}</code>
+        </h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Status</th>
+              <th>Meaning</th>
+            </tr>
+          </thead>
+          <tbody>
+            {byType.get(type)!.map((e) => (
+              <tr>
+                <td>
+                  <a href={`/docs/errors/${e.code}/`}>
+                    <code>{e.code}</code>
+                  </a>
+                </td>
+                <td>{e.status}</td>
+                <td>{e.meaning}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </>
+    ))
+  }
+</StarlightPage>

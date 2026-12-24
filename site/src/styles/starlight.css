@@ -1,0 +1,45 @@
+/*
+  Starlight, dressed in Twixt's tokens. Starlight keeps its own light/dark
+  switch, so the palette is set per theme here rather than by media query.
+*/
+:root {
+  --sl-font: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --sl-font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+  --sl-content-width: 46rem;
+  --sl-text-h1: 1.9rem;
+  --sl-text-h2: 1.4rem;
+  --sl-text-h3: 1.15rem;
+
+  /* Dark is Starlight's default. */
+  --sl-color-accent-low: #0d2a27;
+  --sl-color-accent: #4fc6b7;
+  --sl-color-accent-high: #a5e6dd;
+  --sl-color-white: #ecefee;
+  --sl-color-gray-1: #dfe4e3;
+  --sl-color-gray-2: #b9c2c0;
+  --sl-color-gray-3: #9aa4a2;
+  --sl-color-gray-4: #5d6866;
+  --sl-color-gray-5: #2b3131;
+  --sl-color-gray-6: #151819;
+  --sl-color-black: #0e1011;
+}
+
+:root[data-theme="light"] {
+  --sl-color-accent-low: #d7efec;
+  --sl-color-accent: #0f766e;
+  --sl-color-accent-high: #0a4a45;
+  --sl-color-white: #161a1a;
+  --sl-color-gray-1: #232828;
+  --sl-color-gray-2: #3a4342;
+  --sl-color-gray-3: #5b6564;
+  --sl-color-gray-4: #7d8887;
+  --sl-color-gray-5: #cdd2d1;
+  --sl-color-gray-6: #e9eceb;
+  --sl-color-gray-7: #f4f5f4;
+  --sl-color-black: #fcfcfb;
+}
+
+.site-title {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
