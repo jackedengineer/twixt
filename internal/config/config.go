@@ -4,6 +4,7 @@
 package config
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/mail"
@@ -15,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/jackedengineer/twixt/internal/money"
+	"github.com/jackedengineer/twixt/internal/sealed"
 	"github.com/jackedengineer/twixt/internal/verify"
 )
 
@@ -65,6 +67,9 @@ type Config struct {
 	// of the API. The caller's address is read that many entries from the
 	// right of X-Forwarded-For; with zero the header is ignored.
 	TrustedProxies int
+	// Secrets seals the secrets that must be stored readable, such as
+	// webhook signing secrets.
+	Secrets sealed.Keys
 	// Google and GitHub are this application's registrations with each
 	// provider. A provider with no client ID is switched off.
 	Google, GitHub OAuthClient
@@ -161,6 +166,16 @@ func Load() (Config, error) {
 		if (c.ID == "") != (c.Secret == "") {
 			errs = append(errs, fmt.Errorf("TWIXT_%s_CLIENT_ID and TWIXT_%s_CLIENT_SECRET must be set together", name, name))
 		}
+	}
+	keys := os.Getenv("TWIXT_SECRETS_KEYS")
+	if keys == "" && cfg.Env == Development {
+		// A fixed key so a developer's machine needs no setup. It is in a
+		// public repository and protects nothing; production must set its own.
+		keys = base64.StdEncoding.EncodeToString([]byte("twixt-development-only-key-32byt"))
+	}
+	var kerr error
+	if cfg.Secrets, kerr = sealed.ParseKeys(keys); kerr != nil {
+		errs = append(errs, errors.New("TWIXT_SECRETS_KEYS must be one or more keys of 32 random bytes in base64, comma-separated, such as `openssl rand -base64 32` prints; the first seals new secrets"))
 	}
 	switch {
 	case cfg.DatabaseURL == "":

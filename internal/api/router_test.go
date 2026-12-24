@@ -52,7 +52,7 @@ func setupDashboard(t *testing.T, opts api.DashboardOptions) (*httptest.Server, 
 
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	q := store.New(pool)
-	srv := httptest.NewServer(api.NewRouter(api.Deps{Version: "test-build", Log: log, DB: db.NewReadiness(pool), Keys: q, Idem: q, Verify: verify.New(pool, verifyOptions), Email: email.New(pool, emailOptions), Domains: domain.New(pool, domain.Options{Provider: registrar, Reserved: []string{"twixt.test"}}), Webhooks: webhook.New(pool, webhook.Options{AllowPrivateTargets: true}),
+	srv := httptest.NewServer(api.NewRouter(api.Deps{Version: "test-build", Log: log, DB: db.NewReadiness(pool), Keys: q, Idem: q, Verify: verify.New(pool, verifyOptions), Email: email.New(pool, emailOptions), Domains: domain.New(pool, domain.Options{Provider: registrar, Reserved: []string{"twixt.test"}}), Webhooks: webhook.New(pool, local),
 		Sessions: session.New(pool), Queries: q, Dashboard: opts, Limits: limits}))
 	t.Cleanup(srv.Close)
 	return srv, pool

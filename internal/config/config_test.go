@@ -18,6 +18,7 @@ var production = map[string]string{
 	"TWIXT_VERIFY_FROM":        "Twixt <verify@twixt.example>",
 	"TWIXT_CODE_SECRET":        "a-long-random-secret-that-is-not-a-real-one-0123456789",
 	"TWIXT_TRUSTED_PROXIES":    "1",
+	"TWIXT_SECRETS_KEYS":       "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
 }
 
 // every variable Load reads, so a test starts from nothing whatever the
@@ -27,6 +28,7 @@ var all = []string{
 	"TWIXT_GOOGLE_CLIENT_ID", "TWIXT_GOOGLE_CLIENT_SECRET", "TWIXT_GITHUB_CLIENT_ID", "TWIXT_GITHUB_CLIENT_SECRET",
 	"TWIXT_TRUSTED_PROXIES", "TWIXT_EMAIL_PROVIDER", "TWIXT_EMAIL_PRICE", "TWIXT_VERIFY_EMAIL_PRICE",
 	"TWIXT_VERIFY_FROM", "TWIXT_CODE_SECRET", "TWIXT_SES_CONFIGURATION_SET", "TWIXT_SES_EVENTS_QUEUE_URL",
+	"TWIXT_SECRETS_KEYS",
 }
 
 func load(t *testing.T, base map[string]string, change map[string]string) (Config, error) {
@@ -84,6 +86,8 @@ func TestProductionRefusesUnsafeSettings(t *testing.T) {
 		"short code secret":             {map[string]string{"TWIXT_CODE_SECRET": "short"}, "TWIXT_CODE_SECRET"},
 		"no verification sender":        {map[string]string{"TWIXT_VERIFY_FROM": ""}, "TWIXT_VERIFY_FROM"},
 		"client id without its secret":  {map[string]string{"TWIXT_GOOGLE_CLIENT_ID": "id"}, "TWIXT_GOOGLE_CLIENT_SECRET"},
+		"no secrets key":                {map[string]string{"TWIXT_SECRETS_KEYS": ""}, "TWIXT_SECRETS_KEYS"},
+		"secrets key too short":         {map[string]string{"TWIXT_SECRETS_KEYS": "c2hvcnQ="}, "TWIXT_SECRETS_KEYS"},
 		"unknown environment":           {map[string]string{"TWIXT_ENV": "staging"}, "TWIXT_ENV"},
 		"proxies that are not a number": {map[string]string{"TWIXT_TRUSTED_PROXIES": "yes"}, "TWIXT_TRUSTED_PROXIES"},
 	} {

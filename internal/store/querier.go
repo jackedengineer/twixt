@@ -133,6 +133,10 @@ type Querier interface {
 	ListWalletActivity(ctx context.Context, arg ListWalletActivityParams) ([]ListWalletActivityRow, error)
 	ListWebhookDeliveriesForEvents(ctx context.Context, eventIds []string) ([]WebhookDelivery, error)
 	ListWebhookEndpoints(ctx context.Context, arg ListWebhookEndpointsParams) ([]WebhookEndpoint, error)
+	// Secrets not sealed with the current key: plain text from before sealing
+	// existed, or sealed with a key that is being rotated out. Every tenant's,
+	// because this is maintenance by the worker, not a customer's request.
+	ListWebhookSecretsToSeal(ctx context.Context, currentPrefix string) ([]ListWebhookSecretsToSealRow, error)
 	// What the project has spent or is holding for live messages since
 	// midnight India time. Failed emails and unsent verification messages cost
 	// nothing.
@@ -172,6 +176,8 @@ type Querier interface {
 	SetDomainStatus(ctx context.Context, arg SetDomainStatusParams) (Domain, error)
 	SetEmailStatus(ctx context.Context, arg SetEmailStatusParams) (Email, error)
 	SetUserNameIfEmpty(ctx context.Context, arg SetUserNameIfEmptyParams) error
+	// Replaces a stored secret only if it is still the one that was read.
+	SetWebhookSecret(ctx context.Context, arg SetWebhookSecretParams) error
 	SumLedgerEntries(ctx context.Context) (int64, error)
 	// Which of these addresses the project must not email.
 	SuppressedAmong(ctx context.Context, arg SuppressedAmongParams) ([]string, error)

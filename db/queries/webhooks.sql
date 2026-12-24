@@ -71,3 +71,16 @@ WHERE id = @id AND status = 'pending';
 
 -- name: ListWebhookDeliveriesForEvents :many
 SELECT * FROM webhook_deliveries WHERE event_id = ANY(@event_ids::text[]) ORDER BY created_at, id;
+
+-- name: ListWebhookSecretsToSeal :many
+-- Secrets not sealed with the current key: plain text from before sealing
+-- existed, or sealed with a key that is being rotated out. Every tenant's,
+-- because this is maintenance by the worker, not a customer's request.
+SELECT id, secret FROM webhook_endpoints
+WHERE secret NOT LIKE @current_prefix::text || '%'
+ORDER BY id
+LIMIT 500;
+
+-- name: SetWebhookSecret :exec
+-- Replaces a stored secret only if it is still the one that was read.
+UPDATE webhook_endpoints SET secret = @secret WHERE id = @id AND secret = @was;

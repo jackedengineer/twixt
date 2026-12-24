@@ -399,6 +399,41 @@ func (q *Queries) ListWebhookEndpoints(ctx context.Context, arg ListWebhookEndpo
 	return items, nil
 }
 
+const listWebhookSecretsToSeal = `-- name: ListWebhookSecretsToSeal :many
+SELECT id, secret FROM webhook_endpoints
+WHERE secret NOT LIKE $1::text || '%'
+ORDER BY id
+LIMIT 500
+`
+
+type ListWebhookSecretsToSealRow struct {
+	ID     string
+	Secret string
+}
+
+// Secrets not sealed with the current key: plain text from before sealing
+// existed, or sealed with a key that is being rotated out. Every tenant's,
+// because this is maintenance by the worker, not a customer's request.
+func (q *Queries) ListWebhookSecretsToSeal(ctx context.Context, currentPrefix string) ([]ListWebhookSecretsToSealRow, error) {
+	rows, err := q.db.Query(ctx, listWebhookSecretsToSeal, currentPrefix)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListWebhookSecretsToSealRow
+	for rows.Next() {
+		var i ListWebhookSecretsToSealRow
+		if err := rows.Scan(&i.ID, &i.Secret); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const rescheduleWebhookDelivery = `-- name: RescheduleWebhookDelivery :exec
 UPDATE webhook_deliveries
 SET next_attempt_at = now() + $1::interval,
@@ -420,5 +455,21 @@ func (q *Queries) RescheduleWebhookDelivery(ctx context.Context, arg RescheduleW
 		arg.LastError,
 		arg.ID,
 	)
+	return err
+}
+
+const setWebhookSecret = `-- name: SetWebhookSecret :exec
+UPDATE webhook_endpoints SET secret = $1 WHERE id = $2 AND secret = $3
+`
+
+type SetWebhookSecretParams struct {
+	Secret string
+	ID     string
+	Was    string
+}
+
+// Replaces a stored secret only if it is still the one that was read.
+func (q *Queries) SetWebhookSecret(ctx context.Context, arg SetWebhookSecretParams) error {
+	_, err := q.db.Exec(ctx, setWebhookSecret, arg.Secret, arg.ID, arg.Was)
 	return err
 }

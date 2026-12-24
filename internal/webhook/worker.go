@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/jackedengineer/twixt/internal/id"
+	"github.com/jackedengineer/twixt/internal/sealed"
 	"github.com/jackedengineer/twixt/internal/store"
 )
 
@@ -63,11 +64,61 @@ type Worker struct {
 	pool   *pgxpool.Pool
 	client *http.Client
 	log    *slog.Logger
+	// secrets opens the signing secrets, which are stored sealed.
+	secrets sealed.Keys
 }
 
 // NewWorker returns a Worker.
 func NewWorker(pool *pgxpool.Pool, log *slog.Logger, opts Options) *Worker {
-	return &Worker{pool: pool, client: newClient(opts.AllowPrivateTargets), log: log}
+	return &Worker{pool: pool, client: newClient(opts.AllowPrivateTargets), log: log, secrets: opts.Secrets}
+}
+
+// signingSecret returns an endpoint's secret as the customer holds it.
+func (w *Worker) signingSecret(ep store.WebhookEndpoint) (string, error) {
+	if !sealed.IsSealed(ep.Secret) {
+		// Stored before secrets were sealed; SealSecrets replaces it.
+		return ep.Secret, nil
+	}
+	return w.secrets.Open(ep.Secret, ep.ID)
+}
+
+// SealSecrets re-seals every signing secret not sealed with the current
+// key: plain text from before sealing existed, and values sealed with a
+// key that is being rotated out. It reports how many it replaced. Run it
+// when a worker starts; it is safe to run from several at once.
+func (w *Worker) SealSecrets(ctx context.Context) (int, error) {
+	q := store.New(w.pool)
+	total := 0
+	for {
+		rows, err := q.ListWebhookSecretsToSeal(ctx, w.secrets.CurrentPrefix())
+		if err != nil {
+			return total, fmt.Errorf("webhook: list secrets to seal: %w", err)
+		}
+		done := 0
+		for _, row := range rows {
+			secret, err := w.signingSecret(store.WebhookEndpoint{ID: row.ID, Secret: row.Secret})
+			if err != nil {
+				// Sealed with a key that is no longer configured. Nothing
+				// here can recover it; say so and leave the row alone.
+				w.log.ErrorContext(ctx, "webhook secret cannot be opened with any configured key", "endpoint_id", row.ID)
+				continue
+			}
+			stored, err := w.secrets.Seal(secret, row.ID)
+			if err != nil {
+				return total, fmt.Errorf("webhook: seal secret: %w", err)
+			}
+			if err := q.SetWebhookSecret(ctx, store.SetWebhookSecretParams{ID: row.ID, Secret: stored, Was: row.Secret}); err != nil {
+				return total, fmt.Errorf("webhook: store sealed secret: %w", err)
+			}
+			done++
+		}
+		total += done
+		// Stop when the list is exhausted, or when nothing in a full page
+		// could be sealed and asking again would return the same rows.
+		if len(rows) < 500 || done == 0 {
+			return total, nil
+		}
+	}
 }
 
 // RunOnce dispatches new events and attempts every delivery that is due,
@@ -185,7 +236,11 @@ func (w *Worker) post(ctx context.Context, ep store.WebhookEndpoint, e store.Eve
 		return 0, "encoding_failed"
 	}
 	now := time.Now()
-	signature, err := Sign(ep.Secret, e.ID, now, body)
+	secret, err := w.signingSecret(ep)
+	if err != nil {
+		return 0, "signing_failed"
+	}
+	signature, err := Sign(secret, e.ID, now, body)
 	if err != nil {
 		return 0, "signing_failed"
 	}
