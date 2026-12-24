@@ -35,7 +35,9 @@ var reservedHeaders = []string{
 }
 
 type input struct {
-	from                 string
+	from string
+	// fromDomain is the domain of the bare from address.
+	fromDomain           string
 	to, cc, bcc, replyTo []string
 	// recipients are the bare addresses to deliver to, each once.
 	recipients []string
@@ -53,9 +55,11 @@ func validate(p SendParams) (input, *fault.Input) {
 		return in, &fault.Input{Code: "parameter_missing", Param: "from",
 			Message: "from is required.", Suggestion: `Send for example "Acme <login@acme.example>".`}
 	}
-	if in.from, _, ierr = parseAddress(p.From, "from"); ierr != nil {
+	var bareFrom string
+	if in.from, bareFrom, ierr = parseAddress(p.From, "from"); ierr != nil {
 		return in, ierr
 	}
+	in.fromDomain = bareFrom[strings.LastIndex(bareFrom, "@")+1:]
 
 	if len(p.To) == 0 {
 		return in, &fault.Input{Code: "parameter_missing", Param: "to",

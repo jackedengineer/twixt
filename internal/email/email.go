@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -126,6 +127,24 @@ func (s *Service) Send(ctx context.Context, sc auth.Principal, p SendParams) (Em
 		args.CostMicros = s.opts.PriceMicros * int64(len(in.recipients))
 		if err := billing.Hold(ctx, tx, sc.ProjectID, args.CostMicros, args.ID); err != nil {
 			return Email{}, err
+		}
+		// Checked after approval and funds, so a new project hears about
+		// those first. A domain vouches for its subdomains, so any of these will do.
+		names := []string{in.fromDomain}
+		for rest := in.fromDomain; strings.Count(rest, ".") > 1; {
+			rest = rest[strings.Index(rest, ".")+1:]
+			names = append(names, rest)
+		}
+		ok, err := q.HasVerifiedLiveDomain(ctx, store.HasVerifiedLiveDomainParams{ProjectID: sc.ProjectID, Names: names})
+		if err != nil {
+			return Email{}, fmt.Errorf("email: check domain: %w", err)
+		}
+		if !ok {
+			return Email{}, &fault.Input{
+				Code: "domain_not_verified", Param: "from",
+				Message:    "from is not on a verified sending domain of this project.",
+				Suggestion: "Add the domain with POST /v1/domains, publish the DNS records it returns, then call POST /v1/domains/{id}/verify. GET /v1/domains shows each domain's status.",
+			}
 		}
 		now := time.Now()
 		args.NextAttemptAt = &now

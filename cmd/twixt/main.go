@@ -11,8 +11,10 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/mail"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -22,6 +24,7 @@ import (
 	"github.com/jackedengineer/twixt/internal/api"
 	"github.com/jackedengineer/twixt/internal/apikey"
 	"github.com/jackedengineer/twixt/internal/config"
+	"github.com/jackedengineer/twixt/internal/domain"
 	"github.com/jackedengineer/twixt/internal/email"
 	"github.com/jackedengineer/twixt/internal/email/ses"
 	"github.com/jackedengineer/twixt/internal/id"
@@ -122,6 +125,27 @@ func admin(ctx context.Context, log *slog.Logger, cfg config.Config, args []stri
 	return errors.New(usage)
 }
 
+// domainService returns the sending-domain service, registering live
+// domains with the configured mail provider.
+func domainService(ctx context.Context, pool *pgxpool.Pool, cfg config.Config) (*domain.Service, error) {
+	opts := domain.Options{}
+	if a, err := mail.ParseAddress(cfg.VerifyFrom); err == nil {
+		// Nobody may claim the domain Twixt's own codes are sent from.
+		opts.Reserved = []string{strings.ToLower(a.Address[strings.LastIndex(a.Address, "@")+1:])}
+	}
+	switch cfg.EmailProvider {
+	case "ses":
+		p, err := ses.NewDomains(ctx, ses.Options{ConfigurationSet: cfg.SESConfigurationSet})
+		if err != nil {
+			return nil, err
+		}
+		opts.Provider = p
+	case "dev":
+		opts.Provider = domain.AcceptAll{}
+	}
+	return domain.New(pool, opts), nil
+}
+
 func verifyOptions(cfg config.Config) verify.Options {
 	return verify.Options{Live: cfg.EmailProvider != "", EmailPriceMicros: cfg.VerifyEmailPriceMicros, CodeSecret: []byte(cfg.CodeSecret)}
 }
@@ -144,10 +168,14 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		return fmt.Errorf("database: %w", err)
 	}
 	defer pool.Close()
+	domains, err := domainService(ctx, pool, cfg)
+	if err != nil {
+		return err
+	}
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           newHandler(log, pool, cfg),
+		Handler:           newHandler(log, pool, cfg, domains),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -174,7 +202,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	return srv.Shutdown(shutdownCtx)
 }
 
-func newHandler(log *slog.Logger, pool *pgxpool.Pool, cfg config.Config) http.Handler {
+func newHandler(log *slog.Logger, pool *pgxpool.Pool, cfg config.Config, domains *domain.Service) http.Handler {
 	q := store.New(pool)
 	providers := map[string]*oauth.Provider{}
 	if cfg.Google.Enabled() {
@@ -187,6 +215,7 @@ func newHandler(log *slog.Logger, pool *pgxpool.Pool, cfg config.Config) http.Ha
 		Log: log, DB: pool, Keys: q, Idem: q,
 		Verify:   verify.New(pool, verifyOptions(cfg)),
 		Email:    email.New(pool, email.Options{Live: cfg.EmailProvider != "", PriceMicros: cfg.EmailPriceMicros}),
+		Domains:  domains,
 		Webhooks: webhook.New(pool, webhook.Options{AllowPrivateTargets: cfg.AllowPrivateWebhookTargets}),
 		Sessions: session.New(pool), Queries: q,
 		Dashboard: api.DashboardOptions{
@@ -213,7 +242,15 @@ func work(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		_, err := verifications.ExpireDue(ctx)
 		return err
 	}
-	jobs := []func(context.Context) error{expire}
+	domains, err := domainService(ctx, pool, cfg)
+	if err != nil {
+		return err
+	}
+	checkDomains := func(ctx context.Context) error {
+		_, err := domains.CheckDue(ctx)
+		return err
+	}
+	jobs := []func(context.Context) error{expire, checkDomains}
 	sender, err := emailSender(ctx, cfg)
 	if err != nil {
 		return err

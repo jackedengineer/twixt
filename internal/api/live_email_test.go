@@ -26,7 +26,16 @@ func liveClient(t *testing.T, rupees int64) *client {
 	if rupees > 0 {
 		c.topUp(rupees * ledger.MicrosPerRupee)
 	}
+	c.ownDomain("acme.example")
 	return c
+}
+
+// ownDomain gives the project a verified live domain, taking it from any
+// project an earlier test gave it to: a live domain has one owner.
+func (c *client) ownDomain(name string) {
+	c.t.Helper()
+	c.exec("DELETE FROM domains WHERE name = $1 AND mode = 'live'", name)
+	c.exec("INSERT INTO domains (id, project_id, mode, name, status, verified_at) VALUES ($1, $2, 'live', $3, 'verified', now())", id.New("dom"), c.proj.id, name)
 }
 
 func (c *client) exec(sql string, args ...any) {

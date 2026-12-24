@@ -92,6 +92,10 @@ info:
     Live codes are random, differ for every verification and are never
     returned by the API or stored by Twixt.
 
+    **Sending domains.** A live email must come from a domain you have
+    verified with `POST /v1/domains`, or a subdomain of one. Otherwise the
+    request is refused with `domain_not_verified` and nothing is stored.
+
     **Sending is asynchronous.** A live `POST /v1/emails` answers as soon as
     the email is safely queued, with status `queued`. Follow it with
     webhooks or `GET /v1/emails/{id}`. Twixt retries a temporary provider
@@ -627,6 +631,122 @@ paths:
               example: { id: whe_3n7q1t5w9y2b6d0f4h8k2m6p, object: webhook_endpoint, deleted: true }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/WebhookEndpointNotFound" }
+  /v1/domains:
+    post:
+      operationId: createDomain
+      summary: Add a sending domain
+      description: |
+        Registers a domain you want to send email from and returns the DNS
+        records that prove you control it. Publish every record with your
+        DNS host, then call `POST /v1/domains/{id}/verify`. Twixt also
+        checks on its own, about once a minute, and records
+        `domain.verified` when the records are found.
+
+        Live email must be sent from a verified domain, or a subdomain of
+        one: with `acme.example` verified you can send from
+        `login@acme.example` and `login@mail.acme.example`.
+
+        Adding a domain that is already in this project returns it, with
+        status `200`, and changes nothing. If that domain had `failed`, it
+        starts again as `pending` with new records.
+
+        **Test mode.** A test key has its own domains. Nothing is registered
+        anywhere and the records are placeholders: the first verify call
+        marks the domain `verified`, except `fails.twixt.test`, which
+        becomes `failed`. Test email can be sent from any address.
+
+        A project can have up to 10 domains in each mode.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  description: The domain, without a scheme or path. Case is ignored.
+            example: { name: acme.example }
+      responses:
+        "201":
+          description: The domain was added and is `pending`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Domain" }
+        "200":
+          description: The domain was already in this project.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Domain" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/LiveNotAllowed" }
+        "409": { $ref: "#/components/responses/DomainTaken" }
+    get:
+      operationId: listDomains
+      summary: List sending domains
+      responses:
+        "200":
+          description: Every domain in this project and mode, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [object, data, has_more]
+                properties:
+                  object: { type: string, const: list }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Domain" }
+                  has_more: { type: boolean }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/domains/{id}:
+    parameters:
+      - $ref: "#/components/parameters/DomainId"
+    get:
+      operationId: getDomain
+      summary: Retrieve a sending domain
+      responses:
+        "200":
+          description: The domain, with its DNS records.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Domain" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/DomainNotFound" }
+    delete:
+      operationId: deleteDomain
+      summary: Delete a sending domain
+      description: Live email can no longer be sent from the domain. You can then remove its DNS records.
+      responses:
+        "200":
+          description: The domain was deleted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DomainDeleted" }
+              example: { id: dom_5c9f2k7m1q4t8w3y6b0d2g5j, object: domain, deleted: true }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/DomainNotFound" }
+  /v1/domains/{id}/verify:
+    parameters:
+      - $ref: "#/components/parameters/DomainId"
+    post:
+      operationId: verifyDomain
+      summary: Check a domain's DNS records now
+      description: |
+        Checks whether the domain's records are published and returns the
+        domain with its status up to date. DNS changes can take minutes to
+        hours to become visible, so `pending` after publishing the records
+        usually means wait and call again. Safe to repeat.
+      responses:
+        "200":
+          description: The domain, after the check.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Domain" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/DomainNotFound" }
   /v1/events:
     get:
       operationId: listEvents
@@ -800,6 +920,12 @@ components:
       required: true
       schema: { type: string }
       example: em_5t8v2x6z9b3d7f1h4k8m2p6r
+    DomainId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+      example: dom_5c9f2k7m1q4t8w3y6b0d2g5j
     WebhookEndpointId:
       name: id
       in: path
@@ -976,6 +1102,32 @@ components:
               suggestion: Check the id, and that you are using a key for the same project and the same mode (test or live) that sent it.
               doc_url: https://twixt.in/docs/errors/email_not_found
               request_id: req_xg3k82w5rmf5jr1f941n4svf
+    DomainNotFound:
+      description: No such domain in this project and mode.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            error:
+              type: not_found_error
+              code: domain_not_found
+              message: No domain with this id exists in this project and mode.
+              param: id
+              suggestion: List your domains with GET /v1/domains. Test and live mode have separate domains.
+              doc_url: https://twixt.in/docs/errors/domain_not_found
+    DomainTaken:
+      description: Another project is using this domain.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            error:
+              type: conflict_error
+              code: domain_taken
+              message: This domain is registered to another project.
+              param: name
+              suggestion: A domain can belong to one project. Delete it from the other project first, or use a subdomain such as mail.acme.example. If you do not recognise the other project, contact support.
+              doc_url: https://twixt.in/docs/errors/domain_taken
     WebhookEndpointNotFound:
       description: No such endpoint in this project and mode.
       content:
@@ -1327,6 +1479,8 @@ components:
         - email.bounced
         - email.complained
         - email.failed
+        - domain.verified
+        - domain.failed
     Balance:
       type: object
       required: [object, available, reserved, daily_spend_limit, spent_today, live]
@@ -1364,6 +1518,55 @@ components:
               - $ref: "#/components/schemas/EventType"
               - { type: string, enum: ["*"] }
         description: { type: string, maxLength: 200 }
+    DnsRecord:
+      type: object
+      description: One record to publish with your DNS host, exactly as given.
+      required: [type, name, value]
+      properties:
+        type: { type: string, description: "The record type. New types may be added. Known: `CNAME`." }
+        name: { type: string, description: The full host name of the record. }
+        value: { type: string, description: What the record points to. }
+    Domain:
+      type: object
+      required: [id, object, mode, name, status, dns_records, verified_at, created_at, updated_at]
+      properties:
+        id: { type: string }
+        object: { type: string, const: domain }
+        mode: { type: string, enum: [test, live] }
+        name: { type: string, description: The domain, in lower case. }
+        status:
+          type: string
+          enum: [pending, verified, failed]
+          description: |
+            `pending`: waiting for the DNS records to be found. `verified`:
+            live email can be sent from it. `failed`: the records were not
+            found in time, or were removed; add the domain again to restart.
+        dns_records:
+          type: array
+          items: { $ref: "#/components/schemas/DnsRecord" }
+        verified_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+      example:
+        id: dom_5c9f2k7m1q4t8w3y6b0d2g5j
+        object: domain
+        mode: live
+        name: acme.example
+        status: pending
+        dns_records:
+          - { type: CNAME, name: k3x7example1._domainkey.acme.example, value: k3x7example1.dkim.amazonses.com }
+          - { type: CNAME, name: p9m2example2._domainkey.acme.example, value: p9m2example2.dkim.amazonses.com }
+          - { type: CNAME, name: t5q8example3._domainkey.acme.example, value: t5q8example3.dkim.amazonses.com }
+        verified_at: null
+        created_at: "2026-12-24T10:00:00Z"
+        updated_at: "2026-12-24T10:00:00Z"
+    DomainDeleted:
+      type: object
+      required: [id, object, deleted]
+      properties:
+        id: { type: string }
+        object: { type: string, const: domain }
+        deleted: { type: boolean, const: true }
     WebhookEndpoint:
       type: object
       required: [id, object, mode, url, events, description, status, disabled_reason, created_at, updated_at]
