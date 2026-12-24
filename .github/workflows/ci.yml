@@ -76,3 +76,42 @@ jobs:
         run: pnpm build
       - name: Audit dependencies
         run: pnpm audit --prod --audit-level high
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: twixt
+          POSTGRES_PASSWORD: twixt_dev
+          POSTGRES_DB: twixt_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U twixt -d twixt_test"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Install exactly what the lockfile says
+        run: pnpm install --frozen-lockfile
+      - name: Install the test browser
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Click through the dashboard against the real API
+        env:
+          DATABASE_URL: postgres://twixt:twixt_dev@localhost:5432/twixt_test?sslmode=disable
+        run: pnpm e2e

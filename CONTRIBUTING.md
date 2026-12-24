@@ -21,6 +21,7 @@ cp .env.example .env
 make up        # Postgres in Docker
 make migrate
 make check     # vet, lint and the full test suite
+make e2e       # browser tests for the dashboard, against the real API
 ```
 
 ## How we work

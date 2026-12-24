@@ -240,6 +240,7 @@ rehearse checking a code.
 
 ```bash
 make check   # vet, lint and all tests
+make e2e     # browser tests for the dashboard, against the real API
 make gen     # regenerate internal/store after editing db/queries
 ```
 
