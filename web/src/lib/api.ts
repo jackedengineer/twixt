@@ -151,7 +151,7 @@ export interface TwixtEvent {
   type: string;
   sequence: number;
   created_at: string;
-  data: { status?: string };
+  data: { id?: string; object?: string; status?: string };
   deliveries: Delivery[];
 }
 
@@ -165,3 +165,20 @@ export interface ApiKey {
   revoked_at: string | null;
   secret?: string;
 }
+
+export interface WebhookEndpoint {
+  id: string;
+  url: string;
+  events: string[];
+  description: string;
+  status: "enabled" | "disabled";
+  disabled_reason: string | null;
+  created_at: string;
+  secret?: string;
+}
+
+/** Every event type an endpoint can subscribe to, grouped for display. */
+export const eventTypes = {
+  Verifications: ["verification.created", "verification.verified", "verification.failed", "verification.expired", "verification.canceled", "verification.blocked"],
+  Emails: ["email.sent", "email.delivered", "email.bounced", "email.complained"],
+} as const;

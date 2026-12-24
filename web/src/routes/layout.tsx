@@ -1,4 +1,4 @@
-import { KeyRound, ListTree, LogOut, Rocket } from "lucide-react";
+import { KeyRound, ListTree, LogOut, Rocket, Webhook } from "lucide-react";
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { ErrorNote } from "../components/ui";
 import type { Mode } from "../lib/api";
@@ -8,6 +8,7 @@ const nav = [
   { to: "quickstart", label: "Quickstart", icon: Rocket },
   { to: "messages", label: "Messages", icon: ListTree },
   { to: "api-keys", label: "API keys", icon: KeyRound },
+  { to: "webhooks", label: "Webhooks", icon: Webhook },
 ];
 
 export function Layout() {

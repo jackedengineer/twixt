@@ -137,7 +137,7 @@ The full contract is in [`api/openapi.yaml`](api/openapi.yaml).
 | ⏳ | Live email sending with domain verification and suppression |
 | ✅ | Signed webhooks, retried for three days, with delivery status per event |
 | ⏳ | Webhook replay, secret rotation and failure alerts |
-| 🚧 | Dashboard: quickstart, messages with timelines, API keys |
+| 🚧 | Dashboard: quickstart, messages with timelines, API keys, webhooks |
 | ⏳ | CLI and SDKs |
 
 ✅ done · 🚧 in progress · ⏳ planned

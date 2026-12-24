@@ -7,6 +7,7 @@ import { Messages } from "./routes/messages";
 import { Quickstart } from "./routes/quickstart";
 import { SignIn } from "./routes/sign-in";
 import { VerificationDetail } from "./routes/verification-detail";
+import { Webhooks } from "./routes/webhooks";
 
 /** Sends a signed-in person to their first project, in test mode. */
 function Home() {
@@ -30,6 +31,7 @@ export const router = createBrowserRouter([
       { path: "messages/verifications/:id", element: <VerificationDetail /> },
       { path: "messages/emails/:id", element: <EmailDetail /> },
       { path: "api-keys", element: <ApiKeys /> },
+      { path: "webhooks", element: <Webhooks /> },
     ],
   },
   { path: "*", element: <Navigate to="/" replace /> },
