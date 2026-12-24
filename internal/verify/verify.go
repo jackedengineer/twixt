@@ -13,9 +13,11 @@ package verify
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"net/netip"
 	"slices"
 	"time"
 
@@ -29,6 +31,7 @@ import (
 	"github.com/jackedengineer/twixt/internal/event"
 	"github.com/jackedengineer/twixt/internal/fault"
 	"github.com/jackedengineer/twixt/internal/id"
+	"github.com/jackedengineer/twixt/internal/ipaddr"
 	"github.com/jackedengineer/twixt/internal/metadata"
 	"github.com/jackedengineer/twixt/internal/store"
 )
@@ -44,6 +47,11 @@ const (
 	// MaxSendsPerRecipientPerHour caps messages to one address across all
 	// of a project's verifications.
 	MaxSendsPerRecipientPerHour = 10
+	// MaxVerificationsPerIPPerHour caps the verifications one end-user
+	// address can start in a project. It is far above what people sharing
+	// an address behind a mobile carrier's NAT need, and far below what a
+	// script requesting codes for number after number does.
+	MaxVerificationsPerIPPerHour = 30
 
 	DefaultCodeLength = 6
 	MinCodeLength     = 4
@@ -107,6 +115,9 @@ type CreateParams struct {
 	// CodeLength and ExpiresIn (seconds); zero means the default.
 	CodeLength, ExpiresIn int
 	Metadata              map[string]string
+	// IPAddress is the end user's address as the customer's server saw
+	// it. Empty means the customer did not send one.
+	IPAddress string
 }
 
 // CheckResult is the outcome of checking a code.
@@ -174,8 +185,12 @@ func (s *Service) Create(ctx context.Context, sc auth.Principal, p CreateParams)
 			if berr != nil {
 				return berr
 			}
+			ipKey := ipKeyOf(sc.ProjectID, in.ip)
 			if status == StatusPending {
 				if rerr := checkHourlyCap(ctx, q, sc, in.phone, in.email); rerr != nil {
+					return rerr
+				}
+				if rerr := checkIPCap(ctx, q, sc, ipKey); rerr != nil {
 					return rerr
 				}
 			}
@@ -186,6 +201,7 @@ func (s *Service) Create(ctx context.Context, sc auth.Principal, p CreateParams)
 				Channels: in.channels, CodeLength: int32(in.codeLength), //nolint:gosec // validated to 4..8
 				Metadata:  in.metadata,
 				ExpiresIn: pgtype.Interval{Microseconds: int64(in.expiresIn) * 1_000_000, Valid: true},
+				IpKey:     ipKey,
 			})
 			if errors.Is(cerr, pgx.ErrNoRows) {
 				raced = true
@@ -545,6 +561,39 @@ func checkHourlyCap(ctx context.Context, q *store.Queries, sc auth.Principal, ph
 	return nil
 }
 
+// ipKeyOf is what an end user's address is stored and counted as: a hash
+// that also covers the project, so the same address in two projects cannot
+// be matched up. Nil when there is no address to count.
+func ipKeyOf(projectID, ip string) []byte {
+	if ip == "" {
+		return nil
+	}
+	sum := sha256.Sum256([]byte(projectID + "\x00" + ip))
+	return sum[:]
+}
+
+// checkIPCap refuses an address that has started too many verifications in
+// the last hour. Requests from one address take turns until the
+// transaction ends, so the count cannot be passed by sending them at once.
+func checkIPCap(ctx context.Context, q *store.Queries, sc auth.Principal, ipKey []byte) error {
+	if ipKey == nil {
+		return nil
+	}
+	if err := q.LockVerificationIP(ctx, ipKey); err != nil {
+		return err
+	}
+	n, err := q.CountRecentVerificationsFromIP(ctx, store.CountRecentVerificationsFromIPParams{
+		ProjectID: sc.ProjectID, Mode: string(sc.Mode), IpKey: ipKey,
+	})
+	if err != nil {
+		return err
+	}
+	if n >= MaxVerificationsPerIPPerHour {
+		return &RateError{Code: "ip_rate_limited"}
+	}
+	return nil
+}
+
 // deliver tries channels in order until one takes the message, recording
 // an attempt for each, and reports whether one did. In test mode the
 // outcome is simulated at once. In live mode the message is paid for and
@@ -622,6 +671,9 @@ func endedReason(row store.Verification) string {
 type input struct {
 	phone, email, country string
 	key                   []byte
+	// ip is the unit the end user's address is counted under, or empty
+	// when there is nothing to count.
+	ip                    string
 	channels              []string
 	codeLength, expiresIn int
 	metadata              []byte
@@ -648,6 +700,21 @@ func validate(p CreateParams) (input, *InputError) {
 		}
 	}
 	in.key = recipientKey(in.phone, in.email)
+
+	if p.IPAddress != "" {
+		addr, err := netip.ParseAddr(p.IPAddress)
+		if err != nil {
+			return in, &InputError{Code: "parameter_invalid", Param: "ip_address",
+				Message:    "ip_address is not an IPv4 or IPv6 address.",
+				Suggestion: `Send the end user's address alone, such as "203.0.113.24", with no port. Leave the field out if you do not have it.`}
+		}
+		// An address that identifies nobody is not counted: behind a
+		// misconfigured proxy every user would share it, and the limit
+		// would lock real people out.
+		if ipaddr.IdentifiesSomeone(addr) {
+			in.ip = ipaddr.Bucket(addr)
+		}
+	}
 
 	in.channels = p.Channels
 	if len(in.channels) == 0 {

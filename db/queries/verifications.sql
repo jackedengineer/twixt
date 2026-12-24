@@ -27,10 +27,10 @@ RETURNING *;
 -- Returns no row when the recipient already has a pending verification.
 INSERT INTO verifications (
     id, project_id, mode, status, reason, to_phone, to_email, recipient_key,
-    channels, code_length, metadata, expires_at
+    channels, code_length, metadata, expires_at, ip_key
 ) VALUES (
     @id, @project_id, @mode, @status, @reason, @to_phone, @to_email, @recipient_key,
-    @channels, @code_length, @metadata, now() + @expires_in::interval
+    @channels, @code_length, @metadata, now() + @expires_in::interval, @ip_key
 )
 ON CONFLICT (project_id, mode, recipient_key) WHERE status = 'pending' DO NOTHING
 RETURNING *;
@@ -105,6 +105,19 @@ WHERE v.project_id = @project_id AND v.mode = @mode
   AND a.created_at > now() - interval '1 hour'
   AND ((a.address = 'phone' AND v.to_phone = sqlc.narg('phone')::text)
     OR (a.address = 'email' AND v.to_email = sqlc.narg('email')::text));
+
+-- name: LockVerificationIP :exec
+-- Makes requests from one address take turns until the transaction ends,
+-- so two at once cannot both pass a count that only one should.
+SELECT pg_advisory_xact_lock(hashtextextended(encode(@ip_key::bytea, 'hex'), 0));
+
+-- name: CountRecentVerificationsFromIP :one
+-- Verifications one address started in the last hour, in this project and
+-- mode.
+SELECT count(*)
+FROM verifications
+WHERE project_id = @project_id AND mode = @mode AND ip_key = @ip_key::bytea
+  AND created_at > now() - interval '1 hour';
 
 -- name: ClaimDueVerificationAttempts :many
 -- Takes a batch of attempts that are due and hides them from other workers.

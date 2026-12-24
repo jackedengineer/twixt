@@ -139,6 +139,12 @@ info:
     messages, at least 30 seconds apart, and one recipient receives at most
     ten messages an hour across a project. A project sends only to the
     countries on its allow-list, which starts as India only.
+
+    Send the end user's address as `ip_address` when you create a
+    verification, and one address can start at most 30 verifications an
+    hour in a project. This stops a script on one machine from requesting
+    codes for number after number at your expense. Without `ip_address`
+    this limit cannot apply.
 servers:
   - url: https://api.twixt.in
 security:
@@ -1295,7 +1301,8 @@ components:
     RateLimited:
       description: |
         A sending limit was reached. Codes: `resend_too_soon` (with a
-        `Retry-After` header), `max_sends_reached`, `recipient_rate_limited`.
+        `Retry-After` header), `max_sends_reached`, `recipient_rate_limited`,
+        `ip_rate_limited`.
         Also `rate_limit_exceeded` (with `Retry-After`) when the project is
         making requests too fast.
       headers:
@@ -1462,6 +1469,22 @@ components:
           description: Up to 20 of your own key-value pairs, returned unchanged.
           additionalProperties: { type: string, maxLength: 500 }
           maxProperties: 20
+        ip_address:
+          type: string
+          description: |
+            The IPv4 or IPv6 address of the person asking for the code, as
+            your server saw it. One address can start at most 30
+            verifications an hour in a project; past that the request is
+            refused with `ip_rate_limited`. Asking again for a recipient
+            whose verification is still pending does not count.
+
+            Send the end user's address, not your own server's or your
+            proxy's. A private, loopback or link-local address identifies
+            nobody, so it is accepted and not counted. An IPv6 address is
+            counted by its /64.
+
+            Twixt keeps only a hash of the address and never returns it.
+          example: 203.0.113.24
     VerificationAttempt:
       type: object
       description: One message Twixt tried to send, or a channel it skipped.
