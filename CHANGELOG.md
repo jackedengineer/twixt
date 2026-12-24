@@ -20,6 +20,13 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
     reason.
   - Limits on guesses, sends and messages per recipient are on by default,
     and a project sends only to its allowed countries.
+- Email API, in test mode: `POST /v1/emails` sends a transactional email and
+  returns the full object. Retrieve, list, and read the body from
+  `GET /v1/emails/{id}/content`.
+  - Each recipient has its own delivery events; a bounce carries its type,
+    reason, SMTP response and a suggestion.
+  - Headers that could spoof or break a message are rejected, as are line
+    breaks in subjects and header values.
 - Test mode: fixed codes and magic recipients for rehearsing failures,
   documented in the API description. Live sending is not available yet.
 - Request bodies are strict: an unknown or misspelled parameter is rejected
