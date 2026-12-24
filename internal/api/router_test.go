@@ -40,7 +40,8 @@ func setup(t *testing.T) (*httptest.Server, *pgxpool.Pool) {
 	t.Cleanup(pool.Close)
 
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	srv := httptest.NewServer(api.NewRouter(api.Deps{Log: log, DB: pool, Keys: store.New(pool)}))
+	q := store.New(pool)
+	srv := httptest.NewServer(api.NewRouter(api.Deps{Log: log, DB: pool, Keys: q, Idem: q}))
 	t.Cleanup(srv.Close)
 	return srv, pool
 }

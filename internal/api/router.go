@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackedengineer/twixt/internal/auth"
 	"github.com/jackedengineer/twixt/internal/httpx"
+	"github.com/jackedengineer/twixt/internal/idempotency"
 )
 
 // Pinger reports whether the database is reachable.
@@ -22,6 +23,7 @@ type Deps struct {
 	Log  *slog.Logger
 	DB   Pinger
 	Keys auth.KeyStore
+	Idem idempotency.Store
 }
 
 // NewRouter returns the root handler.
@@ -51,6 +53,7 @@ func NewRouter(d Deps) http.Handler {
 
 	r.Route("/v1", func(r chi.Router) {
 		r.Use(auth.Require(d.Keys, d.Log))
+		r.Use(idempotency.Middleware(d.Idem, d.Log))
 		r.Get("/whoami", whoami)
 	})
 

@@ -66,7 +66,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           api.NewRouter(api.Deps{Log: log, DB: pool, Keys: store.New(pool)}),
+		Handler:           newHandler(log, pool),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -91,6 +91,11 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	defer cancel()
 	log.Info("shutting down")
 	return srv.Shutdown(shutdownCtx)
+}
+
+func newHandler(log *slog.Logger, pool *pgxpool.Pool) http.Handler {
+	q := store.New(pool)
+	return api.NewRouter(api.Deps{Log: log, DB: pool, Keys: q, Idem: q})
 }
 
 func migrate(ctx context.Context, cfg config.Config) error {

@@ -17,6 +17,7 @@ const (
 	TypeAuthentication = "authentication_error"
 	TypeNotFound       = "not_found_error"
 	TypeRateLimit      = "rate_limit_error"
+	TypeIdempotency    = "idempotency_error"
 	TypeAPI            = "api_error"
 )
 
@@ -61,6 +62,13 @@ var (
 		Code:       "internal_error",
 		Message:    "Something went wrong on our side.",
 		Suggestion: "Retry the request. If it keeps failing, contact support with the request_id.",
+	}
+	ErrBodyTooLarge = Error{
+		Status:     http.StatusRequestEntityTooLarge,
+		Type:       TypeInvalidRequest,
+		Code:       "request_too_large",
+		Message:    "The request body is larger than this endpoint accepts.",
+		Suggestion: "Send a smaller body. The limit is 1 MB.",
 	}
 	ErrNotFound = Error{
 		Status:     http.StatusNotFound,
