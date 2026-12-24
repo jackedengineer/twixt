@@ -1,0 +1,276 @@
+// Package email sends transactional email and records what happened to it.
+//
+// An email's status is a summary; its events are the record. Every event
+// about one recipient names that recipient, so a message to several people
+// can be delivered to some and bounce for others without losing detail.
+//
+// Only test mode exists so far: it simulates delivery inside the request's
+// transaction and sends nothing.
+package email
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/jackedengineer/twixt/internal/apikey"
+	"github.com/jackedengineer/twixt/internal/auth"
+	"github.com/jackedengineer/twixt/internal/fault"
+	"github.com/jackedengineer/twixt/internal/id"
+	"github.com/jackedengineer/twixt/internal/store"
+)
+
+// Statuses of an email, from least to most severe. With several
+// recipients the status is the most severe outcome among them.
+const (
+	StatusQueued     = "queued"
+	StatusSent       = "sent"
+	StatusDelivered  = "delivered"
+	StatusBounced    = "bounced"
+	StatusComplained = "complained"
+	StatusFailed     = "failed"
+)
+
+// Event types. These names are also the webhook event names.
+const (
+	EventQueued     = "email.queued"
+	EventSent       = "email.sent"
+	EventDelivered  = "email.delivered"
+	EventBounced    = "email.bounced"
+	EventComplained = "email.complained"
+)
+
+// Test mode never sends. Every recipient is treated as delivered except
+// these, which rehearse the outcomes an integration must handle.
+const (
+	// TestRecipientBounce hard-bounces, as a mistyped address would.
+	TestRecipientBounce = "undeliverable@twixt.test"
+	// TestRecipientComplaint is delivered, then marked as spam.
+	TestRecipientComplaint = "complaint@twixt.test"
+)
+
+// ErrNotFound means no such email exists for this project and mode.
+var ErrNotFound = errors.New("email: not found")
+
+// SendParams is a request to send one email.
+type SendParams struct {
+	From                 string
+	To, Cc, Bcc, ReplyTo []string
+	Subject, HTML, Text  string
+	Headers              map[string]string
+	Tags                 []string
+	Metadata             map[string]string
+}
+
+// Email is an email with its events, oldest first.
+type Email struct {
+	store.Email
+	Events []store.EmailEvent
+}
+
+// Service sends and reads emails.
+type Service struct {
+	pool *pgxpool.Pool
+}
+
+// New returns a Service backed by pool.
+func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
+
+// Send records an email and, in test mode, its simulated delivery.
+func (s *Service) Send(ctx context.Context, sc auth.Principal, p SendParams) (Email, error) {
+	in, ierr := validate(p)
+	if ierr != nil {
+		return Email{}, ierr
+	}
+	if sc.Mode != apikey.Test {
+		return Email{}, fault.ErrLiveUnavailable
+	}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return Email{}, fmt.Errorf("email: begin: %w", err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
+	q := store.New(tx)
+
+	row, err := q.CreateEmail(ctx, store.CreateEmailParams{
+		ID: id.New("em"), ProjectID: sc.ProjectID, Mode: string(sc.Mode), Status: StatusQueued,
+		FromAddress: in.from, ToAddresses: in.to, Cc: in.cc, Bcc: in.bcc, ReplyTo: in.replyTo,
+		Subject: in.subject, Html: nilIfEmpty(p.HTML), TextBody: nilIfEmpty(p.Text),
+		Headers: in.headers, Tags: in.tags, Metadata: in.metadata,
+	})
+	if err != nil {
+		return Email{}, fmt.Errorf("email: create: %w", err)
+	}
+
+	status, err := simulate(ctx, q, row.ID, in.recipients)
+	if err != nil {
+		return Email{}, fmt.Errorf("email: record events: %w", err)
+	}
+	if row, err = q.SetEmailStatus(ctx, store.SetEmailStatusParams{ID: row.ID, Status: status}); err != nil {
+		return Email{}, fmt.Errorf("email: set status: %w", err)
+	}
+	events, err := q.ListEmailEvents(ctx, []string{row.ID})
+	if err != nil {
+		return Email{}, fmt.Errorf("email: read events: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Email{}, fmt.Errorf("email: commit: %w", err)
+	}
+	return Email{Email: row, Events: events}, nil
+}
+
+// Get returns one email.
+func (s *Service) Get(ctx context.Context, sc auth.Principal, emailID string) (Email, error) {
+	q := store.New(s.pool)
+	row, err := q.GetEmail(ctx, store.GetEmailParams{ID: emailID, ProjectID: sc.ProjectID, Mode: string(sc.Mode)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Email{}, ErrNotFound
+	}
+	if err != nil {
+		return Email{}, fmt.Errorf("email: get: %w", err)
+	}
+	events, err := q.ListEmailEvents(ctx, []string{row.ID})
+	if err != nil {
+		return Email{}, fmt.Errorf("email: read events: %w", err)
+	}
+	return Email{Email: row, Events: events}, nil
+}
+
+// ListParams filters and pages a listing, newest first.
+type ListParams struct {
+	Status        string
+	StartingAfter string
+	Limit         int
+}
+
+// List returns a page of emails and whether more follow.
+func (s *Service) List(ctx context.Context, sc auth.Principal, p ListParams) ([]Email, bool, error) {
+	q := store.New(s.pool)
+	args := store.ListEmailsParams{
+		ProjectID: sc.ProjectID, Mode: string(sc.Mode), Status: nilIfEmpty(p.Status),
+		RowLimit: int32(p.Limit) + 1, //nolint:gosec // bounded by the caller
+	}
+	if p.StartingAfter != "" {
+		cursor, err := q.GetEmail(ctx, store.GetEmailParams{ID: p.StartingAfter, ProjectID: sc.ProjectID, Mode: string(sc.Mode)})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, false, &fault.Input{
+				Code: "parameter_invalid", Param: "starting_after",
+				Message:    "starting_after does not match an email in this project.",
+				Suggestion: "Pass the id of the last email from the previous page.",
+			}
+		}
+		if err != nil {
+			return nil, false, fmt.Errorf("email: read cursor: %w", err)
+		}
+		args.AfterCreatedAt, args.AfterID = &cursor.CreatedAt, &cursor.ID
+	}
+	rows, err := q.ListEmails(ctx, args)
+	if err != nil {
+		return nil, false, fmt.Errorf("email: list: %w", err)
+	}
+	hasMore := len(rows) > p.Limit
+	if hasMore {
+		rows = rows[:p.Limit]
+	}
+	ids := make([]string, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID
+	}
+	events, err := q.ListEmailEvents(ctx, ids)
+	if err != nil {
+		return nil, false, fmt.Errorf("email: read events: %w", err)
+	}
+	byID := map[string][]store.EmailEvent{}
+	for _, e := range events {
+		byID[e.EmailID] = append(byID[e.EmailID], e)
+	}
+	page := make([]Email, len(rows))
+	for i, r := range rows {
+		page[i] = Email{Email: r, Events: byID[r.ID]}
+	}
+	return page, hasMore, nil
+}
+
+// Bounce explains why a recipient did not receive an email.
+type Bounce struct {
+	// Type is permanent (do not retry) or transient.
+	Type         string `json:"type"`
+	Reason       string `json:"reason"`
+	SMTPResponse string `json:"smtp_response"`
+	Suggestion   string `json:"suggestion"`
+}
+
+// Complaint records that a recipient marked the email as spam.
+type Complaint struct {
+	Type       string `json:"type"`
+	Suggestion string `json:"suggestion"`
+}
+
+// Detail is the structured part of an event, stored as JSON.
+type Detail struct {
+	Bounce    *Bounce    `json:"bounce,omitempty"`
+	Complaint *Complaint `json:"complaint,omitempty"`
+}
+
+// simulate writes the events test mode produces and returns the summary
+// status: the most severe outcome among the recipients.
+func simulate(ctx context.Context, q *store.Queries, emailID string, recipients []string) (string, error) {
+	add := func(typ string, recipient *string, d *Detail) error {
+		var detail []byte
+		if d != nil {
+			detail, _ = json.Marshal(d) // plain structs always encode
+		}
+		return q.CreateEmailEvent(ctx, store.CreateEmailEventParams{
+			ID: id.New("evt"), EmailID: emailID, Type: typ, Recipient: recipient, Detail: detail,
+		})
+	}
+	if err := add(EventQueued, nil, nil); err != nil {
+		return "", err
+	}
+	if err := add(EventSent, nil, nil); err != nil {
+		return "", err
+	}
+	status := StatusDelivered
+	for _, r := range recipients {
+		switch r {
+		case TestRecipientBounce:
+			if err := add(EventBounced, &r, &Detail{Bounce: &Bounce{
+				Type: "permanent", Reason: "mailbox_not_found", SMTPResponse: "550 5.1.1 user unknown",
+				Suggestion: "The address does not exist. Ask the user to correct it, and do not send to it again.",
+			}}); err != nil {
+				return "", err
+			}
+			if status != StatusComplained {
+				status = StatusBounced
+			}
+		case TestRecipientComplaint:
+			if err := add(EventDelivered, &r, nil); err != nil {
+				return "", err
+			}
+			if err := add(EventComplained, &r, &Detail{Complaint: &Complaint{
+				Type:       "abuse",
+				Suggestion: "The recipient marked this email as spam. Stop sending to this address.",
+			}}); err != nil {
+				return "", err
+			}
+			status = StatusComplained
+		default:
+			if err := add(EventDelivered, &r, nil); err != nil {
+				return "", err
+			}
+		}
+	}
+	return status, nil
+}
+
+func nilIfEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
