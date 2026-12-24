@@ -1,14 +1,18 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
 	"strconv"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/jackedengineer/twixt/internal/auth"
 	"github.com/jackedengineer/twixt/internal/fault"
 	"github.com/jackedengineer/twixt/internal/httpx"
+	"github.com/jackedengineer/twixt/internal/session"
 )
 
 // scope is the tenant for this request. Routes using it sit behind
@@ -61,3 +65,16 @@ func pageLimit(w http.ResponseWriter, r *http.Request) (int, bool) {
 	}
 	return n, true
 }
+
+func contextWithSession(ctx context.Context, s session.Session) context.Context {
+	return context.WithValue(ctx, sessionCtxKey{}, s)
+}
+
+// sessionFrom returns the signed-in user. Routes using it sit behind
+// requireSession.
+func sessionFrom(r *http.Request) session.Session {
+	s, _ := r.Context().Value(sessionCtxKey{}).(session.Session)
+	return s
+}
+
+func isNoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }

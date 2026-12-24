@@ -12,6 +12,8 @@ import (
 	"github.com/jackedengineer/twixt/internal/email"
 	"github.com/jackedengineer/twixt/internal/httpx"
 	"github.com/jackedengineer/twixt/internal/idempotency"
+	"github.com/jackedengineer/twixt/internal/session"
+	"github.com/jackedengineer/twixt/internal/store"
 	"github.com/jackedengineer/twixt/internal/verify"
 	"github.com/jackedengineer/twixt/internal/webhook"
 )
@@ -33,6 +35,12 @@ type Deps struct {
 	Email *email.Service
 	// Webhooks manages endpoints and reads events.
 	Webhooks *webhook.Service
+	// Sessions signs people in to the dashboard. Nil disables its routes.
+	Sessions *session.Service
+	// Queries is direct database access for dashboard-only resources.
+	Queries *store.Queries
+	// Dashboard configures the dashboard routes.
+	Dashboard DashboardOptions
 }
 
 // NewRouter returns the root handler.
@@ -65,30 +73,64 @@ func NewRouter(d Deps) http.Handler {
 		r.Use(idempotency.Middleware(d.Idem, d.Log))
 		r.Get("/whoami", whoami)
 
-		v := verifications{svc: d.Verify, log: d.Log}
+		resources(r, d, true)
+	})
+
+	if d.Sessions != nil {
+		dash := dashboard{sessions: d.Sessions, q: d.Queries, opts: d.Dashboard, log: d.Log}
+		r.Route("/dashboard", func(r chi.Router) {
+			r.Use(dash.guardOrigin)
+			if d.Dashboard.DevSignIn {
+				r.Post("/session/dev", dash.devSignIn)
+			}
+			r.Group(func(r chi.Router) {
+				r.Use(dash.requireSession)
+				r.Get("/session", dash.getSession)
+				r.Delete("/session", dash.signOut)
+				r.Route("/projects/{project_id}/{mode}", func(r chi.Router) {
+					r.Use(dash.requireProject)
+					// The dashboard reads what the API recorded and manages
+					// configuration. It does not send messages.
+					resources(r, d, false)
+					r.Get("/api_keys", dash.listAPIKeys)
+					r.Post("/api_keys", dash.createAPIKey)
+					r.Post("/api_keys/{id}/revoke", dash.revokeAPIKey)
+				})
+			})
+		})
+	}
+
+	return r
+}
+
+// resources registers the routes for verifications, emails, events and
+// webhook endpoints. They are the same handlers under /v1 and under the
+// dashboard; only how the caller was identified differs. sending adds the
+// routes that send or act on messages.
+func resources(r chi.Router, d Deps, sending bool) {
+	v := verifications{svc: d.Verify, log: d.Log}
+	e := emails{svc: d.Email, log: d.Log}
+	if sending {
 		r.Post("/verifications", v.create)
-		r.Get("/verifications", v.list)
-		r.Get("/verifications/{id}", v.get)
 		r.Post("/verifications/{id}/check", v.check)
 		r.Post("/verifications/{id}/resend", v.resend)
 		r.Post("/verifications/{id}/cancel", v.cancel)
-
-		e := emails{svc: d.Email, log: d.Log}
 		r.Post("/emails", e.send)
-		r.Get("/emails", e.list)
-		r.Get("/emails/{id}", e.get)
-		r.Get("/emails/{id}/content", e.content)
+	}
+	r.Get("/verifications", v.list)
+	r.Get("/verifications/{id}", v.get)
 
-		wh := webhooks{svc: d.Webhooks, log: d.Log}
-		r.Post("/webhook_endpoints", wh.createEndpoint)
-		r.Get("/webhook_endpoints", wh.listEndpoints)
-		r.Get("/webhook_endpoints/{id}", wh.getEndpoint)
-		r.Delete("/webhook_endpoints/{id}", wh.deleteEndpoint)
-		r.Get("/events", wh.listEvents)
-		r.Get("/events/{id}", wh.getEvent)
-	})
+	r.Get("/emails", e.list)
+	r.Get("/emails/{id}", e.get)
+	r.Get("/emails/{id}/content", e.content)
 
-	return r
+	wh := webhooks{svc: d.Webhooks, log: d.Log}
+	r.Post("/webhook_endpoints", wh.createEndpoint)
+	r.Get("/webhook_endpoints", wh.listEndpoints)
+	r.Get("/webhook_endpoints/{id}", wh.getEndpoint)
+	r.Delete("/webhook_endpoints/{id}", wh.deleteEndpoint)
+	r.Get("/events", wh.listEvents)
+	r.Get("/events/{id}", wh.getEvent)
 }
 
 type whoamiResponse struct {

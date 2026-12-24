@@ -43,6 +43,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
     to a private or internal address and never follows redirects.
 - `twixt worker`, which delivers webhooks and expires verifications that
   nobody asks about again.
+- Dashboard groundwork: browser sessions for people, kept separate from API
+  keys, with API key creation and revocation. Sign-in is available only in
+  local development until an identity provider is connected.
 - Test mode: fixed codes and magic recipients for rehearsing failures,
   documented in the API description. Live sending is not available yet.
 - Request bodies are strict: an unknown or misspelled parameter is rejected
