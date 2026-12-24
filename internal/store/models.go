@@ -33,6 +33,31 @@ type IdempotencyKey struct {
 	ExpiresAt      time.Time
 }
 
+type LedgerAccount struct {
+	ID            string
+	ProjectID     *string
+	Kind          string
+	Currency      string
+	BalanceMicros int64
+	CreatedAt     time.Time
+}
+
+type LedgerEntry struct {
+	ID            int64
+	TransactionID string
+	AccountID     string
+	AmountMicros  int64
+	CreatedAt     time.Time
+}
+
+type LedgerTransaction struct {
+	ID        string
+	ProjectID string
+	Kind      string
+	Reference string
+	CreatedAt time.Time
+}
+
 type Organization struct {
 	ID        string
 	Name      string
