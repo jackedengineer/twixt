@@ -20,6 +20,36 @@ type ApiKey struct {
 	RevokedAt  *time.Time
 }
 
+type Email struct {
+	ID          string
+	ProjectID   string
+	Mode        string
+	Status      string
+	FromAddress string
+	ToAddresses []string
+	Cc          []string
+	Bcc         []string
+	ReplyTo     []string
+	Subject     string
+	Html        *string
+	TextBody    *string
+	Headers     []byte
+	Tags        []string
+	Metadata    []byte
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type EmailEvent struct {
+	ID         string
+	Seq        *int64
+	EmailID    string
+	Type       string
+	Recipient  *string
+	Detail     []byte
+	OccurredAt time.Time
+}
+
 type IdempotencyKey struct {
 	ProjectID      string
 	Mode           string
