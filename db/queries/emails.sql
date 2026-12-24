@@ -1,8 +1,12 @@
 -- name: CreateEmail :one
+-- A due time is never later than the database's clock, which is the clock
+-- the worker's claim compares it with. The API server's clock can run
+-- ahead, and the email would then wait for a later pass for no reason.
 INSERT INTO emails (
     id, project_id, mode, status, from_address, to_addresses, cc, bcc, reply_to,
     subject, html, text_body, headers, tags, metadata, cost_micros, next_attempt_at
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
+    CASE WHEN sqlc.narg('next_attempt_at')::timestamptz IS NOT NULL THEN LEAST(sqlc.narg('next_attempt_at')::timestamptz, now()) END)
 RETURNING *;
 
 -- name: SetEmailStatus :one

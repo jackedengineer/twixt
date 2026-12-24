@@ -45,6 +45,9 @@ type Querier interface {
 	CreateAPIKey(ctx context.Context, arg CreateAPIKeyParams) (CreateAPIKeyRow, error)
 	// Returns no row when the name is already claimed, here or elsewhere.
 	CreateDomain(ctx context.Context, arg CreateDomainParams) (Domain, error)
+	// A due time is never later than the database's clock, which is the clock
+	// the worker's claim compares it with. The API server's clock can run
+	// ahead, and the email would then wait for a later pass for no reason.
 	CreateEmail(ctx context.Context, arg CreateEmailParams) (Email, error)
 	CreateEmailEvent(ctx context.Context, arg CreateEmailEventParams) (EmailEvent, error)
 	// Records what happened to one recipient. Returns no row when that outcome
@@ -64,6 +67,7 @@ type Querier interface {
 	CreateSuppression(ctx context.Context, arg CreateSuppressionParams) (Suppression, error)
 	// Returns no row when the recipient already has a pending verification.
 	CreateVerification(ctx context.Context, arg CreateVerificationParams) (Verification, error)
+	// As for emails, a due time is never later than the database's clock.
 	CreateVerificationAttempt(ctx context.Context, arg CreateVerificationAttemptParams) error
 	CreateWebhookDelivery(ctx context.Context, arg CreateWebhookDeliveryParams) error
 	CreateWebhookEndpoint(ctx context.Context, arg CreateWebhookEndpointParams) (WebhookEndpoint, error)

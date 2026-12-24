@@ -110,3 +110,7 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
   Otherwise it is refused with `domain_not_verified`. Test mode still
   sends from any address.
 
+### Fixed
+
+- A live email or verification code could wait for a later pass of the
+  worker when the API server's clock ran ahead of the database's.

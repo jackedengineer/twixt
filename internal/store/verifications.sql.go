@@ -190,7 +190,8 @@ func (q *Queries) CreateVerification(ctx context.Context, arg CreateVerification
 
 const createVerificationAttempt = `-- name: CreateVerificationAttempt :exec
 INSERT INTO verification_attempts (id, verification_id, channel, address, status, reason, sent_at, delivered_at, cost_micros, next_attempt_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+    CASE WHEN $10::timestamptz IS NOT NULL THEN LEAST($10::timestamptz, now()) END)
 `
 
 type CreateVerificationAttemptParams struct {
@@ -206,6 +207,7 @@ type CreateVerificationAttemptParams struct {
 	NextAttemptAt  *time.Time
 }
 
+// As for emails, a due time is never later than the database's clock.
 func (q *Queries) CreateVerificationAttempt(ctx context.Context, arg CreateVerificationAttemptParams) error {
 	_, err := q.db.Exec(ctx, createVerificationAttempt,
 		arg.ID,

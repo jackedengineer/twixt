@@ -84,8 +84,10 @@ WHERE id = @id AND status = 'pending'
 RETURNING *;
 
 -- name: CreateVerificationAttempt :exec
+-- As for emails, a due time is never later than the database's clock.
 INSERT INTO verification_attempts (id, verification_id, channel, address, status, reason, sent_at, delivered_at, cost_micros, next_attempt_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+    CASE WHEN sqlc.narg('next_attempt_at')::timestamptz IS NOT NULL THEN LEAST(sqlc.narg('next_attempt_at')::timestamptz, now()) END);
 
 -- name: ListVerificationAttempts :many
 SELECT * FROM verification_attempts

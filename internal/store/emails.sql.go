@@ -77,7 +77,8 @@ const createEmail = `-- name: CreateEmail :one
 INSERT INTO emails (
     id, project_id, mode, status, from_address, to_addresses, cc, bcc, reply_to,
     subject, html, text_body, headers, tags, metadata, cost_micros, next_attempt_at
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
+    CASE WHEN $17::timestamptz IS NOT NULL THEN LEAST($17::timestamptz, now()) END)
 RETURNING id, project_id, mode, status, from_address, to_addresses, cc, bcc, reply_to, subject, html, text_body, headers, tags, metadata, created_at, updated_at, cost_micros, provider_message_id, send_attempts, next_attempt_at, leased_until
 `
 
@@ -101,6 +102,9 @@ type CreateEmailParams struct {
 	NextAttemptAt *time.Time
 }
 
+// A due time is never later than the database's clock, which is the clock
+// the worker's claim compares it with. The API server's clock can run
+// ahead, and the email would then wait for a later pass for no reason.
 func (q *Queries) CreateEmail(ctx context.Context, arg CreateEmailParams) (Email, error) {
 	row := q.db.QueryRow(ctx, createEmail,
 		arg.ID,
