@@ -8,6 +8,7 @@ import { Card, CopyButton, Mono, Status } from "./ui";
 export function DetailHeader({ back, title, id, status, mono }: { back: string; title: string; id: string; status: string; mono?: boolean }) {
   return (
     <header className="mb-6">
+      <title>{`${title} · Twixt`}</title>
       <Link to={back} className="mb-3 inline-flex items-center gap-1 text-muted hover:text-text">
         <ArrowLeft size={14} aria-hidden /> Messages
       </Link>

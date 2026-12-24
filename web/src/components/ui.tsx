@@ -82,6 +82,8 @@ export function CopyButton({ value, label = "Copy" }: { value: string; label?: s
 export function PageHeader({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
   return (
     <header className="mb-6 flex items-start justify-between gap-4">
+      {/* React moves this into the document head: each screen names its tab. */}
+      <title>{`${title} · Twixt`}</title>
       <div>
         <h1 className="text-[20px] leading-7 font-semibold tracking-[-0.01em]">{title}</h1>
         {description && <p className="mt-1 max-w-[60ch] text-muted">{description}</p>}
