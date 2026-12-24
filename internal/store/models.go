@@ -231,12 +231,13 @@ type WebhookDelivery struct {
 }
 
 type WebhookEndpoint struct {
-	ID             string
-	ProjectID      string
-	Mode           string
-	Url            string
-	Events         []string
-	Description    string
+	ID          string
+	ProjectID   string
+	Mode        string
+	Url         string
+	Events      []string
+	Description string
+	// Signing secret, sealed by the application with a key that is not in the database.
 	Secret         string
 	Status         string
 	DisabledReason *string
