@@ -29,6 +29,11 @@ untracked on purpose; never add them to git.
 - **Writes are atomic.** A handler commits all its effects in one database
   transaction. Idempotency relies on this: a 5xx releases the key for retry,
   which is only safe if a 5xx means nothing was applied.
+- **Events.** Every state change a customer could care about records an
+  event with `event.Record`, in the same transaction, carrying the object as
+  the API returns it. Event types are public: add, never rename.
+- **Outbound requests** to customer-supplied URLs go through the guarded
+  client in `internal/webhook`, which refuses private addresses.
 - **Schema changes** are new files in `db/migrations`; never edit an applied
   migration.
 - **Tests** that touch SQL run against real Postgres, not mocks.

@@ -103,6 +103,21 @@ Every failure, on every endpoint, has the same shape:
 is reading the response, person or agent. `request_id` also arrives as the
 `Twixt-Request-Id` header on every response.
 
+To be told when something happens, register a webhook endpoint:
+
+```bash
+curl localhost:8080/v1/webhook_endpoints \
+  -H "Authorization: Bearer sk_test_..." \
+  -d '{"url": "https://acme.example/webhooks/twixt", "events": ["verification.verified", "email.bounced"]}'
+```
+
+Each event is a `POST` carrying the object exactly as the API returned it at
+that moment. Deliveries are signed as
+[Standard Webhooks](https://www.standardwebhooks.com) describes, so any of
+its libraries can verify them, and are retried for about three days. Every
+event is also kept at `GET /v1/events`, with the outcome of each delivery,
+whether or not an endpoint was listening.
+
 The full contract is in [`api/openapi.yaml`](api/openapi.yaml).
 
 ## Roadmap
@@ -114,13 +129,14 @@ The full contract is in [`api/openapi.yaml`](api/openapi.yaml).
 | ✅ | One error format with stable codes and suggestions |
 | ✅ | Idempotency keys on every write |
 | ✅ | Prepaid wallet on a double-entry ledger, with its rules enforced by the database |
-| 🚧 | Message and event model with per-message timelines |
+| ✅ | An event for every state change, readable at `GET /v1/events` |
 | ✅ | Verification API in test mode: codes, fallback, limits, full attempt history |
 | ✅ | Test mode with fixed codes and magic recipients |
 | ⏳ | Live sending for verifications over SMS, WhatsApp and email |
 | ✅ | Email API in test mode: send, per-recipient events, bounce explanations |
 | ⏳ | Live email sending with domain verification and suppression |
-| ⏳ | Signed webhooks with retries and replay |
+| ✅ | Signed webhooks, retried for three days, with delivery status per event |
+| ⏳ | Webhook replay, secret rotation and failure alerts |
 | ⏳ | Dashboard, CLI and SDKs |
 
 ✅ done · 🚧 in progress · ⏳ planned
@@ -136,6 +152,7 @@ make up        # start Postgres
 make migrate   # create tables
 make seed      # prints a test API key, once
 make run       # API on :8080
+make worker    # in a second terminal: delivers webhooks
 ```
 
 ```bash
@@ -144,11 +161,15 @@ curl localhost:8080/v1/whoami -H "Authorization: Bearer sk_test_..."
 
 ## How it is built
 
-- **Go**, one static binary: `twixt api`, `twixt migrate`, `twixt seed`.
+- **Go**, one static binary: `twixt api`, `twixt worker`, `twixt migrate`,
+  `twixt seed`.
 - **PostgreSQL** as the single source of truth. Queries are plain SQL in
   [`db/queries`](db/queries), compiled to typed Go by
   [sqlc](https://sqlc.dev). Migrations are embedded, so the binary migrates
   its own database.
+- **Events are written with the change they describe**, in one transaction.
+  A worker delivers them afterwards, so a webhook can never announce
+  something that did not happen, or miss something that did.
 - **OpenAPI first.** The contract is written before the handler.
 - **Tested against a real database.** SQL, constraints and handlers are
   exercised together; there are no database mocks.
@@ -163,10 +184,12 @@ curl localhost:8080/v1/whoami -H "Authorization: Bearer sk_test_..."
 | [`internal/auth`](internal/auth) | API-key authentication |
 | [`internal/apikey`](internal/apikey) | Key format, generation and hashing |
 | [`internal/email`](internal/email) | Transactional email: send, validate, events |
+| [`internal/event`](internal/event) | Recording what happened, in the same transaction |
 | [`internal/httpx`](internal/httpx) | Error shape, request IDs, shared middleware |
 | [`internal/idempotency`](internal/idempotency) | Safe retries for write requests |
 | [`internal/ledger`](internal/ledger) | Wallet money movements: top up, reserve, settle, release |
 | [`internal/verify`](internal/verify) | Verifications: create, check, resend, cancel, limits |
+| [`internal/webhook`](internal/webhook) | Webhook endpoints, signing, delivery and retries |
 | [`internal/store`](internal/store) | Generated database code |
 
 ## Develop

@@ -27,6 +27,22 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
     reason, SMTP response and a suggestion.
   - Headers that could spoof or break a message are rejected, as are line
     breaks in subjects and header values.
+- Events: every state change of a verification or email is recorded and
+  kept at `GET /v1/events`, with a snapshot of the object at that moment and
+  a per-object `sequence`. Filter by `type` or `object_id`.
+- Webhooks: register up to 10 endpoints per mode at
+  `POST /v1/webhook_endpoints` and choose which event types each receives.
+  - Deliveries are signed as the Standard Webhooks specification describes.
+    The signing secret is shown once, when the endpoint is created.
+  - A failed delivery is retried up to 10 times over about three days. Any
+    non-2xx response is retried, 4xx included; `410 Gone` disables the
+    endpoint.
+  - Each event shows what became of its deliveries: status, attempts, the
+    last response and when the next attempt is due.
+  - Endpoint URLs must be HTTPS on a public address. Twixt never connects
+    to a private or internal address and never follows redirects.
+- `twixt worker`, which delivers webhooks and expires verifications that
+  nobody asks about again.
 - Test mode: fixed codes and magic recipients for rehearsing failures,
   documented in the API description. Live sending is not available yet.
 - Request bodies are strict: an unknown or misspelled parameter is rejected
