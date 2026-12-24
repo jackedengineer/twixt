@@ -1,0 +1,59 @@
+---
+// The frame for pages outside the docs: the landing page and the legal
+// pages. It follows the system's light or dark setting.
+import "../styles/tokens.css";
+import "../styles/page.css";
+import { site } from "../site";
+
+interface Props {
+  title: string;
+  description: string;
+}
+const { title, description } = Astro.props;
+const canonical = new URL(Astro.url.pathname, site.url);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href="/favicon.svg" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={canonical} />
+    <link rel="alternate" type="text/plain" title="llms.txt" href="/llms.txt" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="top">
+      <div class="wrap top-row">
+        <a class="wordmark" href="/">Twixt</a>
+        <nav aria-label="Site">
+          <a href="/docs/">Docs</a>
+          <a href="/docs/api/">API reference</a>
+          <a href={site.repo}>GitHub</a>
+          <a class="button quiet" href={site.dashboard}>Sign in</a>
+        </nav>
+      </div>
+    </header>
+    <main id="main">
+      <slot />
+    </main>
+    <footer class="foot">
+      <div class="wrap foot-row">
+        <p>Twixt</p>
+        <nav aria-label="Footer">
+          <a href="/docs/">Docs</a>
+          <a href="/docs/api/">API reference</a>
+          <a href="/llms.txt">llms.txt</a>
+          <a href={site.repo}>GitHub</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>
