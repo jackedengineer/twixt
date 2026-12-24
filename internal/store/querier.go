@@ -41,6 +41,9 @@ type Querier interface {
 	// Messages actually sent to either address in the last hour, across every
 	// verification in the project.
 	CountRecentSendsToRecipient(ctx context.Context, arg CountRecentSendsToRecipientParams) (int64, error)
+	// Verifications one address started in the last hour, in this project and
+	// mode.
+	CountRecentVerificationsFromIP(ctx context.Context, arg CountRecentVerificationsFromIPParams) (int64, error)
 	CountWebhookEndpoints(ctx context.Context, arg CountWebhookEndpointsParams) (int64, error)
 	CreateAPIKey(ctx context.Context, arg CreateAPIKeyParams) (CreateAPIKeyRow, error)
 	// Returns no row when the name is already claimed, here or elsewhere.
@@ -142,6 +145,9 @@ type Querier interface {
 	// check with the same remaining allowance.
 	LockProjectForSending(ctx context.Context, id string) (LockProjectForSendingRow, error)
 	LockVerificationForWorker(ctx context.Context, id string) (Verification, error)
+	// Makes requests from one address take turns until the transaction ends,
+	// so two at once cannot both pass a count that only one should.
+	LockVerificationIP(ctx context.Context, ipKey []byte) error
 	MarkEmailFailed(ctx context.Context, id string) (Email, error)
 	MarkEmailSent(ctx context.Context, arg MarkEmailSentParams) (Email, error)
 	MarkEventDispatched(ctx context.Context, id string) error

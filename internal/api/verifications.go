@@ -40,11 +40,12 @@ func (h verifications) create(w http.ResponseWriter, r *http.Request) {
 		CodeLength int                 `json:"code_length"`
 		ExpiresIn  int                 `json:"expires_in"`
 		Metadata   map[string]string   `json:"metadata"`
+		IPAddress  string              `json:"ip_address"`
 	}
 	if !httpx.DecodeJSON(w, r, &body) {
 		return
 	}
-	p := verify.CreateParams{Channels: body.Channels, CodeLength: body.CodeLength, ExpiresIn: body.ExpiresIn, Metadata: body.Metadata}
+	p := verify.CreateParams{Channels: body.Channels, CodeLength: body.CodeLength, ExpiresIn: body.ExpiresIn, Metadata: body.Metadata, IPAddress: body.IPAddress}
 	if body.To != nil {
 		p.Phone, p.Email = body.To.PhoneNumber, body.To.Email
 	}
@@ -180,6 +181,11 @@ var rateErrors = map[string]httpx.Error{
 		Status: http.StatusTooManyRequests, Type: httpx.TypeRateLimit, Code: "max_sends_reached",
 		Message:    "This verification has sent the maximum number of messages.",
 		Suggestion: "Ask the user to enter a code they already received, or wait for the verification to expire and create a new one.",
+	},
+	"ip_rate_limited": {
+		Status: http.StatusTooManyRequests, Type: httpx.TypeRateLimit, Code: "ip_rate_limited",
+		Message:    "Too many verifications have been started from this ip_address in the last hour.",
+		Suggestion: "Do not retry for this user now; show them a message to try again later. If real users are being refused, check that ip_address is each end user's own address and not your server's or proxy's.",
 	},
 	"recipient_rate_limited": {
 		Status: http.StatusTooManyRequests, Type: httpx.TypeRateLimit, Code: "recipient_rate_limited",

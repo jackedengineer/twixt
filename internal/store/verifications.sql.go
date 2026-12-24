@@ -119,16 +119,38 @@ func (q *Queries) CountRecentSendsToRecipient(ctx context.Context, arg CountRece
 	return count, err
 }
 
+const countRecentVerificationsFromIP = `-- name: CountRecentVerificationsFromIP :one
+SELECT count(*)
+FROM verifications
+WHERE project_id = $1 AND mode = $2 AND ip_key = $3::bytea
+  AND created_at > now() - interval '1 hour'
+`
+
+type CountRecentVerificationsFromIPParams struct {
+	ProjectID string
+	Mode      string
+	IpKey     []byte
+}
+
+// Verifications one address started in the last hour, in this project and
+// mode.
+func (q *Queries) CountRecentVerificationsFromIP(ctx context.Context, arg CountRecentVerificationsFromIPParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countRecentVerificationsFromIP, arg.ProjectID, arg.Mode, arg.IpKey)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createVerification = `-- name: CreateVerification :one
 INSERT INTO verifications (
     id, project_id, mode, status, reason, to_phone, to_email, recipient_key,
-    channels, code_length, metadata, expires_at
+    channels, code_length, metadata, expires_at, ip_key
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8,
-    $9, $10, $11, now() + $12::interval
+    $9, $10, $11, now() + $12::interval, $13
 )
 ON CONFLICT (project_id, mode, recipient_key) WHERE status = 'pending' DO NOTHING
-RETURNING id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at
+RETURNING id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at, ip_key
 `
 
 type CreateVerificationParams struct {
@@ -144,6 +166,7 @@ type CreateVerificationParams struct {
 	CodeLength   int32
 	Metadata     []byte
 	ExpiresIn    pgtype.Interval
+	IpKey        []byte
 }
 
 // Returns no row when the recipient already has a pending verification.
@@ -161,6 +184,7 @@ func (q *Queries) CreateVerification(ctx context.Context, arg CreateVerification
 		arg.CodeLength,
 		arg.Metadata,
 		arg.ExpiresIn,
+		arg.IpKey,
 	)
 	var i Verification
 	err := row.Scan(
@@ -184,6 +208,7 @@ func (q *Queries) CreateVerification(ctx context.Context, arg CreateVerification
 		&i.ExpiresAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IpKey,
 	)
 	return i, err
 }
@@ -228,7 +253,7 @@ const endVerification = `-- name: EndVerification :one
 UPDATE verifications
 SET status = $1, reason = $2, updated_at = now()
 WHERE id = $3 AND status = 'pending'
-RETURNING id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at
+RETURNING id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at, ip_key
 `
 
 type EndVerificationParams struct {
@@ -261,6 +286,7 @@ func (q *Queries) EndVerification(ctx context.Context, arg EndVerificationParams
 		&i.ExpiresAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IpKey,
 	)
 	return i, err
 }
@@ -275,7 +301,7 @@ WHERE id IN (
     LIMIT $1
     FOR UPDATE SKIP LOCKED
 )
-RETURNING id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at
+RETURNING id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at, ip_key
 `
 
 // The worker's sweep across every tenant, so a verification nobody looks at
@@ -310,6 +336,7 @@ func (q *Queries) ExpireAllDueVerifications(ctx context.Context, limit int32) ([
 			&i.ExpiresAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.IpKey,
 		); err != nil {
 			return nil, err
 		}
@@ -325,7 +352,7 @@ const expireDueVerifications = `-- name: ExpireDueVerifications :many
 UPDATE verifications
 SET status = 'expired', reason = 'ttl_elapsed', updated_at = now()
 WHERE project_id = $1 AND mode = $2 AND status = 'pending' AND expires_at <= now()
-RETURNING id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at
+RETURNING id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at, ip_key
 `
 
 type ExpireDueVerificationsParams struct {
@@ -365,6 +392,7 @@ func (q *Queries) ExpireDueVerifications(ctx context.Context, arg ExpireDueVerif
 			&i.ExpiresAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.IpKey,
 		); err != nil {
 			return nil, err
 		}
@@ -377,7 +405,7 @@ func (q *Queries) ExpireDueVerifications(ctx context.Context, arg ExpireDueVerif
 }
 
 const getPendingVerificationForRecipient = `-- name: GetPendingVerificationForRecipient :one
-SELECT id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at FROM verifications
+SELECT id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at, ip_key FROM verifications
 WHERE project_id = $1 AND mode = $2 AND recipient_key = $3 AND status = 'pending'
 FOR UPDATE
 `
@@ -412,6 +440,7 @@ func (q *Queries) GetPendingVerificationForRecipient(ctx context.Context, arg Ge
 		&i.ExpiresAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IpKey,
 	)
 	return i, err
 }
@@ -428,7 +457,7 @@ func (q *Queries) GetProjectAllowedCountries(ctx context.Context, id string) ([]
 }
 
 const getVerification = `-- name: GetVerification :one
-SELECT id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at FROM verifications WHERE id = $1 AND project_id = $2 AND mode = $3
+SELECT id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at, ip_key FROM verifications WHERE id = $1 AND project_id = $2 AND mode = $3
 `
 
 type GetVerificationParams struct {
@@ -461,12 +490,13 @@ func (q *Queries) GetVerification(ctx context.Context, arg GetVerificationParams
 		&i.ExpiresAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IpKey,
 	)
 	return i, err
 }
 
 const getVerificationForUpdate = `-- name: GetVerificationForUpdate :one
-SELECT id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at FROM verifications WHERE id = $1 AND project_id = $2 AND mode = $3 FOR UPDATE
+SELECT id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at, ip_key FROM verifications WHERE id = $1 AND project_id = $2 AND mode = $3 FOR UPDATE
 `
 
 type GetVerificationForUpdateParams struct {
@@ -499,12 +529,13 @@ func (q *Queries) GetVerificationForUpdate(ctx context.Context, arg GetVerificat
 		&i.ExpiresAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IpKey,
 	)
 	return i, err
 }
 
 const getVerificationForWorker = `-- name: GetVerificationForWorker :one
-SELECT id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at FROM verifications WHERE id = $1
+SELECT id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at, ip_key FROM verifications WHERE id = $1
 `
 
 // For the delivery worker, which serves every tenant and reaches a
@@ -533,6 +564,7 @@ func (q *Queries) GetVerificationForWorker(ctx context.Context, id string) (Veri
 		&i.ExpiresAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IpKey,
 	)
 	return i, err
 }
@@ -580,7 +612,7 @@ func (q *Queries) ListVerificationAttempts(ctx context.Context, verificationIds 
 }
 
 const listVerifications = `-- name: ListVerifications :many
-SELECT id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at FROM verifications
+SELECT id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at, ip_key FROM verifications
 WHERE project_id = $1 AND mode = $2
   AND ($3::text IS NULL OR status = $3)
   AND ($4::timestamptz IS NULL
@@ -635,6 +667,7 @@ func (q *Queries) ListVerifications(ctx context.Context, arg ListVerificationsPa
 			&i.ExpiresAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.IpKey,
 		); err != nil {
 			return nil, err
 		}
@@ -647,7 +680,7 @@ func (q *Queries) ListVerifications(ctx context.Context, arg ListVerificationsPa
 }
 
 const lockVerificationForWorker = `-- name: LockVerificationForWorker :one
-SELECT id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at FROM verifications WHERE id = $1 FOR UPDATE
+SELECT id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at, ip_key FROM verifications WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockVerificationForWorker(ctx context.Context, id string) (Verification, error) {
@@ -674,8 +707,20 @@ func (q *Queries) LockVerificationForWorker(ctx context.Context, id string) (Ver
 		&i.ExpiresAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IpKey,
 	)
 	return i, err
+}
+
+const lockVerificationIP = `-- name: LockVerificationIP :exec
+SELECT pg_advisory_xact_lock(hashtextextended(encode($1::bytea, 'hex'), 0))
+`
+
+// Makes requests from one address take turns until the transaction ends,
+// so two at once cannot both pass a count that only one should.
+func (q *Queries) LockVerificationIP(ctx context.Context, ipKey []byte) error {
+	_, err := q.db.Exec(ctx, lockVerificationIP, ipKey)
+	return err
 }
 
 const markVerificationAttemptSent = `-- name: MarkVerificationAttemptSent :execrows
@@ -702,7 +747,7 @@ UPDATE verifications
 SET status = 'verified', reason = NULL, verified_address = $1,
     verified_channel = $2, verified_at = now(), updated_at = now()
 WHERE id = $3 AND status = 'pending'
-RETURNING id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at
+RETURNING id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at, ip_key
 `
 
 type MarkVerificationVerifiedParams struct {
@@ -735,6 +780,7 @@ func (q *Queries) MarkVerificationVerified(ctx context.Context, arg MarkVerifica
 		&i.ExpiresAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IpKey,
 	)
 	return i, err
 }
@@ -746,7 +792,7 @@ SET failed_checks = failed_checks + 1,
     reason = CASE WHEN failed_checks + 1 >= $1::integer THEN 'attempts_exhausted' ELSE reason END,
     updated_at = now()
 WHERE id = $2 AND status = 'pending'
-RETURNING id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at
+RETURNING id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at, ip_key
 `
 
 type RecordFailedVerificationCheckParams struct {
@@ -778,6 +824,7 @@ func (q *Queries) RecordFailedVerificationCheck(ctx context.Context, arg RecordF
 		&i.ExpiresAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IpKey,
 	)
 	return i, err
 }
@@ -786,7 +833,7 @@ const recordVerificationSends = `-- name: RecordVerificationSends :one
 UPDATE verifications
 SET send_count = send_count + $1, last_sent_at = clock_timestamp(), updated_at = now()
 WHERE id = $2
-RETURNING id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at
+RETURNING id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at, ip_key
 `
 
 type RecordVerificationSendsParams struct {
@@ -818,6 +865,7 @@ func (q *Queries) RecordVerificationSends(ctx context.Context, arg RecordVerific
 		&i.ExpiresAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IpKey,
 	)
 	return i, err
 }

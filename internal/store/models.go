@@ -196,6 +196,7 @@ type Verification struct {
 	ExpiresAt       time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	IpKey           []byte
 }
 
 type VerificationAttempt struct {
