@@ -20,6 +20,7 @@ import (
 	"github.com/jackedengineer/twixt/internal/id"
 	"github.com/jackedengineer/twixt/internal/store"
 	"github.com/jackedengineer/twixt/internal/verify"
+	"github.com/jackedengineer/twixt/internal/webhook"
 )
 
 // These tests run against a real Postgres so that the SQL, the constraints
@@ -43,7 +44,7 @@ func setup(t *testing.T) (*httptest.Server, *pgxpool.Pool) {
 
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	q := store.New(pool)
-	srv := httptest.NewServer(api.NewRouter(api.Deps{Log: log, DB: pool, Keys: q, Idem: q, Verify: verify.New(pool), Email: email.New(pool)}))
+	srv := httptest.NewServer(api.NewRouter(api.Deps{Log: log, DB: pool, Keys: q, Idem: q, Verify: verify.New(pool), Email: email.New(pool), Webhooks: webhook.New(pool, webhook.Options{AllowPrivateTargets: true})}))
 	t.Cleanup(srv.Close)
 	return srv, pool
 }

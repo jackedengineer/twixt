@@ -26,6 +26,7 @@ import (
 	"github.com/jackedengineer/twixt/internal/id"
 	"github.com/jackedengineer/twixt/internal/store"
 	"github.com/jackedengineer/twixt/internal/verify"
+	"github.com/jackedengineer/twixt/internal/webhook"
 )
 
 func main() {
@@ -38,7 +39,7 @@ func main() {
 
 func run(log *slog.Logger, args []string) error {
 	if len(args) != 1 {
-		return errors.New("usage: twixt <api|migrate|seed>")
+		return errors.New("usage: twixt <api|worker|migrate|seed>")
 	}
 	cfg, err := config.Load()
 	if err != nil {
@@ -51,6 +52,8 @@ func run(log *slog.Logger, args []string) error {
 	switch args[0] {
 	case "api":
 		return serve(ctx, log, cfg)
+	case "worker":
+		return work(ctx, log, cfg)
 	case "migrate":
 		return migrate(ctx, cfg)
 	case "seed":
@@ -68,7 +71,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           newHandler(log, pool),
+		Handler:           newHandler(log, pool, cfg),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -95,9 +98,34 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	return srv.Shutdown(shutdownCtx)
 }
 
-func newHandler(log *slog.Logger, pool *pgxpool.Pool) http.Handler {
+func newHandler(log *slog.Logger, pool *pgxpool.Pool, cfg config.Config) http.Handler {
 	q := store.New(pool)
-	return api.NewRouter(api.Deps{Log: log, DB: pool, Keys: q, Idem: q, Verify: verify.New(pool), Email: email.New(pool)})
+	return api.NewRouter(api.Deps{
+		Log: log, DB: pool, Keys: q, Idem: q,
+		Verify: verify.New(pool), Email: email.New(pool),
+		Webhooks: webhook.New(pool, webhook.Options{AllowPrivateTargets: cfg.AllowPrivateWebhookTargets}),
+	})
+}
+
+// work runs the background worker: it delivers webhooks and expires
+// verifications nobody has asked about. Any number of workers can run at
+// once; they share the load without repeating each other's work.
+func work(ctx context.Context, log *slog.Logger, cfg config.Config) error {
+	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("database: %w", err)
+	}
+	defer pool.Close()
+
+	verifications := verify.New(pool)
+	expire := func(ctx context.Context) error {
+		_, err := verifications.ExpireDue(ctx)
+		return err
+	}
+	log.Info("worker running", "env", cfg.Env)
+	webhook.NewWorker(pool, log, webhook.Options{AllowPrivateTargets: cfg.AllowPrivateWebhookTargets}).Run(ctx, time.Second, expire)
+	log.Info("worker stopped")
+	return nil
 }
 
 func migrate(ctx context.Context, cfg config.Config) error {

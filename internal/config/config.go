@@ -23,6 +23,9 @@ type Config struct {
 	Env         Env
 	HTTPAddr    string
 	DatabaseURL string
+	// AllowPrivateWebhookTargets lets webhooks be delivered to http:// URLs
+	// and to private addresses such as localhost. True only in development.
+	AllowPrivateWebhookTargets bool
 }
 
 // Load reads configuration from environment variables.
@@ -32,6 +35,8 @@ func Load() (Config, error) {
 		HTTPAddr:    getenv("TWIXT_HTTP_ADDR", ":8080"),
 		DatabaseURL: os.Getenv("DATABASE_URL"),
 	}
+
+	cfg.AllowPrivateWebhookTargets = cfg.Env == Development
 
 	var errs []error
 	if cfg.Env != Development && cfg.Env != Production {
