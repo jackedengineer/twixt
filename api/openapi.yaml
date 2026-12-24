@@ -49,6 +49,10 @@ info:
     | `+910000000002` | Not on WhatsApp; that channel is skipped |
     | `+910000000003` | Blocked as suspected fraud; nothing is sent |
     | `undeliverable@twixt.test` | Email bounces |
+    | `complaint@twixt.test` | Email is delivered, then marked as spam |
+
+    The two addresses behave the same way as recipients of `POST /v1/emails`.
+    In test mode an email may be sent from any address.
 
     ## Limits
 
@@ -349,6 +353,127 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/VerificationNotFound" }
         "409": { $ref: "#/components/responses/VerificationNotPending" }
+  /v1/emails:
+    post:
+      operationId: sendEmail
+      summary: Send an email
+      description: |
+        Sends one transactional email and returns the full email object,
+        including its events so far.
+
+        Twixt is for transactional email: messages a person triggers and
+        expects, such as a sign-in link or a receipt. Marketing email is not
+        accepted.
+
+        With several recipients, each one gets its own delivery events, and
+        `status` is the most severe outcome among them.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmailSend" }
+            example:
+              from: Acme <login@acme.example>
+              to: asha@example.com
+              subject: Your sign-in link
+              html: "<p>Click <a href=\"https://acme.example/in/abc\">here</a> to sign in.</p>"
+              text: "Open https://acme.example/in/abc to sign in."
+              tags: [sign_in]
+              metadata: { user_id: u_92 }
+      responses:
+        "201":
+          description: The email was accepted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Email" }
+              example:
+                id: em_5t8v2x6z9b3d7f1h4k8m2p6r
+                object: email
+                mode: test
+                status: delivered
+                from: "\"Acme\" <login@acme.example>"
+                to: [asha@example.com]
+                cc: []
+                bcc: []
+                reply_to: []
+                subject: Your sign-in link
+                tags: [sign_in]
+                metadata: { user_id: u_92 }
+                events:
+                  - { id: evt_1a2b3c4d5e6f7g8h9j0k1m2n, object: email_event, type: email.queued, recipient: null, occurred_at: "2026-12-24T09:30:00.120Z" }
+                  - { id: evt_2b3c4d5e6f7g8h9j0k1m2n3p, object: email_event, type: email.sent, recipient: null, occurred_at: "2026-12-24T09:30:00.121Z" }
+                  - { id: evt_3c4d5e6f7g8h9j0k1m2n3p4q, object: email_event, type: email.delivered, recipient: asha@example.com, occurred_at: "2026-12-24T09:30:00.122Z" }
+                created_at: "2026-12-24T09:30:00.120Z"
+                updated_at: "2026-12-24T09:30:00.120Z"
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/LiveModeUnavailable" }
+        "409": { $ref: "#/components/responses/IdempotencyInProgress" }
+        "422": { $ref: "#/components/responses/IdempotencyKeyReused" }
+    get:
+      operationId: listEmails
+      summary: List emails
+      description: Newest first.
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/EmailStatus" }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: starting_after
+          in: query
+          description: The `id` of the last email on the previous page.
+          schema: { type: string }
+      responses:
+        "200":
+          description: A page of emails.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmailList" }
+              example: { object: list, data: [], has_more: false }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/emails/{id}:
+    parameters:
+      - $ref: "#/components/parameters/EmailId"
+    get:
+      operationId: getEmail
+      summary: Retrieve an email
+      description: Returns the email with its full event timeline.
+      responses:
+        "200":
+          description: The email.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Email" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/EmailNotFound" }
+  /v1/emails/{id}/content:
+    parameters:
+      - $ref: "#/components/parameters/EmailId"
+    get:
+      operationId: getEmailContent
+      summary: Retrieve an email's body
+      description: |
+        The body and custom headers that were sent. Kept apart from the
+        email object so that listing and polling stay small.
+      responses:
+        "200":
+          description: The content.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmailContent" }
+              example:
+                object: email_content
+                email_id: em_5t8v2x6z9b3d7f1h4k8m2p6r
+                html: "<p>Click here to sign in.</p>"
+                text: null
+                headers: {}
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/EmailNotFound" }
 components:
   securitySchemes:
     secretKey:
@@ -371,6 +496,12 @@ components:
       required: true
       schema: { type: string }
       example: ver_7k2m9q4x8r1t5w3y6z0b2c4d
+    EmailId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+      example: em_5t8v2x6z9b3d7f1h4k8m2p6r
   headers:
     IdempotentReplayed:
       description: Present and `true` when the response was served from a stored result.
@@ -484,6 +615,20 @@ components:
               message: A code was sent to this recipient a moment ago.
               suggestion: Wait until the verification's resend_available_at, or the Retry-After header, then try again.
               doc_url: https://twixt.in/docs/errors/resend_too_soon
+              request_id: req_xg3k82w5rmf5jr1f941n4svf
+    EmailNotFound:
+      description: No such email in this project and mode.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            error:
+              type: not_found_error
+              code: email_not_found
+              message: No email with this id exists in this project and mode.
+              param: id
+              suggestion: Check the id, and that you are using a key for the same project and the same mode (test or live) that sent it.
+              doc_url: https://twixt.in/docs/errors/email_not_found
               request_id: req_xg3k82w5rmf5jr1f941n4svf
     Unauthorized:
       description: The key is missing, invalid or revoked.
@@ -659,6 +804,127 @@ components:
         has_more:
           type: boolean
           description: Pass the last item's `id` as `starting_after` to get the next page.
+    EmailStatus:
+      type: string
+      enum: [queued, sent, delivered, bounced, complained, failed]
+      description: |
+        A summary for filtering. With several recipients it is the most
+        severe outcome among them, in the order listed. `events` holds what
+        happened to each recipient.
+    EmailAddressList:
+      description: One address, or an array of them. Each may carry a display name.
+      oneOf:
+        - type: string
+        - type: array
+          items: { type: string }
+    EmailSend:
+      type: object
+      required: [from, to, subject]
+      description: At least one of `html` and `text` is required.
+      properties:
+        from:
+          type: string
+          description: Sender, optionally with a display name.
+          example: Acme <login@acme.example>
+        to: { $ref: "#/components/schemas/EmailAddressList" }
+        cc: { $ref: "#/components/schemas/EmailAddressList" }
+        bcc: { $ref: "#/components/schemas/EmailAddressList" }
+        reply_to: { $ref: "#/components/schemas/EmailAddressList" }
+        subject: { type: string, maxLength: 998 }
+        html: { type: string }
+        text: { type: string }
+        headers:
+          type: object
+          description: |
+            Up to 20 custom headers. Headers that Twixt sets, or that have
+            their own field (From, To, Cc, Bcc, Reply-To, Subject and
+            others), are rejected.
+          additionalProperties: { type: string, maxLength: 998 }
+          maxProperties: 20
+        tags:
+          type: array
+          description: Labels for filtering and analytics.
+          maxItems: 10
+          uniqueItems: true
+          items: { type: string, pattern: "^[A-Za-z0-9_-]{1,50}$" }
+        metadata:
+          type: object
+          description: Up to 20 of your own key-value pairs, returned unchanged.
+          additionalProperties: { type: string, maxLength: 500 }
+          maxProperties: 20
+    EmailEvent:
+      type: object
+      required: [id, object, type, recipient, occurred_at]
+      properties:
+        id: { type: string }
+        object: { type: string, const: email_event }
+        type:
+          type: string
+          description: "New types may be added. Known: `email.queued`, `email.sent`, `email.delivered`, `email.bounced`, `email.complained`."
+        recipient:
+          type: [string, "null"]
+          description: The recipient this event is about. Null for events about the whole message.
+        bounce:
+          type: object
+          description: Present on `email.bounced`.
+          required: [type, reason, smtp_response, suggestion]
+          properties:
+            type: { type: string, enum: [permanent, transient] }
+            reason: { type: string, example: mailbox_not_found }
+            smtp_response: { type: string, example: 550 5.1.1 user unknown }
+            suggestion: { type: string }
+        complaint:
+          type: object
+          description: Present on `email.complained`.
+          required: [type, suggestion]
+          properties:
+            type: { type: string, example: abuse }
+            suggestion: { type: string }
+        occurred_at: { type: string, format: date-time }
+    Email:
+      type: object
+      required: [id, object, mode, status, from, to, cc, bcc, reply_to, subject, tags, metadata, events, created_at, updated_at]
+      properties:
+        id: { type: string, example: em_5t8v2x6z9b3d7f1h4k8m2p6r }
+        object: { type: string, const: email }
+        mode: { type: string, enum: [test, live] }
+        status: { $ref: "#/components/schemas/EmailStatus" }
+        from: { type: string }
+        to: { type: array, items: { type: string } }
+        cc: { type: array, items: { type: string } }
+        bcc: { type: array, items: { type: string } }
+        reply_to: { type: array, items: { type: string } }
+        subject: { type: string }
+        tags: { type: array, items: { type: string } }
+        metadata:
+          type: object
+          additionalProperties: { type: string }
+        events:
+          type: array
+          description: Oldest first.
+          items: { $ref: "#/components/schemas/EmailEvent" }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    EmailContent:
+      type: object
+      required: [object, email_id, html, text, headers]
+      properties:
+        object: { type: string, const: email_content }
+        email_id: { type: string }
+        html: { type: [string, "null"] }
+        text: { type: [string, "null"] }
+        headers:
+          type: object
+          additionalProperties: { type: string }
+    EmailList:
+      type: object
+      required: [object, data, has_more]
+      properties:
+        object: { type: string, const: list }
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/Email" }
+        has_more: { type: boolean }
     ErrorResponse:
       type: object
       required: [error]
