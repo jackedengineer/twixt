@@ -122,6 +122,10 @@ func admin(ctx context.Context, log *slog.Logger, cfg config.Config, args []stri
 	return errors.New(usage)
 }
 
+func verifyOptions(cfg config.Config) verify.Options {
+	return verify.Options{Live: cfg.EmailProvider != "", EmailPriceMicros: cfg.VerifyEmailPriceMicros, CodeSecret: []byte(cfg.CodeSecret)}
+}
+
 // emailSender returns what live email is sent through, or nil when live
 // email is switched off.
 func emailSender(ctx context.Context, cfg config.Config) (email.Sender, error) {
@@ -181,7 +185,7 @@ func newHandler(log *slog.Logger, pool *pgxpool.Pool, cfg config.Config) http.Ha
 	}
 	return api.NewRouter(api.Deps{
 		Log: log, DB: pool, Keys: q, Idem: q,
-		Verify:   verify.New(pool),
+		Verify:   verify.New(pool, verifyOptions(cfg)),
 		Email:    email.New(pool, email.Options{Live: cfg.EmailProvider != "", PriceMicros: cfg.EmailPriceMicros}),
 		Webhooks: webhook.New(pool, webhook.Options{AllowPrivateTargets: cfg.AllowPrivateWebhookTargets}),
 		Sessions: session.New(pool), Queries: q,
@@ -204,7 +208,7 @@ func work(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	}
 	defer pool.Close()
 
-	verifications := verify.New(pool)
+	verifications := verify.New(pool, verifyOptions(cfg))
 	expire := func(ctx context.Context) error {
 		_, err := verifications.ExpireDue(ctx)
 		return err
@@ -215,11 +219,13 @@ func work(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		return err
 	}
 	if sender != nil {
-		deliverer := email.NewDeliverer(pool, sender, log)
-		jobs = append(jobs, func(ctx context.Context) error {
-			_, err := deliverer.RunOnce(ctx)
-			return err
-		})
+		emails := email.NewDeliverer(pool, sender, log)
+		codes := verify.NewDeliverer(pool, sender, verifyOptions(cfg), cfg.VerifyFrom, log)
+		jobs = append(jobs,
+			// Codes first: someone is waiting at a form for each one.
+			func(ctx context.Context) error { _, err := codes.RunOnce(ctx); return err },
+			func(ctx context.Context) error { _, err := emails.RunOnce(ctx); return err },
+		)
 	}
 	log.Info("worker running", "env", cfg.Env, "email_provider", cfg.EmailProvider)
 	webhook.NewWorker(pool, log, webhook.Options{AllowPrivateTargets: cfg.AllowPrivateWebhookTargets}).Run(ctx, time.Second, jobs...)

@@ -84,8 +84,8 @@ WHERE id = @id AND status = 'pending'
 RETURNING *;
 
 -- name: CreateVerificationAttempt :exec
-INSERT INTO verification_attempts (id, verification_id, channel, address, status, reason, sent_at, delivered_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
+INSERT INTO verification_attempts (id, verification_id, channel, address, status, reason, sent_at, delivered_at, cost_micros, next_attempt_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
 
 -- name: ListVerificationAttempts :many
 SELECT * FROM verification_attempts
@@ -103,3 +103,37 @@ WHERE v.project_id = @project_id AND v.mode = @mode
   AND a.created_at > now() - interval '1 hour'
   AND ((a.address = 'phone' AND v.to_phone = sqlc.narg('phone')::text)
     OR (a.address = 'email' AND v.to_email = sqlc.narg('email')::text));
+
+-- name: ClaimDueVerificationAttempts :many
+-- Takes a batch of attempts that are due and hides them from other workers.
+UPDATE verification_attempts SET leased_until = now() + sqlc.arg('lease')::interval, send_attempts = send_attempts + 1
+WHERE id IN (
+    SELECT a.id FROM verification_attempts a
+    WHERE a.next_attempt_at <= now() AND (a.leased_until IS NULL OR a.leased_until < now())
+    ORDER BY a.next_attempt_at
+    LIMIT sqlc.arg('batch')
+    FOR UPDATE SKIP LOCKED
+)
+RETURNING *;
+
+-- name: GetVerificationForWorker :one
+-- For the delivery worker, which serves every tenant and reaches a
+-- verification only through an attempt it has claimed.
+SELECT * FROM verifications WHERE id = $1;
+
+-- name: LockVerificationForWorker :one
+SELECT * FROM verifications WHERE id = $1 FOR UPDATE;
+
+-- name: MarkVerificationAttemptSent :execrows
+UPDATE verification_attempts
+SET status = 'sent', sent_at = now(), provider_message_id = $2, next_attempt_at = NULL, leased_until = NULL
+WHERE id = $1 AND status = 'queued';
+
+-- name: CloseVerificationAttempt :execrows
+-- Ends a queued attempt that was never sent. It costs nothing.
+UPDATE verification_attempts
+SET status = $2, reason = $3, cost_micros = 0, next_attempt_at = NULL, leased_until = NULL
+WHERE id = $1 AND status = 'queued';
+
+-- name: RescheduleVerificationAttempt :exec
+UPDATE verification_attempts SET next_attempt_at = $2, leased_until = NULL WHERE id = $1 AND status = 'queued';

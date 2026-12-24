@@ -56,8 +56,9 @@ info:
 
     ## Live mode
 
-    Live email is real email. Three things must be true before a live key
-    can send:
+    Live messages are real: an email, or a verification code sent by email.
+    Live verifications cannot send by SMS or WhatsApp yet (see below). Three
+    things must be true before a live key can send:
 
     1. The project has been approved for live sending. Until then a live
        request is refused with `project_not_live`.
@@ -73,6 +74,23 @@ info:
     handed to the provider, the email becomes `failed`, an `email.failed`
     event says why, and the hold returns to your wallet. A refused request
     costs nothing.
+
+    **Live verifications.** A live verification sends its code by email
+    only, for now. It must include `to.email`; one with only a phone number
+    is refused with `live_mode_unavailable`. If it has both, the SMS and
+    WhatsApp channels appear in `attempts` as `skipped` with the reason
+    `channel_unavailable`, the code goes to the email address, and only
+    the email address can end up in `verified_to`.
+
+    Each code sent costs its price: the amount is held when the message is
+    queued and charged when the mail provider accepts it. A resend is a new
+    message and is charged again. A message that is never sent, because the
+    provider refused it or the verification ended first, costs nothing. If
+    no message could be sent at all, the verification becomes `failed` with
+    the reason `undeliverable`.
+
+    Live codes are random, differ for every verification and are never
+    returned by the API or stored by Twixt.
 
     **Sending is asynchronous.** A live `POST /v1/emails` answers as soon as
     the email is safely queued, with status `queued`. Follow it with
@@ -1081,7 +1099,7 @@ components:
           description: "`skipped` means the channel was passed over without sending; `reason` says why."
         reason:
           type: [string, "null"]
-          description: "Why it was skipped or not delivered. New values may be added. Known: `undeliverable`, `bounced`, `recipient_not_on_channel`."
+          description: "Why it was skipped or not delivered. New values may be added. Known: `undeliverable`, `bounced`, `recipient_not_on_channel`, `channel_unavailable`, `verification_ended`, `sender_not_verified`, `rejected_by_provider`, `provider_unavailable`."
         cost: { $ref: "#/components/schemas/Money" }
         sent_at: { type: [string, "null"], format: date-time }
         delivered_at: { type: [string, "null"], format: date-time }

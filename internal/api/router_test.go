@@ -51,7 +51,7 @@ func setupDashboard(t *testing.T, opts api.DashboardOptions) (*httptest.Server, 
 
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	q := store.New(pool)
-	srv := httptest.NewServer(api.NewRouter(api.Deps{Log: log, DB: pool, Keys: q, Idem: q, Verify: verify.New(pool), Email: email.New(pool, emailOptions), Webhooks: webhook.New(pool, webhook.Options{AllowPrivateTargets: true}),
+	srv := httptest.NewServer(api.NewRouter(api.Deps{Log: log, DB: pool, Keys: q, Idem: q, Verify: verify.New(pool, verifyOptions), Email: email.New(pool, emailOptions), Webhooks: webhook.New(pool, webhook.Options{AllowPrivateTargets: true}),
 		Sessions: session.New(pool), Queries: q, Dashboard: opts}))
 	t.Cleanup(srv.Close)
 	return srv, pool
@@ -62,6 +62,9 @@ const dashboardOrigin = "https://app.twixt.test"
 // emailOptions switches live email on for the test server, at 0.05 rupees a
 // recipient.
 var emailOptions = email.Options{Live: true, PriceMicros: 50_000}
+
+// verifyOptions switches live verifications on, at 0.04 rupees a code.
+var verifyOptions = verify.Options{Live: true, EmailPriceMicros: 40_000, CodeSecret: []byte("a-test-secret-that-is-long-enough-000")}
 
 type project struct {
 	id, orgID string

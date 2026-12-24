@@ -12,6 +12,81 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const claimDueVerificationAttempts = `-- name: ClaimDueVerificationAttempts :many
+UPDATE verification_attempts SET leased_until = now() + $1::interval, send_attempts = send_attempts + 1
+WHERE id IN (
+    SELECT a.id FROM verification_attempts a
+    WHERE a.next_attempt_at <= now() AND (a.leased_until IS NULL OR a.leased_until < now())
+    ORDER BY a.next_attempt_at
+    LIMIT $2
+    FOR UPDATE SKIP LOCKED
+)
+RETURNING id, seq, verification_id, channel, address, status, reason, cost_micros, sent_at, delivered_at, created_at, provider_message_id, send_attempts, next_attempt_at, leased_until
+`
+
+type ClaimDueVerificationAttemptsParams struct {
+	Lease pgtype.Interval
+	Batch int32
+}
+
+// Takes a batch of attempts that are due and hides them from other workers.
+func (q *Queries) ClaimDueVerificationAttempts(ctx context.Context, arg ClaimDueVerificationAttemptsParams) ([]VerificationAttempt, error) {
+	rows, err := q.db.Query(ctx, claimDueVerificationAttempts, arg.Lease, arg.Batch)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []VerificationAttempt
+	for rows.Next() {
+		var i VerificationAttempt
+		if err := rows.Scan(
+			&i.ID,
+			&i.Seq,
+			&i.VerificationID,
+			&i.Channel,
+			&i.Address,
+			&i.Status,
+			&i.Reason,
+			&i.CostMicros,
+			&i.SentAt,
+			&i.DeliveredAt,
+			&i.CreatedAt,
+			&i.ProviderMessageID,
+			&i.SendAttempts,
+			&i.NextAttemptAt,
+			&i.LeasedUntil,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const closeVerificationAttempt = `-- name: CloseVerificationAttempt :execrows
+UPDATE verification_attempts
+SET status = $2, reason = $3, cost_micros = 0, next_attempt_at = NULL, leased_until = NULL
+WHERE id = $1 AND status = 'queued'
+`
+
+type CloseVerificationAttemptParams struct {
+	ID     string
+	Status string
+	Reason *string
+}
+
+// Ends a queued attempt that was never sent. It costs nothing.
+func (q *Queries) CloseVerificationAttempt(ctx context.Context, arg CloseVerificationAttemptParams) (int64, error) {
+	result, err := q.db.Exec(ctx, closeVerificationAttempt, arg.ID, arg.Status, arg.Reason)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const countRecentSendsToRecipient = `-- name: CountRecentSendsToRecipient :one
 SELECT count(*)
 FROM verification_attempts a
@@ -114,8 +189,8 @@ func (q *Queries) CreateVerification(ctx context.Context, arg CreateVerification
 }
 
 const createVerificationAttempt = `-- name: CreateVerificationAttempt :exec
-INSERT INTO verification_attempts (id, verification_id, channel, address, status, reason, sent_at, delivered_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO verification_attempts (id, verification_id, channel, address, status, reason, sent_at, delivered_at, cost_micros, next_attempt_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 `
 
 type CreateVerificationAttemptParams struct {
@@ -127,6 +202,8 @@ type CreateVerificationAttemptParams struct {
 	Reason         *string
 	SentAt         *time.Time
 	DeliveredAt    *time.Time
+	CostMicros     int64
+	NextAttemptAt  *time.Time
 }
 
 func (q *Queries) CreateVerificationAttempt(ctx context.Context, arg CreateVerificationAttemptParams) error {
@@ -139,6 +216,8 @@ func (q *Queries) CreateVerificationAttempt(ctx context.Context, arg CreateVerif
 		arg.Reason,
 		arg.SentAt,
 		arg.DeliveredAt,
+		arg.CostMicros,
+		arg.NextAttemptAt,
 	)
 	return err
 }
@@ -422,8 +501,42 @@ func (q *Queries) GetVerificationForUpdate(ctx context.Context, arg GetVerificat
 	return i, err
 }
 
+const getVerificationForWorker = `-- name: GetVerificationForWorker :one
+SELECT id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at FROM verifications WHERE id = $1
+`
+
+// For the delivery worker, which serves every tenant and reaches a
+// verification only through an attempt it has claimed.
+func (q *Queries) GetVerificationForWorker(ctx context.Context, id string) (Verification, error) {
+	row := q.db.QueryRow(ctx, getVerificationForWorker, id)
+	var i Verification
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.Mode,
+		&i.Status,
+		&i.Reason,
+		&i.ToPhone,
+		&i.ToEmail,
+		&i.RecipientKey,
+		&i.Channels,
+		&i.CodeLength,
+		&i.FailedChecks,
+		&i.SendCount,
+		&i.LastSentAt,
+		&i.VerifiedAddress,
+		&i.VerifiedChannel,
+		&i.VerifiedAt,
+		&i.Metadata,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const listVerificationAttempts = `-- name: ListVerificationAttempts :many
-SELECT id, seq, verification_id, channel, address, status, reason, cost_micros, sent_at, delivered_at, created_at FROM verification_attempts
+SELECT id, seq, verification_id, channel, address, status, reason, cost_micros, sent_at, delivered_at, created_at, provider_message_id, send_attempts, next_attempt_at, leased_until FROM verification_attempts
 WHERE verification_id = ANY($1::text[])
 ORDER BY seq
 `
@@ -449,6 +562,10 @@ func (q *Queries) ListVerificationAttempts(ctx context.Context, verificationIds 
 			&i.SentAt,
 			&i.DeliveredAt,
 			&i.CreatedAt,
+			&i.ProviderMessageID,
+			&i.SendAttempts,
+			&i.NextAttemptAt,
+			&i.LeasedUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -525,6 +642,57 @@ func (q *Queries) ListVerifications(ctx context.Context, arg ListVerificationsPa
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockVerificationForWorker = `-- name: LockVerificationForWorker :one
+SELECT id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at FROM verifications WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockVerificationForWorker(ctx context.Context, id string) (Verification, error) {
+	row := q.db.QueryRow(ctx, lockVerificationForWorker, id)
+	var i Verification
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.Mode,
+		&i.Status,
+		&i.Reason,
+		&i.ToPhone,
+		&i.ToEmail,
+		&i.RecipientKey,
+		&i.Channels,
+		&i.CodeLength,
+		&i.FailedChecks,
+		&i.SendCount,
+		&i.LastSentAt,
+		&i.VerifiedAddress,
+		&i.VerifiedChannel,
+		&i.VerifiedAt,
+		&i.Metadata,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const markVerificationAttemptSent = `-- name: MarkVerificationAttemptSent :execrows
+UPDATE verification_attempts
+SET status = 'sent', sent_at = now(), provider_message_id = $2, next_attempt_at = NULL, leased_until = NULL
+WHERE id = $1 AND status = 'queued'
+`
+
+type MarkVerificationAttemptSentParams struct {
+	ID                string
+	ProviderMessageID *string
+}
+
+func (q *Queries) MarkVerificationAttemptSent(ctx context.Context, arg MarkVerificationAttemptSentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markVerificationAttemptSent, arg.ID, arg.ProviderMessageID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const markVerificationVerified = `-- name: MarkVerificationVerified :one
@@ -650,4 +818,18 @@ func (q *Queries) RecordVerificationSends(ctx context.Context, arg RecordVerific
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const rescheduleVerificationAttempt = `-- name: RescheduleVerificationAttempt :exec
+UPDATE verification_attempts SET next_attempt_at = $2, leased_until = NULL WHERE id = $1 AND status = 'queued'
+`
+
+type RescheduleVerificationAttemptParams struct {
+	ID            string
+	NextAttemptAt *time.Time
+}
+
+func (q *Queries) RescheduleVerificationAttempt(ctx context.Context, arg RescheduleVerificationAttemptParams) error {
+	_, err := q.db.Exec(ctx, rescheduleVerificationAttempt, arg.ID, arg.NextAttemptAt)
+	return err
 }

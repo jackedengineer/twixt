@@ -21,10 +21,10 @@ import (
 
 	"github.com/jackedengineer/twixt/internal/apikey"
 	"github.com/jackedengineer/twixt/internal/auth"
+	"github.com/jackedengineer/twixt/internal/billing"
 	"github.com/jackedengineer/twixt/internal/event"
 	"github.com/jackedengineer/twixt/internal/fault"
 	"github.com/jackedengineer/twixt/internal/id"
-	"github.com/jackedengineer/twixt/internal/ledger"
 	"github.com/jackedengineer/twixt/internal/store"
 )
 
@@ -124,7 +124,7 @@ func (s *Service) Send(ctx context.Context, sc auth.Principal, p SendParams) (Em
 	if live {
 		// Each recipient is a separate message to the provider.
 		args.CostMicros = s.opts.PriceMicros * int64(len(in.recipients))
-		if err := hold(ctx, tx, q, sc.ProjectID, args.CostMicros, args.ID); err != nil {
+		if err := billing.Hold(ctx, tx, sc.ProjectID, args.CostMicros, args.ID); err != nil {
 			return Email{}, err
 		}
 		now := time.Now()
@@ -157,39 +157,6 @@ func (s *Service) Send(ctx context.Context, sc auth.Principal, p SendParams) (Em
 		return Email{}, fmt.Errorf("email: commit: %w", err)
 	}
 	return Email{Email: row, Events: events}, nil
-}
-
-// hold checks that the project may send a live message costing cost, and
-// reserves that amount from its wallet under reference. Everything happens
-// in tx, so a request that fails later leaves no hold behind.
-func hold(ctx context.Context, tx pgx.Tx, q *store.Queries, projectID string, cost int64, reference string) error {
-	// The row lock makes a project's live sends take turns, so two of them
-	// cannot both fit the same remaining daily allowance.
-	proj, err := q.LockProjectForSending(ctx, projectID)
-	if err != nil {
-		return fmt.Errorf("email: lock project: %w", err)
-	}
-	if proj.LiveEnabledAt == nil {
-		return fault.ErrProjectNotLive
-	}
-	spent, err := q.LiveEmailSpendToday(ctx, projectID)
-	if err != nil {
-		return fmt.Errorf("email: read today's spend: %w", err)
-	}
-	if spent+cost > proj.DailySpendCapMicros {
-		return fault.ErrSpendCapReached
-	}
-	if cost == 0 {
-		return nil
-	}
-	err = ledger.Reserve(ctx, tx, projectID, cost, reference)
-	if errors.Is(err, ledger.ErrInsufficientFunds) {
-		return fault.ErrInsufficientBalance
-	}
-	if err != nil {
-		return fmt.Errorf("email: reserve: %w", err)
-	}
-	return nil
 }
 
 // Get returns one email.
