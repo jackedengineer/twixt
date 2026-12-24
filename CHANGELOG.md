@@ -9,6 +9,23 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 
 ### Added
 
+- Verification API, in test mode: `POST /v1/verifications` sends a one-time
+  code by SMS, WhatsApp or email with fallback between them, and
+  `POST /v1/verifications/{id}/check` checks it. Also retrieve, list, resend
+  and cancel.
+  - A wrong code is a `200` with `valid: false`, not an error.
+  - A finished verification stays readable; it is never deleted.
+  - `verified_to` names the one address that was proven.
+  - Every send, and every skipped channel, appears in `attempts` with a
+    reason.
+  - Limits on guesses, sends and messages per recipient are on by default,
+    and a project sends only to its allowed countries.
+- Test mode: fixed codes and magic recipients for rehearsing failures,
+  documented in the API description. Live sending is not available yet.
+- Request bodies are strict: an unknown or misspelled parameter is rejected
+  with `parameter_unknown` instead of being ignored.
+- Error types `permission_error` and `conflict_error`.
+
 - Secret API keys in test and live modes (`sk_test_…`, `sk_live_…`).
 - `GET /v1/whoami` to confirm a key works and see its project and mode.
 - One error format for every failure, with a stable `code`, a `suggestion`
