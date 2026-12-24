@@ -9,6 +9,13 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 
 ### Added
 
+- Delivery reports for live email. An email gains a `delivered`, `bounced`
+  or `complained` event for each recipient when the recipient's mail
+  server answers, and the matching webhook is sent. A bounce says whether
+  it is `permanent` or `transient`, and why.
+- Suppression list. An address that bounces permanently, or whose owner
+  marks an email as spam, is suppressed for the project. `POST`, `GET` and
+  `DELETE /v1/suppressions` manage the list by hand.
 - Sending domains. `POST /v1/domains` returns the DNS records that prove
   you control a domain; `POST /v1/domains/{id}/verify` checks them, and
   Twixt also checks on its own. Also retrieve, list and delete. Events
@@ -95,6 +102,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
   different body gets `422`. Keys are remembered for 24 hours.
 ### Changed
 
+- An email to a suppressed address is refused with `recipient_suppressed`,
+  in test and live mode. Nothing is stored, sent or charged.
 - Live email must be sent from a verified domain, or a subdomain of one.
   Otherwise it is refused with `domain_not_verified`. Test mode still
   sends from any address.
