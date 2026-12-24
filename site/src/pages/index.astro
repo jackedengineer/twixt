@@ -1,0 +1,480 @@
+---
+import { getImage } from "astro:assets";
+import { Code } from "astro:components";
+import timelineDark from "../assets/timeline-dark.png";
+import timelineLight from "../assets/timeline-light.png";
+import Page from "../layouts/Page.astro";
+import { site } from "../site";
+
+const themes = { light: "github-light", dark: "github-dark" } as const;
+
+// Real screenshots of the dashboard, one per colour scheme.
+const shot = {
+  light: await getImage({ src: timelineLight, format: "webp", width: 1800 }),
+  dark: await getImage({ src: timelineDark, format: "webp", width: 1800 }),
+};
+
+const send = `curl ${site.api}/v1/verifications \\
+  -H "Authorization: Bearer $TWIXT_API_KEY" \\
+  -d '{"to": {"phone_number": "+919876543210"}}'`;
+
+const check = `curl ${site.api}/v1/verifications/ver_7k2m.../check \\
+  -H "Authorization: Bearer $TWIXT_API_KEY" \\
+  -d '{"code": "123456"}'`;
+
+const checked = `{
+  "object": "verification_check",
+  "valid": true,
+  "reason": null,
+  "verification": {
+    "id": "ver_7k2m9q4x8r1t5w3y6z0b2c4d",
+    "status": "verified",
+    "verified_to": { "phone_number": "+919876543210" },
+    "verified_channel": "sms"
+  }
+}`;
+
+const failure = `{
+  "error": {
+    "type": "authentication_error",
+    "code": "missing_api_key",
+    "message": "No API key was provided.",
+    "suggestion": "Send your key in the Authorization header: 'Authorization: Bearer sk_test_...'.",
+    "doc_url": "${site.url}/docs/errors/missing_api_key",
+    "request_id": "req_xg3k82w5rmf5jr1f941n4svf"
+  }
+}`;
+
+const prompt = `Add Twixt (${site.url}) to this project to verify a user's phone number or email with a one-time code.
+
+1. Read ${site.url}/llms.txt, then ${site.url}/openapi.yaml for the exact contract.
+2. Read the API key from the TWIXT_API_KEY environment variable. Never hard-code or log it.
+3. Use a test key (sk_test_...) while building. In test mode nothing is sent and the code is always 123456.
+4. Create a verification with POST /v1/verifications and check the code with POST /v1/verifications/{id}/check.
+5. A wrong code is a 200 with "valid": false, not an error. Show the person "reason" and "attempts_remaining".
+6. Send an Idempotency-Key header on every POST so retries are safe.
+7. When a request fails, branch on error.code and follow error.suggestion.`;
+
+const features = [
+  {
+    title: "Every message explains itself",
+    body: "A timeline for each one: what was tried, on which channel, when, what it cost and, if it failed, why.",
+  },
+  {
+    title: "Errors that say what to do",
+    body: "One shape on every endpoint. A stable code to branch on and a suggestion written for whoever is reading it.",
+  },
+  {
+    title: "A test mode that behaves like live",
+    body: "A fixed code, and numbers and addresses that deliver, bounce or fail on demand. Nothing is sent or charged.",
+  },
+  {
+    title: "Safe to retry",
+    body: "Send an idempotency key with any write. A retry returns the first answer instead of doing the work twice.",
+  },
+  {
+    title: "Signed webhooks",
+    body: "Signed the Standard Webhooks way, retried for about three days, and every event is kept for you to read back.",
+  },
+  {
+    title: "Limits on spend and abuse",
+    body: "A prepaid wallet in rupees with a daily spend limit, and send limits per recipient and per end-user address.",
+  },
+];
+
+const today = [
+  { state: "Live", items: ["Verification codes by email", "Transactional email from your own domain", "Webhooks, events and the dashboard"] },
+  { state: "Test mode only, for now", items: ["Verification codes by SMS", "Verification codes by WhatsApp"] },
+  { state: "Done by hand, for now", items: ["Approval to send in live mode", "Adding money to the wallet"] },
+];
+---
+
+<Page title="Twixt: verification codes and transactional email, one API" description="Verify a phone number or an email address in two requests, and send transactional email with the same key. Built for developers and their coding agents.">
+  <section class="hero wrap">
+    <div class="pitch">
+      <h1>Verify a phone number or an email in two requests.</h1>
+      <p class="lede">
+        Ask Twixt to verify someone. It makes the code, picks the channel, falls back when one fails, enforces the
+        limits and tells you the result. Transactional email comes with the same key.
+      </p>
+      <div class="actions">
+        <a class="button" href={site.dashboard}>Get a test key</a>
+        <a class="button plain" href="/docs/quickstart/">Read the quickstart</a>
+      </div>
+      <p class="fine">Free to build against in test mode. No card, and nothing is sent.</p>
+    </div>
+    <div class="demo" aria-label="Example">
+      <p class="strip">Test mode. Nothing is sent and nothing is charged.</p>
+      <div class="pane">
+        <p class="label">Send a code</p>
+        <Code code={send} lang="bash" themes={themes} defaultColor={false} />
+      </div>
+      <div class="pane">
+        <p class="label">Check what the person typed</p>
+        <Code code={check} lang="bash" themes={themes} defaultColor={false} />
+      </div>
+      <div class="pane">
+        <p class="label">The answer</p>
+        <Code code={checked} lang="json" themes={themes} defaultColor={false} />
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap band">
+    <h2>What works today</h2>
+    <p class="sub">Twixt is new. This is exactly where it stands, so you can plan around it.</p>
+    <div class="today">
+      {
+        today.map((group) => (
+          <div>
+            <h3>{group.state}</h3>
+            <ul>
+              {group.items.map((item) => (
+                <li>{item}</li>
+              ))}
+            </ul>
+          </div>
+        ))
+      }
+    </div>
+    <p class="sub">
+      SMS and WhatsApp are simulated end to end in test mode, so an integration built today needs no changes when
+      they go live. <a href="/docs/guides/going-live/">What going live needs</a>.
+    </p>
+  </section>
+
+  <section class="wrap band">
+    <h2>One channel fails, the next one is tried</h2>
+    <p class="sub">
+      Give a phone number, an email address or both. Twixt tries the channels in order and records why it moved on.
+    </p>
+    <ol class="fallback">
+      <li><span>1</span>SMS</li>
+      <li><span>2</span>WhatsApp</li>
+      <li><span>3</span>Email</li>
+      <li class="end">Verified, or a reason why not</li>
+    </ol>
+    <figure class="shot">
+      <picture>
+        <source srcset={shot.dark.src} media="(prefers-color-scheme: dark)" />
+        <img src={shot.light.src} width="1800" height="1200" loading="lazy" decoding="async" alt="The Twixt dashboard showing one verification: accepted, SMS sent, SMS delivered and verified, each with its time, followed by the webhooks sent for it." />
+      </picture>
+      <figcaption>A verification in the dashboard, in test mode.</figcaption>
+    </figure>
+  </section>
+
+  <section class="wrap band">
+    <h2>The parts you would otherwise build</h2>
+    <div class="grid">
+      {
+        features.map((f) => (
+          <div>
+            <h3>{f.title}</h3>
+            <p>{f.body}</p>
+          </div>
+        ))
+      }
+    </div>
+  </section>
+
+  <section class="wrap band split">
+    <div>
+      <h2>When something fails, the response says what to do</h2>
+      <p class="sub">
+        The same body on every endpoint. <code>code</code> never changes, <code>suggestion</code> is the next step,
+        and <code>doc_url</code> opens the page for that exact code.
+      </p>
+      <p><a href="/docs/errors/">See every error code</a></p>
+    </div>
+    <div class="pane solo">
+      <Code code={failure} lang="json" themes={themes} defaultColor={false} />
+    </div>
+  </section>
+
+  <section class="wrap band split">
+    <div>
+      <h2>Written for your coding agent too</h2>
+      <p class="sub">
+        Most integrations are now written by an agent. Twixt gives it what it needs to get this right the first time.
+      </p>
+      <ul class="links">
+        <li><a href="/llms.txt">llms.txt</a>: the rules and a map of the docs</li>
+        <li><a href="/llms-full.txt">llms-full.txt</a>: all of the docs in one file</li>
+        <li><a href="/openapi.yaml">openapi.yaml</a>: the contract the server is tested against</li>
+        <li><a href="/docs/agents/">A page for agents</a>, and a prompt to start from</li>
+      </ul>
+    </div>
+    <div class="pane solo prompt">
+      <div class="prompt-head">
+        <p class="label">Prompt</p>
+        <button type="button" class="button quiet" data-copy={prompt}>Copy prompt</button>
+      </div>
+      <pre>{prompt}</pre>
+    </div>
+  </section>
+
+  <section class="wrap band close">
+    <h2>Send your first code in a few minutes</h2>
+    <p class="sub">Make a test key, run two requests, and watch the timeline fill in.</p>
+    <div class="actions">
+      <a class="button" href={site.dashboard}>Get a test key</a>
+      <a class="button plain" href="/docs/">Read the docs</a>
+    </div>
+  </section>
+</Page>
+
+<script>
+  // Copy buttons. The label changes for two seconds so the click is acknowledged.
+  for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-copy]")) {
+    const label = button.textContent;
+    button.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(button.dataset.copy ?? "");
+        button.textContent = "Copied";
+      } catch {
+        button.textContent = "Select and copy";
+      }
+      setTimeout(() => (button.textContent = label), 2000);
+    });
+  }
+</script>
+
+<style>
+  h1 {
+    font-size: clamp(32px, 5vw, 46px);
+    line-height: 1.08;
+    letter-spacing: -0.03em;
+    font-weight: 600;
+    margin: 0;
+    text-wrap: balance;
+  }
+  h2 {
+    font-size: clamp(22px, 3vw, 28px);
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    font-weight: 600;
+    margin: 0;
+    text-wrap: balance;
+  }
+  h3 {
+    font-size: 15px;
+    font-weight: 600;
+    margin: 0 0 4px;
+  }
+  .lede {
+    font-size: 18px;
+    color: var(--muted);
+    margin: 20px 0 0;
+    max-width: 34em;
+  }
+  .sub {
+    color: var(--muted);
+    margin: 10px 0 0;
+    max-width: 38em;
+  }
+  .fine {
+    color: var(--muted);
+    font-size: 14px;
+    margin: 14px 0 0;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 28px;
+  }
+
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
+    padding-top: 64px;
+    align-items: center;
+  }
+  @media (min-width: 960px) {
+    .hero {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 56px;
+      padding-top: 88px;
+    }
+  }
+
+  .demo,
+  .pane.solo {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    overflow: hidden;
+    min-width: 0;
+  }
+  .strip {
+    margin: 0;
+    padding: 5px 14px;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 500;
+    background: var(--strip-bg);
+    color: var(--strip-text);
+    border-bottom: 1px solid var(--strip-border);
+  }
+  .demo .pane + .pane {
+    border-top: 1px solid var(--border);
+  }
+  .label {
+    margin: 0;
+    padding: 10px 14px 0;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .pane :global(pre) {
+    margin: 0;
+    padding: 10px 14px 14px;
+    overflow-x: auto;
+    background: transparent !important;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+  .pane.solo :global(pre) {
+    padding-top: 14px;
+  }
+  .pane :global(.astro-code span) {
+    color: var(--shiki-light);
+  }
+  @media (prefers-color-scheme: dark) {
+    .pane :global(.astro-code span) {
+      color: var(--shiki-dark);
+    }
+  }
+
+  .band {
+    margin-top: 96px;
+  }
+  .today,
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 0 32px;
+    margin-top: 28px;
+  }
+  .today > div,
+  .grid > div {
+    border-top: 1px solid var(--border);
+    padding: 16px 0 20px;
+  }
+  .today ul {
+    margin: 6px 0 0;
+    padding: 0;
+    list-style: none;
+    color: var(--muted);
+  }
+  .grid p {
+    margin: 0;
+    color: var(--muted);
+  }
+  .today + .sub {
+    margin-top: 8px;
+  }
+
+  .fallback {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    list-style: none;
+    padding: 0;
+    margin: 24px 0 0;
+    font-weight: 500;
+  }
+  .fallback li {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 14px 0 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    background: var(--surface);
+  }
+  .fallback li:not(.end)::after {
+    content: "";
+  }
+  .fallback span {
+    display: inline-grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--sunken);
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .fallback .end {
+    padding-left: 14px;
+    border-style: dashed;
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  .shot {
+    margin: 28px 0 0;
+  }
+  .shot img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  .shot figcaption {
+    margin-top: 8px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    align-items: start;
+  }
+  @media (min-width: 960px) {
+    .split {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+      gap: 56px;
+    }
+  }
+  .links {
+    list-style: none;
+    padding: 0;
+    margin: 16px 0 0;
+    color: var(--muted);
+  }
+  .links li {
+    padding: 6px 0;
+    border-top: 1px solid var(--border);
+  }
+  .prompt-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .prompt-head .label {
+    padding-top: 0;
+  }
+  .prompt pre {
+    margin: 0;
+    padding: 14px;
+    white-space: pre-wrap;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--text);
+  }
+
+  .close {
+    border-top: 1px solid var(--border);
+    padding-top: 56px;
+  }
+</style>
