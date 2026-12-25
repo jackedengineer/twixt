@@ -257,6 +257,9 @@ process.
 
 [DEPLOY.md](DEPLOY.md) is the runbook: what runs where, every setting, the
 order to release in, how to check a release and how to roll one back.
+[deploy/](deploy/README.md) is a complete deployment on one small AWS
+server: the infrastructure as a template, and a workflow that deploys a
+commit of `main` without dropping a request.
 
 ## Security
 

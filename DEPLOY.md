@@ -7,6 +7,11 @@ This runbook names no hosting provider except where the code requires one
 (Amazon SES for email). Anything that runs a container, a managed
 PostgreSQL and a static site will do.
 
+For a ready-made setup, [deploy/](deploy/README.md) runs all of it on one
+small AWS server, with a template for the infrastructure and a workflow
+that deploys a commit. It trades the managed database for hourly backups;
+that page says what else it gives up.
+
 ## What runs
 
 | Piece | What it is | Where it runs | Address (example) |
@@ -287,7 +292,7 @@ logs somewhere searchable.
 Each of these is done by hand today, and is a known gap rather than an
 oversight:
 
-- Publishing the image and rolling it out (no deploy pipeline).
+- Publishing the dashboard and the site.
 - Approving projects and adding money (operator commands above).
 - Deleting a customer's data on request, and removing old messages. There
   is no retention job; the privacy policy says so.
