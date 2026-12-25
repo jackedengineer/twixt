@@ -73,7 +73,10 @@ Every message tried, and every channel skipped, is listed in `attempts`, oldest 
 | Attempt reason | Meaning |
 |---|---|
 | `undeliverable` | The message could not be delivered. |
-| `bounced` | The email bounced. |
+| `bounced` | The email bounced for good. In live mode the address is now [suppressed](/docs/guides/email/#suppressions). |
+| `bounced_temporarily` | The email bounced for now, for example because the mailbox is full. Live mode only. |
+| `complained` | The email was delivered, then marked as spam. The address is now suppressed. Live mode only. |
+| `recipient_suppressed` | The address is on your suppression list, so no code was sent and nothing was charged. Live mode only. |
 | `recipient_not_on_channel` | The number is not on this channel, for example not on WhatsApp. |
 | `channel_unavailable` | The channel cannot send in this mode. SMS and WhatsApp in live mode. |
 | `verification_ended` | The verification ended before the message was sent. |
@@ -83,7 +86,22 @@ Every message tried, and every channel skipped, is listed in `attempts`, oldest 
 
 New reasons may be added, so handle ones you do not know.
 
-In live mode an emailed code stays at `sent`. Twixt does not report later delivery or bounces for verification codes; it does for [emails you send](/docs/guides/email/).
+### After a code is emailed
+
+In live mode an emailed code starts as `queued`, then `sent`. When the recipient's mail server answers, the attempt changes again:
+
+- **Delivered.** The attempt becomes `delivered`.
+- **Bounced for good.** The attempt becomes `undelivered` with `bounced`, and the address is added to your suppression list. If no other message can still arrive, the verification becomes `failed` with `undeliverable`, so ask the user to check the address.
+- **Bounced for now.** The attempt becomes `undelivered` with `bounced_temporarily`. The verification stays `pending` and the code still works, because an out-of-office reply is reported this way too.
+- **Marked as spam.** The attempt stays `delivered` with the reason `complained`, and the address is suppressed. The code still works.
+
+A bounce sends the `verification.bounced` webhook and a complaint sends `verification.complained`. A code that was sent is charged, whatever happens to it next.
+
+### Suppressed addresses
+
+In live mode Twixt does not send a code to an address on your [suppression list](/docs/guides/email/#suppressions). The request succeeds, and the email attempt is `skipped` with `recipient_suppressed`. If there is no other channel to use, the verification is `failed` with `undeliverable` straight away. Nothing is charged.
+
+Someone who cannot receive a code may be unable to sign in. If they say the address works, find it with `GET /v1/suppressions?email=`, remove it, and start again. Test verifications ignore the list.
 
 ### Phone and email together
 
@@ -173,7 +191,7 @@ curl https://api.twixt.jacked.dev/v1/verifications/ver_7k2m9q4x8r1t5w3y6z0b2c4d/
   -d '{"channel": "sms"}'
 ```
 
-The response is `200` with the verification, including the new attempt (shortened here):
+The response is `200` with the verification, including the new attempt (shortened here). Read that attempt: it is `skipped` if the channel could not be used.
 
 ```json
 {

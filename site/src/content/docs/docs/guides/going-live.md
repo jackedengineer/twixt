@@ -74,7 +74,7 @@ The wallet is prepaid, in rupees. One wallet serves the whole project.
 | | Charged for |
 |---|---|
 | Email | Each recipient, once the mail provider accepts it, whether or not it later bounces. |
-| Verification | Each code sent. A resend is a new message and is charged again. |
+| Verification | Each code sent, whether or not it later bounces. A resend is a new message and is charged again. |
 
 A refused request costs nothing. Each email and verification shows its own `cost`. `GET /v1/balance/transactions` lists money added and money charged.
 

@@ -185,9 +185,9 @@ A live email is charged whether or not it bounces.
 
 ## Suppressions
 
-A suppressed address cannot be emailed by the project. If any recipient is suppressed, the whole email is refused with [`recipient_suppressed`](/docs/errors/recipient_suppressed/): nothing is stored, sent or charged. Verification codes are not affected.
+A suppressed address cannot be emailed by the project. If any recipient is suppressed, the whole email is refused with [`recipient_suppressed`](/docs/errors/recipient_suppressed/): nothing is stored, sent or charged. In live mode [verification codes](/docs/guides/verification/#suppressed-addresses) are not sent to it either.
 
-In live mode Twixt adds addresses by itself after a permanent bounce or a complaint. Test mode does not, so add one by hand to rehearse the refusal:
+In live mode Twixt adds addresses by itself after a permanent bounce or a complaint, whether about an email or a verification code. Test mode does not, so add one by hand to rehearse the refusal:
 
 ```bash
 curl https://api.twixt.jacked.dev/v1/suppressions \
@@ -204,11 +204,12 @@ curl https://api.twixt.jacked.dev/v1/suppressions \
   "email": "asha@example.com",
   "reason": "manual",
   "email_id": null,
+  "verification_id": null,
   "created_at": "2026-12-24T10:00:00Z"
 }
 ```
 
-`reason` is `hard_bounce`, `complaint` or `manual`. `email_id` is the email that caused it, or `null` when you added it.
+`reason` is `hard_bounce`, `complaint` or `manual`. `email_id` or `verification_id` is what caused it; both are `null` when you added it.
 
 - Find one address: `GET /v1/suppressions?email=asha@example.com`
 - Remove one: `DELETE /v1/suppressions/{id}`

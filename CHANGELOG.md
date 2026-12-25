@@ -94,6 +94,12 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 - The dashboard's quickstart no longer offers "Create a test key" for a
   moment to a project that already has one. Until it knows what the
   project has done, it shows a placeholder.
+- A live verification code that bounces or is marked as spam now shows it
+  on its attempt and sends `verification.bounced` or
+  `verification.complained`. A permanent bounce or a complaint suppresses
+  the address, and codes are no longer sent to suppressed addresses: the
+  attempt is `skipped` with `recipient_suppressed` and costs nothing.
+  Suppressions gain `verification_id`.
 
 ## [0.1.0] - 2026-12-24
 

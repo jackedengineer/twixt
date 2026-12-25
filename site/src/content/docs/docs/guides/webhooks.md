@@ -299,6 +299,8 @@ Three things are not available yet: replaying a delivery, rotating a secret, and
 | `verification.expired` | The code ran out of time. |
 | `verification.canceled` | You canceled the verification. |
 | `verification.blocked` | The verification was refused and nothing was sent. Sent instead of `verification.created`. |
+| `verification.bounced` | A code sent by email bounced. The attempt's `reason` says whether for good. Live mode only. |
+| `verification.complained` | A recipient marked an emailed code as spam. Live mode only. |
 | `email.sent` | The mail provider accepted the email. |
 | `email.delivered` | A recipient's mail server accepted the email. |
 | `email.bounced` | A recipient's mail server refused the email. |
