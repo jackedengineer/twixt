@@ -12,6 +12,7 @@ verifying, rolling back. This page is only what is particular to this setup.
 | [`aws/server.yaml`](aws/server.yaml) | A CloudFormation template for everything in AWS |
 | [`host/deploy.sh`](host/deploy.sh) | Brings the server to one version. Shipped inside the image |
 | [`host/backup.sh`](host/backup.sh) | Copies the database to object storage, hourly |
+| [`host/restore-drill.sh`](host/restore-drill.sh) | Proves that the newest backup restores |
 | [`host/watch.sh`](host/watch.sh) | Reports the worker, the backups and the disks to the alarms, every minute |
 | [`host/Caddyfile`](host/Caddyfile) | The proxy: TLS, and traffic only to a ready API |
 | [`../.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) | Builds a commit of `main` and deploys it |
@@ -196,6 +197,59 @@ Anything written after the backup was taken is gone. Emails that were
 queued at that moment are sent again, so check for duplicates before
 telling customers nothing was lost.
 
+The backup does not hold the key that webhook signing secrets are sealed
+with. That is `TWIXT_SECRETS_KEYS` in the parameter store; a restore on
+another account needs it too.
+
+### Proving that a backup restores
+
+```bash
+/data/twixt/restore-drill.sh
+```
+
+restores the newest backup into a throwaway PostgreSQL container, compares
+it with the live database, removes the container and ends with one line that
+says `PASS` or `FAIL`. It exits non-zero unless that is `PASS`. Run it after
+a migration, after changing anything about backups, and once a month.
+
+It needs no input, so it runs from your own machine through Systems Manager.
+Use the region and the instance id from the stack's outputs:
+
+```bash
+id=$(aws ssm send-command --region "$AWS_REGION" --instance-ids "$SERVER_INSTANCE_ID" \
+  --document-name AWS-RunShellScript --comment "Restore drill" \
+  --parameters 'commands=["/data/twixt/restore-drill.sh"]' --query Command.CommandId --output text)
+aws ssm wait command-executed --region "$AWS_REGION" --command-id "$id" --instance-id "$SERVER_INSTANCE_ID"
+aws ssm get-command-invocation --region "$AWS_REGION" --command-id "$id" --instance-id "$SERVER_INSTANCE_ID" \
+  --query '[Status, StandardOutputContent, StandardErrorContent]' --output text
+```
+
+`wait` gives up after about 100 seconds. If the status is still
+`InProgress`, run the last command again a little later.
+
+| Check | What it proves | If it fails |
+|---|---|---|
+| age | The newest backup is at most two hours old, by the time recorded inside it | The hourly timer has stopped: `systemctl status twixt-backup.timer twixt-backup.service` |
+| restore | The whole file arrives, and `pg_restore` loads it without one error | The file is damaged. Take a backup with `/data/twixt/backup.sh` and run the drill again; if that fails too, look at the disk |
+| schema | The same migration version as the live database, and as many tables, indexes, constraints, triggers and functions | If a deploy has migrated since the last backup, take a backup and run it again. Otherwise the backup is incomplete |
+| rows | In every table, no fewer rows from before the backup than the live database has | The backup lost the rows it names |
+| ledger | In the restored copy, every transaction has two sides that sum to zero, and every wallet holds what its entries add up to | Do not restore this backup. Use an older one, and check it before switching to it |
+| ledger history | Ledger rows from before the backup are identical to the live ones, by checksum | One of the two was changed or lost rows. Ledger rows never change, so find out which before trusting either |
+
+"From before the backup" leaves out the last five minutes before it began,
+when a transaction could still have been open.
+
+It is safe at any time. The copy has no network, half a CPU, 384 MB of
+memory and no volume in common with the live database, which is only read,
+in read-only sessions. It refuses to start, or stops, rather than leave less
+than 2 GB of disk free, and the container removes itself after 30 minutes
+even if the script is killed. The output holds counts and names of tables,
+never the contents of a row.
+
+What it does not prove: that older backups restore, that the sealing key
+above is safe, that the bucket would survive the loss of the AWS account, or
+that columns outside the ledger hold the right values.
+
 ## Rehearsing
 
 ```bash
@@ -204,6 +258,7 @@ scripts/rehearse-deploy.sh
 
 runs these same scripts on any machine with Docker, against a stand-in
 for AWS: a first deploy, a second one while requests keep arriving, a
-deploy that cannot work, a backup restored into an empty database, and
-what the server reports when its worker or its database stops.
-CI runs it on every pull request.
+deploy that cannot work, a backup restored into an empty database, the
+restore drill on a good backup and on ones that are empty, damaged or
+missing rows, and what the server reports when its worker or its database
+stops. CI runs it on every pull request.
