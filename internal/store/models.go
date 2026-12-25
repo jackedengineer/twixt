@@ -152,13 +152,14 @@ type Session struct {
 }
 
 type Suppression struct {
-	ID        string
-	ProjectID string
-	Mode      string
-	Address   string
-	Reason    string
-	EmailID   *string
-	CreatedAt time.Time
+	ID             string
+	ProjectID      string
+	Mode           string
+	Address        string
+	Reason         string
+	EmailID        *string
+	CreatedAt      time.Time
+	VerificationID *string
 }
 
 type User struct {

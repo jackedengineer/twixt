@@ -292,7 +292,12 @@ func work(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		if err != nil {
 			return err
 		}
-		record := email.New(pool, email.Options{}).Record
+		emails := email.New(pool, email.Options{})
+		// Each service applies the reports about its own messages and
+		// ignores the rest.
+		record := func(ctx context.Context, r email.Report) error {
+			return errors.Join(emails.Record(ctx, r), verifications.Record(ctx, r))
+		}
 		jobs = append(jobs, func(ctx context.Context) error { _, err := events.Poll(ctx, record); return err })
 	}
 	log.Info("worker running", "env", cfg.Env, "email_provider", cfg.EmailProvider, "delivery_reports", cfg.SESEventsQueueURL != "")

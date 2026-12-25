@@ -10,11 +10,16 @@ import (
 	"github.com/jackedengineer/twixt/internal/email"
 	"github.com/jackedengineer/twixt/internal/id"
 	"github.com/jackedengineer/twixt/internal/store"
+	"github.com/jackedengineer/twixt/internal/verify"
 )
 
-// report applies a provider's report the way the worker does.
+// report applies a provider's report the way the worker does: each service
+// takes the reports about its own messages.
 func (c *client) report(r email.Report) error {
-	return email.New(c.pool, email.Options{}).Record(context.Background(), r)
+	return errors.Join(
+		email.New(c.pool, email.Options{}).Record(context.Background(), r),
+		verify.New(c.pool, verifyOptions).Record(context.Background(), r),
+	)
 }
 
 func (c *client) mustReport(r email.Report) {

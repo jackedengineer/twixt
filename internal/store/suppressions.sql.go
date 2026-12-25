@@ -11,19 +11,20 @@ import (
 )
 
 const createSuppression = `-- name: CreateSuppression :one
-INSERT INTO suppressions (id, project_id, mode, address, reason, email_id)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO suppressions (id, project_id, mode, address, reason, email_id, verification_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (project_id, mode, address) DO NOTHING
-RETURNING id, project_id, mode, address, reason, email_id, created_at
+RETURNING id, project_id, mode, address, reason, email_id, created_at, verification_id
 `
 
 type CreateSuppressionParams struct {
-	ID        string
-	ProjectID string
-	Mode      string
-	Address   string
-	Reason    string
-	EmailID   *string
+	ID             string
+	ProjectID      string
+	Mode           string
+	Address        string
+	Reason         string
+	EmailID        *string
+	VerificationID *string
 }
 
 // Returns no row when the address is already suppressed.
@@ -35,6 +36,7 @@ func (q *Queries) CreateSuppression(ctx context.Context, arg CreateSuppressionPa
 		arg.Address,
 		arg.Reason,
 		arg.EmailID,
+		arg.VerificationID,
 	)
 	var i Suppression
 	err := row.Scan(
@@ -45,6 +47,7 @@ func (q *Queries) CreateSuppression(ctx context.Context, arg CreateSuppressionPa
 		&i.Reason,
 		&i.EmailID,
 		&i.CreatedAt,
+		&i.VerificationID,
 	)
 	return i, err
 }
@@ -68,7 +71,7 @@ func (q *Queries) DeleteSuppression(ctx context.Context, arg DeleteSuppressionPa
 }
 
 const getSuppression = `-- name: GetSuppression :one
-SELECT id, project_id, mode, address, reason, email_id, created_at FROM suppressions WHERE id = $1 AND project_id = $2 AND mode = $3
+SELECT id, project_id, mode, address, reason, email_id, created_at, verification_id FROM suppressions WHERE id = $1 AND project_id = $2 AND mode = $3
 `
 
 type GetSuppressionParams struct {
@@ -88,12 +91,13 @@ func (q *Queries) GetSuppression(ctx context.Context, arg GetSuppressionParams) 
 		&i.Reason,
 		&i.EmailID,
 		&i.CreatedAt,
+		&i.VerificationID,
 	)
 	return i, err
 }
 
 const getSuppressionByAddress = `-- name: GetSuppressionByAddress :one
-SELECT id, project_id, mode, address, reason, email_id, created_at FROM suppressions WHERE project_id = $1 AND mode = $2 AND address = $3
+SELECT id, project_id, mode, address, reason, email_id, created_at, verification_id FROM suppressions WHERE project_id = $1 AND mode = $2 AND address = $3
 `
 
 type GetSuppressionByAddressParams struct {
@@ -113,12 +117,13 @@ func (q *Queries) GetSuppressionByAddress(ctx context.Context, arg GetSuppressio
 		&i.Reason,
 		&i.EmailID,
 		&i.CreatedAt,
+		&i.VerificationID,
 	)
 	return i, err
 }
 
 const listSuppressions = `-- name: ListSuppressions :many
-SELECT id, project_id, mode, address, reason, email_id, created_at FROM suppressions
+SELECT id, project_id, mode, address, reason, email_id, created_at, verification_id FROM suppressions
 WHERE project_id = $1 AND mode = $2
   AND ($3::text IS NULL OR address = $3)
   AND ($4::timestamptz IS NULL
@@ -160,6 +165,7 @@ func (q *Queries) ListSuppressions(ctx context.Context, arg ListSuppressionsPara
 			&i.Reason,
 			&i.EmailID,
 			&i.CreatedAt,
+			&i.VerificationID,
 		); err != nil {
 			return nil, err
 		}

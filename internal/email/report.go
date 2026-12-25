@@ -52,7 +52,8 @@ type Outcome struct {
 // Report is what the mail provider says happened to an email after it was
 // sent.
 type Report struct {
-	// EmailID is the Twixt email the provider's message belongs to.
+	// EmailID is the id the message was sent under: a Twixt email's, or a
+	// verification attempt's when the message carried a code.
 	EmailID string
 	// Type is EventDelivered, EventBounced or EventComplained.
 	Type       string
@@ -76,7 +77,8 @@ var reportStatus = map[string]string{EventDelivered: StatusDelivered, EventBounc
 //
 // It is safe to call with the same report more than once; providers
 // deliver reports at least once. A report about an email Twixt does not
-// know is ignored.
+// know is ignored, and so is one about a verification code, which
+// verify.Service.Record applies.
 func (s *Service) Record(ctx context.Context, r Report) error {
 	status, ok := reportStatus[r.Type]
 	if !ok || !strings.HasPrefix(r.EmailID, "em_") {

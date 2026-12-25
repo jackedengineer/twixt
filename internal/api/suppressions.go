@@ -13,17 +13,18 @@ import (
 )
 
 type suppressionJSON struct {
-	ID        string    `json:"id"`
-	Object    string    `json:"object"`
-	Mode      string    `json:"mode"`
-	Email     string    `json:"email"`
-	Reason    string    `json:"reason"`
-	EmailID   *string   `json:"email_id"`
-	CreatedAt time.Time `json:"created_at"`
+	ID             string    `json:"id"`
+	Object         string    `json:"object"`
+	Mode           string    `json:"mode"`
+	Email          string    `json:"email"`
+	Reason         string    `json:"reason"`
+	EmailID        *string   `json:"email_id"`
+	VerificationID *string   `json:"verification_id"`
+	CreatedAt      time.Time `json:"created_at"`
 }
 
 func suppressionToJSON(s store.Suppression) suppressionJSON {
-	return suppressionJSON{ID: s.ID, Object: "suppression", Mode: s.Mode, Email: s.Address, Reason: s.Reason, EmailID: s.EmailID, CreatedAt: s.CreatedAt}
+	return suppressionJSON{ID: s.ID, Object: "suppression", Mode: s.Mode, Email: s.Address, Reason: s.Reason, EmailID: s.EmailID, VerificationID: s.VerificationID, CreatedAt: s.CreatedAt}
 }
 
 func (h emails) suppress(w http.ResponseWriter, r *http.Request) {

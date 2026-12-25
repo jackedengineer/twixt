@@ -19,12 +19,14 @@ import (
 
 // Event types. They are part of the public contract: add, never rename.
 const (
-	VerificationCreated  = "verification.created"
-	VerificationVerified = "verification.verified"
-	VerificationFailed   = "verification.failed"
-	VerificationExpired  = "verification.expired"
-	VerificationCanceled = "verification.canceled"
-	VerificationBlocked  = "verification.blocked"
+	VerificationCreated    = "verification.created"
+	VerificationVerified   = "verification.verified"
+	VerificationFailed     = "verification.failed"
+	VerificationExpired    = "verification.expired"
+	VerificationCanceled   = "verification.canceled"
+	VerificationBlocked    = "verification.blocked"
+	VerificationBounced    = "verification.bounced"
+	VerificationComplained = "verification.complained"
 
 	EmailSent       = "email.sent"
 	EmailDelivered  = "email.delivered"
@@ -40,6 +42,7 @@ const (
 var Types = []string{
 	VerificationCreated, VerificationVerified, VerificationFailed,
 	VerificationExpired, VerificationCanceled, VerificationBlocked,
+	VerificationBounced, VerificationComplained,
 	EmailSent, EmailDelivered, EmailBounced, EmailComplained, EmailFailed,
 	DomainVerified, DomainFailed,
 }

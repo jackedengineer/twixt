@@ -1,7 +1,7 @@
 -- name: CreateSuppression :one
 -- Returns no row when the address is already suppressed.
-INSERT INTO suppressions (id, project_id, mode, address, reason, email_id)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO suppressions (id, project_id, mode, address, reason, email_id, verification_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (project_id, mode, address) DO NOTHING
 RETURNING *;
 

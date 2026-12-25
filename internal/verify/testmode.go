@@ -35,6 +35,14 @@ const (
 	attemptSkipped     = "skipped"
 )
 
+// Reasons an attempt gives for what became of its message. They are part of
+// the public contract: add, never rename.
+const (
+	reasonBounced            = "bounced"
+	reasonBouncedTemporarily = "bounced_temporarily"
+	reasonComplained         = "complained"
+)
+
 // simulate decides what happens to one message in test mode.
 func simulate(v store.Verification, channel string) (status, reason string) {
 	phone, email := deref(v.ToPhone), deref(v.ToEmail)
@@ -44,7 +52,7 @@ func simulate(v store.Verification, channel string) (status, reason string) {
 	case channel == ChannelWhatsApp && phone == TestPhoneNotOnWhatsApp:
 		return attemptSkipped, "recipient_not_on_channel"
 	case channel == ChannelEmail && email == TestEmailUndeliverable:
-		return attemptUndelivered, "bounced"
+		return attemptUndelivered, reasonBounced
 	}
 	return attemptDelivered, ""
 }
