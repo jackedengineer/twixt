@@ -1,0 +1,10 @@
+[Unit]
+Description=Report the health of Twixt every minute
+
+[Timer]
+# Halfway through the minute, so each one-minute period gets one report.
+OnCalendar=*-*-* *:*:30
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

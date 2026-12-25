@@ -18,4 +18,5 @@ tables=$(grep -c ' TABLE DATA ' "$tmp/list" || true)
 [ "$tables" -gt 0 ] || { echo "backup: the dump holds no tables" >&2; exit 1; }
 
 aws s3 cp --region "$REGION" --only-show-errors "$tmp/twixt.dump" "s3://$BACKUP_BUCKET/db/$stamp.dump"
+date +%s >"${DATA_DIR:-/data}/last-backup" # watch.sh reports how old this is
 echo "backup: db/$stamp.dump, $tables tables, $(wc -c <"$tmp/twixt.dump" | tr -d ' ') bytes"

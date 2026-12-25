@@ -8,7 +8,8 @@
 #   - a second deploy replaces the version without one failed request, and
 #     without restarting the database or changing a secret;
 #   - a deploy that cannot work leaves the previous version serving;
-#   - a backup is written and restores into an empty database.
+#   - a backup is written and restores into an empty database;
+#   - the server reports its own health, and a worker that has stopped shows.
 #
 #   scripts/rehearse-deploy.sh
 #
@@ -59,7 +60,7 @@ serving() { grep -q "\"version\":\"$1\"" <<<"$(curl -fsS -m 5 "$url/healthz")"; 
 
 # The machine, as the server template leaves it: a description of itself,
 # and the settings that are not secrets.
-mkdir -p "$tmp/parameters" "$tmp/bucket" "$tmp/run"
+mkdir -p "$tmp/parameters" "$tmp/bucket" "$tmp/run" "$tmp/units"
 cat >"$tmp/host.env" <<END
 REGION=rehearsal
 REPO=twixt-rehearsal
@@ -70,6 +71,8 @@ HTTPS_PORT=$((port + 1))
 LOG_GROUP=
 BACKUP_BUCKET=rehearsal
 RUN_DIR=$tmp/run
+DATA_DIR=$tmp
+UNIT_DIR=$tmp/units
 END
 export FAKE_AWS_DIR=$tmp TWIXT_HOST_ENV=$tmp/host.env PATH="$PWD/scripts/rehearse:$PATH"
 # The sign-in client is a stand-in: production refuses to start when nobody
@@ -144,5 +147,42 @@ count() { docker exec twixt-db psql -U twixt -d "$1" -Atc "select count(*) from 
 [ "$(count restored)" -gt 0 ] && [ "$(count restored)" = "$(count twixt)" ] ||
   fail "the restored database has $(count restored) tables, the original $(count twixt)"
 
+step "The server reports its health, and a stopped worker shows"
+grep -qx 'enable --now twixt-watch.timer' "$tmp/systemctl" || fail "the deploy did not start the watch timer"
+if command -v systemd-analyze >/dev/null; then
+  # Checked with the script's path here in place of its path on a server.
+  mkdir "$tmp/verify"
+  for unit in twixt-watch.service twixt-watch.timer; do
+    sed "s#/data/twixt/#$tmp/r2/#" "$tmp/units/$unit" >"$tmp/verify/$unit"
+  done
+  verdict=$(systemd-analyze verify "$tmp"/verify/twixt-watch.* 2>&1) || fail "systemd refuses the watch units: $verdict"
+  if grep twixt-watch <<<"$verdict"; then fail "systemd complains about the watch units"; fi
+fi
+metric() { sed -n "s/^MetricName=$1,.*Value=//p" "$tmp/metrics"; }
+"$tmp/r2/watch.sh" || fail "the server could not report its health"
+[ "$(metric WorkerQueueAge)" = 0 ] || fail "an idle worker is reported $(metric WorkerQueueAge) seconds behind"
+[ "$(metric BackupAge)" -lt 300 ] || fail "the backup just taken is reported $(metric BackupAge) seconds old"
+[ "$(metric DiskUsed)" -gt 0 ] || fail "the disks are reported empty"
+docker stop twixt-worker >/dev/null
+docker exec -i twixt-db psql -U twixt -d twixt -q -v ON_ERROR_STOP=1 <<'END' || fail "could not add waiting work"
+INSERT INTO organizations (id, name) VALUES ('org_rehearsal', 'Rehearsal');
+INSERT INTO projects (id, organization_id, name) VALUES ('proj_rehearsal', 'org_rehearsal', 'Rehearsal');
+INSERT INTO events (id, project_id, mode, type, object_type, object_id, sequence, data, created_at)
+  VALUES ('evt_rehearsal', 'proj_rehearsal', 'test', 'email.sent', 'email', 'email_rehearsal', 1, '{}', now() - interval '10 minutes');
+END
+"$tmp/r2/watch.sh" || fail "the server could not report its health with the worker stopped"
+[ "$(metric WorkerQueueAge)" -ge 600 ] || fail "ten minutes of waiting work is reported as $(metric WorkerQueueAge) seconds"
+docker start twixt-worker >/dev/null
+for _ in $(seq 1 20); do
+  sleep 1
+  "$tmp/r2/watch.sh" || fail "the server could not report its health"
+  [ "$(metric WorkerQueueAge)" = 0 ] && break
+done
+[ "$(metric WorkerQueueAge)" = 0 ] || fail "the worker is back but still reported behind"
+docker stop twixt-db >/dev/null
+if "$tmp/r2/watch.sh" 2>/dev/null; then fail "a database that is down was reported as healthy"; fi
+[ -z "$(metric WorkerQueueAge)" ] || fail "a queue that could not be read was given an age"
+[ -n "$(metric DiskUsed)" ] || fail "the disks went unreported because the database is down"
+
 echo
-echo "ok: deploy, zero-downtime redeploy, failed deploy and backup all behave"
+echo "ok: deploy, zero-downtime redeploy, failed deploy, backup and health reports all behave"

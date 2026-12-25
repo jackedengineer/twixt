@@ -25,6 +25,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 #   API_HOST   the address the proxy serves, such as api.twixt.jacked.dev
 #   LOG_GROUP  CloudWatch log group, or empty to keep logs on the machine
 #   HTTP_PORT, HTTPS_PORT  optional, default 80 and 443
+#   DATA_DIR, UNIT_DIR     optional, default /data and /etc/systemd/system
 # shellcheck source=/dev/null
 . "${TWIXT_HOST_ENV:-/etc/twixt/host.env}"
 image=$REPO:$version
@@ -192,6 +193,13 @@ fi
 for api in twixt-api-1 twixt-api-2; do
   grep -q "\"version\":\"$version\"" <<<"$(probe "$api" /healthz)" || die "$api does not report version $version"
 done
+
+# --- watch it ---------------------------------------------------------------
+# The timer that runs watch.sh. Installed here and not when the server is
+# created, so a server that already exists gets it too.
+cp "$here/twixt-watch.service" "$here/twixt-watch.timer" "${UNIT_DIR:-/etc/systemd/system}/"
+systemctl daemon-reload
+systemctl enable --now twixt-watch.timer
 
 # Keep the previous image for a rollback; drop what is older than a week.
 docker image prune -af --filter until=168h >/dev/null 2>&1 || true

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# A stand-in for systemctl, for scripts/rehearse-deploy.sh. It records what
+# a deploy asked for and starts nothing.
+set -euo pipefail
+echo "$*" >>"${FAKE_AWS_DIR:?}/systemctl"

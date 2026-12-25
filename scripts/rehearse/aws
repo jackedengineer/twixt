@@ -29,5 +29,8 @@ case "$1 $2" in
   for a in "$@"; do case "$a" in s3://*) dst=$a ;; /*) src=$a ;; esac; done
   mkdir -p "$(dirname "$dir/bucket/${dst#s3://}")"
   cp "$src" "$dir/bucket/${dst#s3://}" ;;
+"cloudwatch put-metric-data")
+  # The newest report replaces the one before it.
+  for a in "$@"; do case "$a" in MetricName=*) echo "$a" ;; esac; done >"$dir/metrics" ;;
 *) echo "fake aws: not understood: $*" >&2; exit 2 ;;
 esac
