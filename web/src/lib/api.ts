@@ -209,6 +209,7 @@ export interface Suppression {
   email: string;
   reason: string;
   email_id: string | null;
+  verification_id: string | null;
   created_at: string;
 }
 
@@ -222,7 +223,7 @@ export interface Domain {
 }
 
 export const eventTypes = {
-  Verifications: ["verification.created", "verification.verified", "verification.failed", "verification.expired", "verification.canceled", "verification.blocked"],
+  Verifications: ["verification.created", "verification.verified", "verification.failed", "verification.expired", "verification.canceled", "verification.blocked", "verification.bounced", "verification.complained"],
   Emails: ["email.sent", "email.delivered", "email.bounced", "email.complained", "email.failed"],
   Domains: ["domain.verified", "domain.failed"],
 } as const;

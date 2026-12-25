@@ -14,6 +14,19 @@ const reasons: Record<string, string> = {
   canceled_by_customer: "Your code canceled this verification.",
 };
 
+// Why a message was not sent or did not arrive, where the word is not enough.
+const attemptReasons: Record<string, string> = {
+  bounced_temporarily: "Bounced for now",
+  recipient_suppressed: "The address is on your suppression list",
+};
+
+// Reports about a code after it was sent. They say what happened to the
+// message, not how the verification ended.
+const reports: Record<string, string> = {
+  bounced: "The recipient's mail server returned the email.",
+  complained: "The recipient marked the code as spam. Twixt will not send codes or email to this address again unless you remove it from your suppression list.",
+};
+
 export function VerificationDetail() {
   const { id = "" } = useParams();
   const { base, home } = useScope();
@@ -36,7 +49,8 @@ export function VerificationDetail() {
       // Delivery, when it happens, is its own later step.
       label: `${words(a.channel)}: ${a.delivered_at ? "sent" : a.status}`,
       tone: failed ? "fail" : skipped ? "muted" : "ok",
-      detail: [a.reason && words(a.reason), skipped ? "Not charged" : rupees(a.cost.amount)].filter(Boolean).join(" · "),
+      // A complaint comes after delivery and is its own later step.
+      detail: [a.reason && a.reason !== "complained" && (attemptReasons[a.reason] ?? words(a.reason)), skipped ? "Not charged" : rupees(a.cost.amount)].filter(Boolean).join(" · "),
     });
     if (a.delivered_at) steps.push({ at: a.delivered_at, label: `${words(a.channel)}: delivered`, tone: "ok" });
   }
@@ -46,8 +60,8 @@ export function VerificationDetail() {
     steps.push({
       at: e.created_at,
       label: words(outcome),
-      tone: outcome === "verified" ? "ok" : outcome === "failed" || outcome === "blocked" ? "fail" : "muted",
-      detail: ver.reason ? (reasons[ver.reason] ?? words(ver.reason)) : undefined,
+      tone: outcome === "verified" ? "ok" : outcome === "failed" || outcome === "blocked" || outcome in reports ? "fail" : "muted",
+      detail: reports[outcome] ?? (ver.reason ? (reasons[ver.reason] ?? words(ver.reason)) : undefined),
     });
   }
 
