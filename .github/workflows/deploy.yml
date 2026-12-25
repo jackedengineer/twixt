@@ -1,0 +1,98 @@
+name: Deploy
+
+# Puts one commit of main into production: builds its image, pushes it, and
+# asks the server to deploy it. Started by hand. To roll back, run it again
+# from the "Run workflow" menu with an earlier commit of main.
+#
+# It holds no cloud keys. The job proves to AWS which repository and
+# environment it runs in, and receives credentials that last one hour.
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: A full commit id on main to deploy. Empty deploys the newest.
+        required: false
+        type: string
+
+# One deploy at a time, and never cancel one halfway.
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    # The server is arm64; building on the same architecture needs no emulation.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    environment: production
+    permissions:
+      contents: read
+      checks: read
+      id-token: write
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      IMAGE_REPOSITORY: ${{ vars.IMAGE_REPOSITORY }}
+      SERVER_INSTANCE_ID: ${{ vars.SERVER_INSTANCE_ID }}
+      DEPLOY_COMMAND: ${{ vars.DEPLOY_COMMAND }}
+      COMMIT: ${{ inputs.commit || github.sha }}
+    steps:
+      - name: Check the commit is a full id
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::'$COMMIT' is not a full commit id"; exit 1; }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Refuse a commit that is not on main
+        run: git merge-base --is-ancestor "$COMMIT" origin/main || { echo "::error::$COMMIT is not on main"; exit 1; }
+
+      - name: Refuse a commit CI has not passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT/check-runs" --paginate \
+            --jq '[.check_runs[] | select(.conclusion == "success") | .name] | unique | join(" ")')
+          for job in test web site e2e image; do
+            case " $passed " in *" $job "*) ;; *) echo "::error::CI job '$job' has not passed on $COMMIT"; exit 1 ;; esac
+          done
+
+      - name: Check out the commit being deployed
+        run: git checkout --detach "$COMMIT"
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Build and push the image, unless this commit already has one
+        run: |
+          if aws ecr describe-images --repository-name "${IMAGE_REPOSITORY##*/}" --image-ids imageTag="$COMMIT" >/dev/null 2>&1; then
+            echo "An image for $COMMIT already exists; deploying it."
+            exit 0
+          fi
+          aws ecr get-login-password | docker login --username AWS --password-stdin "${IMAGE_REPOSITORY%%/*}"
+          docker build --build-arg VERSION="$COMMIT" -t "$IMAGE_REPOSITORY:$COMMIT" .
+          [ "$(docker run --rm "$IMAGE_REPOSITORY:$COMMIT" version)" = "$COMMIT" ]
+          docker push "$IMAGE_REPOSITORY:$COMMIT"
+
+      - name: Deploy on the server
+        run: |
+          id=$(aws ssm send-command --document-name "$DEPLOY_COMMAND" --instance-ids "$SERVER_INSTANCE_ID" \
+            --parameters "Version=$COMMIT" --comment "Deploy $COMMIT" --query Command.CommandId --output text)
+          echo "Command $id"
+          for _ in $(seq 1 180); do
+            sleep 5
+            status=$(aws ssm get-command-invocation --command-id "$id" --instance-id "$SERVER_INSTANCE_ID" \
+              --query Status --output text 2>/dev/null || echo Pending)
+            case "$status" in Pending | InProgress | Delayed) ;; *) break ;; esac
+          done
+          # The script's own output. It prints no setting and no secret.
+          aws ssm get-command-invocation --command-id "$id" --instance-id "$SERVER_INSTANCE_ID" \
+            --query '[StandardOutputContent, StandardErrorContent]' --output text
+          [ "$status" = Success ] || { echo "::error::The deploy ended as $status"; exit 1; }
