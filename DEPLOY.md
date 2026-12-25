@@ -283,9 +283,14 @@ unaffected.
 | Bounce and complaint rate | The mail provider's reputation dashboard | The provider's own warning thresholds |
 | Database | Connections, storage, CPU | Connections near the limit; storage above 80% |
 
-There is no metrics endpoint or alerting built in yet. Until there is, put
-an alarm on the load balancer's 5xx count and on `/readyz`, and ship the
-logs somewhere searchable.
+On the [single-server setup](deploy/README.md#alerts) alarms watch the
+first two, the queue, the disks and the backups, and email you. Anywhere
+else, put an alarm on the load balancer's 5xx count and on `/readyz`, and
+ship the logs somewhere searchable: the API has no metrics endpoint.
+[`deploy/host/watch.sh`](deploy/host/watch.sh) has the query for queue age.
+
+Whatever checks `/readyz` must run outside the machines it checks. A server
+cannot report its own death.
 
 ## Not automated yet
 
@@ -297,4 +302,5 @@ oversight:
 - Approving projects and adding money (operator commands above).
 - Deleting a customer's data on request, and removing old messages. There
   is no retention job; the privacy policy says so.
-- Metrics and alerting.
+- Watching the bounce and complaint rates, worker errors that repeat
+  without holding up the queue, and response times. No alarm covers these.

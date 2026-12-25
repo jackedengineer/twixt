@@ -12,6 +12,7 @@ verifying, rolling back. This page is only what is particular to this setup.
 | [`aws/server.yaml`](aws/server.yaml) | A CloudFormation template for everything in AWS |
 | [`host/deploy.sh`](host/deploy.sh) | Brings the server to one version. Shipped inside the image |
 | [`host/backup.sh`](host/backup.sh) | Copies the database to object storage, hourly |
+| [`host/watch.sh`](host/watch.sh) | Reports the worker, the backups and the disks to the alarms, every minute |
 | [`host/Caddyfile`](host/Caddyfile) | The proxy: TLS, and traffic only to a ready API |
 | [`../.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) | Builds a commit of `main` and deploys it |
 
@@ -36,7 +37,8 @@ fixed public address; a firewall open on ports 80 and 443 only; a private
 image repository; a private, versioned bucket for backups; the queue that
 carries delivery, bounce and complaint events from the mail provider; the
 sending identity for Twixt's own email; the settings that are not secrets;
-a log group; and a role that lets this repository's `production`
+a log group; alarms that email you when something is wrong, with a check of
+the API from outside the server; and a role that lets this repository's `production`
 environment deploy, using short-lived tokens instead of stored keys.
 
 There is no SSH. A shell on the server is a Session Manager session, which
@@ -50,8 +52,9 @@ ever sees them.
 ## First-time setup
 
 1. **Create the stack** from `aws/server.yaml` in the CloudFormation
-   console. It asks for a network, a public subnet and an Amazon Linux
-   2023 arm64 image id; the defaults cover the rest, except in a fork,
+   console. It asks for a network, a public subnet, an Amazon Linux 2023
+   arm64 image id and the address alerts go to, which must be
+   [confirmed once](#alerts); the defaults cover the rest, except in a fork,
    where `GitHubSubject` must name your repository. Read it with
    `gh api repos/OWNER/REPO/actions/oidc/customization/sub`. A wrong value
    shows up as the deploy workflow failing to assume its role.
@@ -115,6 +118,48 @@ leaves the other one serving.
 
 To roll back, run the workflow again and give it the previous commit.
 
+## Alerts
+
+Each of these sends one email when it starts and one when it ends. A
+problem that takes the server down can set off more than one.
+
+| Alarm | It means | First thing to do |
+|---|---|---|
+| `twixt-api-down` | `/readyz` has failed from outside for three minutes: the server, the proxy, the certificate, the DNS record, the API or the database | Open the address yourself. If a deploy just ran, roll back. Otherwise open a Session Manager shell and run `docker ps -a` |
+| `twixt-server-unhealthy` | AWS's own checks of the machine fail | A failed host is replaced by AWS within minutes. If it is not over in ten, reboot the instance |
+| `twixt-server-errors` | Three or more answers were a 5xx within five minutes | Look for level `ERROR` in the `/twixt/prod` log group. If a deploy just ran, roll back |
+| `twixt-worker-behind` | Work has waited over two minutes for the worker, or the server has stopped reporting | `docker logs --tail 50 twixt-worker`; if it is quiet, `systemctl status twixt-watch.timer` |
+| `twixt-backup-overdue` | No backup has been stored for over two hours | `journalctl -u twixt-backup -n 50` |
+| `twixt-disk-filling` | A disk is over 80% full | `df -h / /data`, then `docker system df` |
+
+**Confirm the address.** AWS emails it a link when the stack is created or
+the address changes, and sends no alert until it is confirmed. The link
+works for two days. Opening it is enough, but then anyone who holds an
+alert can end them all with its unsubscribe link. To prevent that, copy the
+value after `Token=` in the link and confirm from CloudShell instead:
+
+```bash
+topic=$(aws cloudwatch describe-alarms --alarm-names twixt-api-down --query 'MetricAlarms[0].AlarmActions[0]' --output text)
+aws sns confirm-subscription --topic-arn "$topic" --authenticate-on-unsubscribe true --token <token>
+```
+
+**Test it.** This sends an alert, and a second email when the alarm looks
+again and finds nothing wrong:
+
+```bash
+aws cloudwatch set-alarm-state --alarm-name twixt-disk-filling --state-value ALARM --state-reason "a test"
+```
+
+**Adding alerts to a stack that has none.** Deploy a version that has
+`host/watch.sh` first, then update the stack. The other way round,
+`twixt-worker-behind` fires until the deploy, because nothing reports yet.
+Rolling back to a version without that script sets it off for the same
+reason.
+
+Not covered: a failure of the whole AWS region, which would take the alarms
+with it, and a worker that stops while there is nothing for it to do, which
+shows a few minutes after there is.
+
 ## Changing a setting
 
 Change the parameter, then run the Deploy workflow for the commit already
@@ -159,5 +204,6 @@ scripts/rehearse-deploy.sh
 
 runs these same scripts on any machine with Docker, against a stand-in
 for AWS: a first deploy, a second one while requests keep arriving, a
-deploy that cannot work, and a backup restored into an empty database.
+deploy that cannot work, a backup restored into an empty database, and
+what the server reports when its worker or its database stops.
 CI runs it on every pull request.
