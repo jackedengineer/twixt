@@ -9,6 +9,12 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 
 ### Added
 
+- A complete single-server deployment in `deploy/`: a CloudFormation
+  template for the AWS side, a deploy script that migrates and then
+  replaces the API one container at a time so no request is dropped,
+  hourly database backups, and a workflow that deploys a commit of `main`
+  with short-lived credentials. CI rehearses the whole deploy on every
+  pull request.
 - Rate limits. A project may make 20 requests a second in each mode, with
   bursts of 40. Every authenticated response carries `RateLimit-Limit`,
   `RateLimit-Remaining` and `RateLimit-Reset`; over the limit the answer is

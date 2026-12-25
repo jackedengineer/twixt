@@ -1,0 +1,130 @@
+# Twixt on one server
+
+A complete production deployment that fits on one small machine: the API,
+the worker, PostgreSQL and a TLS proxy run as containers on a single AWS
+instance. It is the cheapest setup that is still safe to put customers on.
+
+[DEPLOY.md](../DEPLOY.md) is the general runbook: settings, release order,
+verifying, rolling back. This page is only what is particular to this setup.
+
+| File | What it is |
+|---|---|
+| [`aws/server.yaml`](aws/server.yaml) | A CloudFormation template for everything in AWS |
+| [`host/deploy.sh`](host/deploy.sh) | Brings the server to one version. Shipped inside the image |
+| [`host/backup.sh`](host/backup.sh) | Copies the database to object storage, hourly |
+| [`host/Caddyfile`](host/Caddyfile) | The proxy: TLS, and traffic only to a ready API |
+| [`../.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) | Builds a commit of `main` and deploys it |
+
+## What you give up
+
+Know these before choosing it over a managed database and a load balancer.
+
+- **One machine.** If it fails, Twixt is down until it is back. AWS moves
+  the server to healthy hardware by itself when the host fails; nothing
+  else is automatic.
+- **Backups are hourly.** Losing the data volume loses up to an hour of
+  writes, the wallet ledger included. A managed database with
+  point-in-time recovery loses seconds. Move the database out first when
+  that hour starts to matter: only `DATABASE_URL` changes.
+- **Deploys do not drop requests,** but a change to the proxy's own
+  configuration restarts it, which does for a second or two.
+
+## What the template creates
+
+One instance with a separate, encrypted data volume that outlives it; a
+fixed public address; a firewall open on ports 80 and 443 only; a private
+image repository; a private, versioned bucket for backups; the queue that
+carries delivery, bounce and complaint events from the mail provider; the
+sending identity for Twixt's own email; the settings that are not secrets;
+a log group; and a role that lets this repository's `production`
+environment deploy, using short-lived tokens instead of stored keys.
+
+There is no SSH. A shell on the server is a Session Manager session, which
+is logged and needs no open port.
+
+The template holds no secret and no price. The server creates the database
+password, the encryption key and the code secret on its first deploy and
+stores them, encrypted, under `/twixt/prod` in the parameter store. Nobody
+ever sees them.
+
+## First-time setup
+
+1. **Create the stack** from `aws/server.yaml` in the CloudFormation
+   console. It asks for a network, a public subnet and an Amazon Linux
+   2023 arm64 image id; the defaults cover the rest.
+2. **Add the DNS records** from the stack's outputs: an `A` record for the
+   API's address pointing at `ServerAddress`, and the three `MailDkim`
+   `CNAME` records. Do this before the first deploy: the proxy asks for its
+   certificate as soon as it starts, and that needs the address to resolve.
+3. **Add the settings the template leaves out,** as parameters under
+   `/twixt/prod/env/`, named as the variable they set. At least one
+   sign-in provider (`TWIXT_GOOGLE_CLIENT_ID` and
+   `TWIXT_GOOGLE_CLIENT_SECRET`, as `SecureString`). To switch live email
+   on: `TWIXT_EMAIL_PROVIDER`, the two prices and `TWIXT_VERIFY_FROM`.
+   [DEPLOY.md](../DEPLOY.md#settings) lists every setting.
+4. **Tell the deploy workflow where to deploy.** In the repository's
+   settings, create an environment named `production` and set these
+   variables from the stack's outputs: `AWS_REGION`, `AWS_DEPLOY_ROLE`,
+   `IMAGE_REPOSITORY`, `SERVER_INSTANCE_ID` and `DEPLOY_COMMAND`.
+5. **Run the Deploy workflow** on `main`.
+
+## Deploying and rolling back
+
+Run the **Deploy** workflow from the Actions tab. It refuses a commit that
+is not on `main` or that CI has not passed, builds the image unless that
+commit already has one, and asks the server to deploy it. On the server,
+`deploy.sh` migrates, replaces the two API containers one at a time behind
+the proxy, replaces the worker, and checks the version being served.
+
+A failed step stops the deploy where it is. A failed migration leaves the
+previous version serving; a new API container that never becomes ready
+leaves the other one serving.
+
+To roll back, run the workflow again and give it the previous commit.
+
+## Changing a setting
+
+Change the parameter, then run the Deploy workflow for the commit already
+in production. Containers read their settings when they start, so nothing
+changes until then.
+
+## Restoring the database
+
+Backups are `db/<year>/<month>/<day>/<time>.dump` in the backup bucket,
+kept for 30 days. In a Session Manager shell on the server, as root:
+
+```bash
+. /etc/twixt/host.env
+aws s3 ls --recursive "s3://$BACKUP_BUCKET/db/" | tail -5
+aws s3 cp "s3://$BACKUP_BUCKET/db/<the one you want>.dump" /data/restore.dump
+
+# Stop everything that writes.
+docker stop twixt-api-1 twixt-api-2 twixt-worker
+
+# Restore beside the live database, then swap the names. The damaged one
+# is kept as twixt_before_restore until you drop it.
+docker exec twixt-db createdb -U twixt twixt_restored
+docker exec -i twixt-db pg_restore -U twixt -d twixt_restored --no-owner --exit-on-error </data/restore.dump
+docker exec twixt-db psql -U twixt -d postgres \
+  -c 'ALTER DATABASE twixt RENAME TO twixt_before_restore' \
+  -c 'ALTER DATABASE twixt_restored RENAME TO twixt'
+
+# Start the version that was running. It migrates first if the backup is
+# older than the schema.
+/data/twixt/deploy.sh "$(docker inspect -f '{{.Config.Image}}' twixt-worker | cut -d: -f2)"
+```
+
+Anything written after the backup was taken is gone. Emails that were
+queued at that moment are sent again, so check for duplicates before
+telling customers nothing was lost.
+
+## Rehearsing
+
+```bash
+scripts/rehearse-deploy.sh
+```
+
+runs these same scripts on any machine with Docker, against a stand-in
+for AWS: a first deploy, a second one while requests keep arriving, a
+deploy that cannot work, and a backup restored into an empty database.
+CI runs it on every pull request.
