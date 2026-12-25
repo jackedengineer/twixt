@@ -41,7 +41,7 @@ Any other valid number or address is treated as delivered on the first channel.
 | `undeliverable@twixt.test` | Email bounces. |
 | `complaint@twixt.test` | Email is delivered, then marked as spam. |
 
-The two addresses work as recipients of `POST /v1/emails` too, and there the complaint shows as `email.complained`. Neither is added to your suppression list in test mode; [add one by hand](/docs/guides/email/#suppressions) to rehearse a refusal.
+The two addresses work as recipients of `POST /v1/emails` too, and there the complaint shows as `email.complained`. Neither is added to your suppression list in test mode; [add one by hand](/docs/guides/email/#suppressions) to rehearse a refusal of `POST /v1/emails`. Test verifications ignore the list.
 
 A phone number outside India is `blocked` with `country_not_allowed`, unless its country is on your project's allow-list.
 

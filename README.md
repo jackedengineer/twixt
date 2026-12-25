@@ -139,7 +139,7 @@ The full contract is in [`api/openapi.yaml`](api/openapi.yaml).
 | ✅ | Email API in test mode: send, per-recipient events, bounce explanations |
 | 🚧 | Live email: queued sending through Amazon SES, charged on acceptance, daily spend limit |
 | ✅ | Sending domains: DNS records to publish, verified automatically; live email must come from one |
-| ✅ | Delivery, bounce and complaint events for live email, per recipient |
+| ✅ | Delivery, bounce and complaint reports for live email, per recipient, and for emailed codes |
 | ✅ | Suppression list: hard bounces and complaints are added automatically and refused afterwards |
 | ✅ | Signed webhooks, retried for three days, with delivery status per event |
 | ⏳ | Webhook replay, secret rotation and failure alerts |
