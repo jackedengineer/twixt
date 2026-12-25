@@ -70,7 +70,7 @@ aws ssm get-parameters-by-path --region "$REGION" --path "$PARAMS/env" --with-de
   done >"$run/env"
 # sslmode=require: the API refuses a connection that could fall back to
 # plain text, even to a database on the same machine.
-printf 'DATABASE_URL=postgres://twixt:%s@twixt-db:5432/twixt?sslmode=require&pool_max_conns=10\n' "$db_password" >>"$run/env"
+printf 'DATABASE_URL=postgres://twixt:%s@twixt-db:5432/twixt?sslmode=require\n' "$db_password" >>"$run/env"
 printf 'POSTGRES_USER=twixt\nPOSTGRES_DB=twixt\nPOSTGRES_PASSWORD=%s\n' "$db_password" >"$run/db.env"
 grep -q '^TWIXT_ENV=' "$run/env" || die "no settings found under $PARAMS/env"
 
