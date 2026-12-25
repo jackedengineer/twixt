@@ -98,6 +98,8 @@ unpack r1 "$tmp/r1"
 "$tmp/r1/deploy.sh" r1 || fail "the first deploy failed"
 serving r1 || fail "the proxy is not serving version r1"
 curl -fsS -m 5 -o /dev/null "$url/readyz" || fail "/readyz is not 200 through the proxy"
+hsts=$(curl -fsS -m 5 -D - -o /dev/null "$url/readyz" | grep -ci '^strict-transport-security:' || true)
+[ "$hsts" = 1 ] || fail "expected one Strict-Transport-Security header through the proxy, got $hsts"
 [ "$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' twixt-api-1 | grep -c '^TWIXT_ENV=production$')" = 1 ] ||
   fail "the API is not running on production settings"
 for s in db-password env%TWIXT_SECRETS_KEYS env%TWIXT_CODE_SECRET; do
