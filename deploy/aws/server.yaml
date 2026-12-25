@@ -40,10 +40,16 @@ Parameters:
     Type: String
     Default: twixt.jacked.dev
     Description: The domain Twixt's own email, such as verification codes, is sent from.
-  GitHubRepository:
+  GitHubSubject:
     Type: String
-    Default: jackedengineer/twixt
-    Description: The repository whose "production" environment may deploy.
+    Default: repo:jackedengineer@222809195/twixt@1509847561
+    Description: >-
+      How GitHub names the repository in the identity tokens of its
+      workflows; only its "production" environment may deploy. It is the
+      sub_claim_prefix from "gh api
+      repos/OWNER/REPO/actions/oidc/customization/sub", or repo:OWNER/REPO
+      where GitHub reports no prefix. The numbers pin the repository itself,
+      so a renamed or recreated repository of the same name cannot deploy.
   GitHubProviderArn:
     Type: String
     Default: ""
@@ -485,7 +491,7 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepository}:environment:production
+                token.actions.githubusercontent.com:sub: !Sub ${GitHubSubject}:environment:production
       Policies:
         - PolicyName: twixt-deploy
           PolicyDocument:
