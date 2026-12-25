@@ -16,6 +16,11 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
   with short-lived credentials. CI rehearses the whole deploy on every
   pull request. The site and the dashboard are published by
   Cloudflare Pages from `main`.
+- Alerts for the single-server deployment. An email goes out within
+  minutes when the API stops answering from outside, answers with a burst
+  of `5xx`, or when the worker falls behind, backups stop, a disk fills or
+  the machine fails, and again when it is over. The template now asks for
+  the address to send them to.
 - Rate limits. A project may make 20 requests a second in each mode, with
   bursts of 40. Every authenticated response carries `RateLimit-Limit`,
   `RateLimit-Remaining` and `RateLimit-Reset`; over the limit the answer is
