@@ -51,7 +51,10 @@ ever sees them.
 
 1. **Create the stack** from `aws/server.yaml` in the CloudFormation
    console. It asks for a network, a public subnet and an Amazon Linux
-   2023 arm64 image id; the defaults cover the rest.
+   2023 arm64 image id; the defaults cover the rest, except in a fork,
+   where `GitHubSubject` must name your repository. Read it with
+   `gh api repos/OWNER/REPO/actions/oidc/customization/sub`. A wrong value
+   shows up as the deploy workflow failing to assume its role.
 2. **Add the DNS records** from the stack's outputs: an `A` record for the
    API's address pointing at `ServerAddress`, and the three `MailDkim`
    `CNAME` records. Do this before the first deploy: the proxy asks for its
