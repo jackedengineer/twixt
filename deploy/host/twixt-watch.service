@@ -1,0 +1,9 @@
+[Unit]
+Description=Report the health of Twixt to CloudWatch
+ConditionPathExists=/data/twixt/watch.sh
+
+[Service]
+Type=oneshot
+ExecStart=/data/twixt/watch.sh
+# One that hangs must not stop the next from running.
+TimeoutStartSec=50
