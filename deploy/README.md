@@ -129,7 +129,7 @@ problem that takes the server down can set off more than one.
 | `twixt-api-down` | `/readyz` has failed from outside for three minutes: the server, the proxy, the certificate, the DNS record, the API or the database | Open the address yourself. If a deploy just ran, roll back. Otherwise open a Session Manager shell and run `docker ps -a` |
 | `twixt-server-unhealthy` | AWS's own checks of the machine fail | A failed host is replaced by AWS within minutes. If it is not over in ten, reboot the instance |
 | `twixt-server-errors` | Three or more answers were a 5xx within five minutes | Look for level `ERROR` in the `/twixt/prod` log group. If a deploy just ran, roll back |
-| `twixt-worker-behind` | Work has waited over two minutes for the worker, or the server has stopped reporting | `docker logs --tail 50 twixt-worker`; if it is quiet, `systemctl status twixt-watch.timer` |
+| `twixt-worker-behind` | Work has waited over two minutes for the worker, for five minutes running; or the server has stopped reporting, which takes about ten minutes to show | `docker logs --tail 50 twixt-worker`; if it is quiet, `systemctl status twixt-watch.timer` |
 | `twixt-backup-overdue` | No backup has been stored for over two hours | `journalctl -u twixt-backup -n 50` |
 | `twixt-disk-filling` | A disk is over 80% full | `df -h / /data`, then `docker system df` |
 
@@ -150,6 +150,20 @@ again and finds nothing wrong:
 ```bash
 aws cloudwatch set-alarm-state --alarm-name twixt-disk-filling --state-value ALARM --state-reason "a test"
 ```
+
+A new AWS account cannot open CloudShell until AWS has verified it, which
+can take two days. Until then, stop the reports instead, from Run Command,
+with a line that starts them again on its own:
+
+```bash
+systemctl stop twixt-watch.timer; sleep 1200; systemctl start twixt-watch.timer
+```
+
+`twixt-worker-behind` fires about ten minutes in, because CloudWatch waits
+longer than the alarm's five minutes before it counts silence as a failure.
+A pause of seven minutes does not set it off. It ends within two minutes of
+the reports resuming. `twixt-backup-overdue` shows "Insufficient data"
+meanwhile and sends nothing.
 
 **Adding alerts to a stack that has none.** Deploy a version that has
 `host/watch.sh` first, then update the stack. The other way round,
