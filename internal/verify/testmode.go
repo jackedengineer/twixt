@@ -41,6 +41,7 @@ const (
 	reasonBounced            = "bounced"
 	reasonBouncedTemporarily = "bounced_temporarily"
 	reasonComplained         = "complained"
+	reasonSuppressed         = "recipient_suppressed"
 )
 
 // simulate decides what happens to one message in test mode.
