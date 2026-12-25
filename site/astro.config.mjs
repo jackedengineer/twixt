@@ -5,7 +5,7 @@ import starlightOpenAPI, { openAPISidebarGroups } from "starlight-openapi";
 // The public site: a landing page at /, guides under /docs, and an API
 // reference generated from the same contract the server is tested against.
 export default defineConfig({
-  site: process.env.SITE_URL ?? "https://twixt.in",
+  site: process.env.SITE_URL ?? "https://twixt.jacked.dev",
   integrations: [
     starlight({
       title: "Twixt",

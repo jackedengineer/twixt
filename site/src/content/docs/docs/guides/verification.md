@@ -12,7 +12,7 @@ Live verifications send by email only. SMS and WhatsApp are simulated in test mo
 ## Start a verification
 
 ```bash
-curl https://api.twixt.in/v1/verifications \
+curl https://api.twixt.jacked.dev/v1/verifications \
   -H "Authorization: Bearer $TWIXT_API_KEY" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: 6f1c2a9e-3b7d-4e0a-9c55-0d8e2b1f7a43" \
@@ -95,7 +95,7 @@ If you supply both, the code may reach the user by email. Then only the email is
 ## Check a code
 
 ```bash
-curl https://api.twixt.in/v1/verifications/ver_7k2m9q4x8r1t5w3y6z0b2c4d/check \
+curl https://api.twixt.jacked.dev/v1/verifications/ver_7k2m9q4x8r1t5w3y6z0b2c4d/check \
   -H "Authorization: Bearer $TWIXT_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"code": "123456"}'
@@ -167,7 +167,7 @@ There are two ways to send the code again. Both send the same code, and neither 
 **Call resend.** Use this to choose a channel, or to get an error when a resend is not allowed:
 
 ```bash
-curl https://api.twixt.in/v1/verifications/ver_7k2m9q4x8r1t5w3y6z0b2c4d/resend \
+curl https://api.twixt.jacked.dev/v1/verifications/ver_7k2m9q4x8r1t5w3y6z0b2c4d/resend \
   -H "Authorization: Bearer $TWIXT_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"channel": "sms"}'
@@ -189,7 +189,7 @@ The response is `200` with the verification, including the new attempt (shortene
 ## Cancel
 
 ```bash
-curl -X POST https://api.twixt.in/v1/verifications/ver_7k2m9q4x8r1t5w3y6z0b2c4d/cancel \
+curl -X POST https://api.twixt.jacked.dev/v1/verifications/ver_7k2m9q4x8r1t5w3y6z0b2c4d/cancel \
   -H "Authorization: Bearer $TWIXT_API_KEY"
 ```
 

@@ -1,7 +1,7 @@
 // Checks the built site against two promises:
 //
 //   1. Every error code the API can return has a page. Each error body
-//      carries doc_url = https://twixt.in/docs/errors/<code>, so a missing
+//      carries doc_url = https://twixt.jacked.dev/docs/errors/<code>, so a missing
 //      page is a dead link in a customer's logs.
 //   2. No page links to a path on this site that does not exist.
 //

@@ -156,11 +156,11 @@ func Load() (Config, error) {
 	}
 	if u, err := url.Parse(cfg.DashboardOrigin); cfg.DashboardOrigin == "" || err != nil || u.Host == "" || u.Path != "" ||
 		(u.Scheme != "https" && cfg.Env != Development) {
-		errs = append(errs, errors.New("TWIXT_DASHBOARD_ORIGIN must be the dashboard's origin, such as https://app.twixt.in, with no path"))
+		errs = append(errs, errors.New("TWIXT_DASHBOARD_ORIGIN must be the dashboard's origin, such as https://app.twixt.jacked.dev, with no path"))
 	}
 	if u, err := url.Parse(cfg.PublicURL); cfg.PublicURL == "" || err != nil || u.Host == "" || u.Path != "" ||
 		(u.Scheme != "https" && cfg.Env != Development) {
-		errs = append(errs, errors.New("TWIXT_PUBLIC_URL must be this API's public address, such as https://api.twixt.in, with no path"))
+		errs = append(errs, errors.New("TWIXT_PUBLIC_URL must be this API's public address, such as https://api.twixt.jacked.dev, with no path"))
 	}
 	for name, c := range map[string]OAuthClient{"GOOGLE": cfg.Google, "GITHUB": cfg.GitHub} {
 		if (c.ID == "") != (c.Secret == "") {

@@ -45,6 +45,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 
 ### Changed
 
+- Twixt is served from `twixt.jacked.dev`: the site there, the API at
+  `api.twixt.jacked.dev` and the dashboard at `app.twixt.jacked.dev`. The
+  docs, the contract and every error's `doc_url` now use those addresses.
 - An error response no longer uses up an `Idempotency-Key`. Only a request
   that succeeded is remembered; after any `4xx` or `5xx` the same key runs
   the request afresh. Before, a refusal such as `insufficient_balance` was

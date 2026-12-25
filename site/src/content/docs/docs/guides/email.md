@@ -8,7 +8,7 @@ Send one transactional email with `POST /v1/emails` and follow what happened to 
 ## Send an email
 
 ```bash
-curl https://api.twixt.in/v1/emails \
+curl https://api.twixt.jacked.dev/v1/emails \
   -H "Authorization: Bearer $TWIXT_API_KEY" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: 0b8f6a52-94c1-4f0e-8a37-2f6d1c9e7b10" \
@@ -93,7 +93,7 @@ In test mode you can send from any address, and you can rehearse the steps below
 ### 1. Add the domain
 
 ```bash
-curl https://api.twixt.in/v1/domains \
+curl https://api.twixt.jacked.dev/v1/domains \
   -H "Authorization: Bearer $TWIXT_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"name": "acme.example"}'
@@ -128,7 +128,7 @@ With a live key, add every record in `dns_records` at your DNS host, exactly as 
 Twixt checks pending domains about once a minute and records a `domain.verified` event when it finds the records. To check now:
 
 ```bash
-curl -X POST https://api.twixt.in/v1/domains/dom_5c9f2k7m1q4t8w3y6b0d2g5j/verify \
+curl -X POST https://api.twixt.jacked.dev/v1/domains/dom_5c9f2k7m1q4t8w3y6b0d2g5j/verify \
   -H "Authorization: Bearer $TWIXT_API_KEY"
 ```
 
@@ -190,7 +190,7 @@ A suppressed address cannot be emailed by the project. If any recipient is suppr
 In live mode Twixt adds addresses by itself after a permanent bounce or a complaint. Test mode does not, so add one by hand to rehearse the refusal:
 
 ```bash
-curl https://api.twixt.in/v1/suppressions \
+curl https://api.twixt.jacked.dev/v1/suppressions \
   -H "Authorization: Bearer $TWIXT_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"email": "asha@example.com"}'

@@ -38,7 +38,7 @@ Other limits have their own errors:
 A network failure can leave you unsure whether a request ran. Send an `Idempotency-Key` header with a `POST`, and you can retry it without doing the work twice.
 
 ```bash
-curl https://api.twixt.in/v1/verifications \
+curl https://api.twixt.jacked.dev/v1/verifications \
   -H "Authorization: Bearer $TWIXT_API_KEY" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: 6f1c2a9e-3b7d-4e0a-9c55-0d8e2b1f7a43" \
@@ -99,7 +99,7 @@ Lists are newest first.
 | `starting_after` | The `id` of the last item on the previous page. |
 
 ```bash
-curl "https://api.twixt.in/v1/verifications?limit=2&starting_after=ver_7k2m9q4x8r1t5w3y6z0b2c4d" \
+curl "https://api.twixt.jacked.dev/v1/verifications?limit=2&starting_after=ver_7k2m9q4x8r1t5w3y6z0b2c4d" \
   -H "Authorization: Bearer $TWIXT_API_KEY"
 ```
 

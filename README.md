@@ -35,7 +35,7 @@ Twixt is built around three ideas:
 ## A quick look
 
 ```bash
-curl https://api.twixt.in/v1/whoami \
+curl https://api.twixt.jacked.dev/v1/whoami \
   -H "Authorization: Bearer sk_test_..."
 ```
 
@@ -53,13 +53,13 @@ Verify a phone number in two calls. In test mode nothing is sent and the
 code is always `123456`:
 
 ```bash
-curl https://api.twixt.in/v1/verifications \
+curl https://api.twixt.jacked.dev/v1/verifications \
   -H "Authorization: Bearer sk_test_..." \
   -d '{"to": {"phone_number": "+919876543210"}}'
 ```
 
 ```bash
-curl https://api.twixt.in/v1/verifications/ver_.../check \
+curl https://api.twixt.jacked.dev/v1/verifications/ver_.../check \
   -H "Authorization: Bearer sk_test_..." \
   -d '{"code": "123456"}'
 ```
@@ -93,7 +93,7 @@ Every failure, on every endpoint, has the same shape:
     "code": "missing_api_key",
     "message": "No API key was provided.",
     "suggestion": "Send your key in the Authorization header: 'Authorization: Bearer sk_test_...'.",
-    "doc_url": "https://twixt.in/docs/errors/missing_api_key",
+    "doc_url": "https://twixt.jacked.dev/docs/errors/missing_api_key",
     "request_id": "req_xg3k82w5rmf5jr1f941n4svf"
   }
 }

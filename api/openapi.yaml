@@ -150,7 +150,7 @@ info:
     codes for number after number at your expense. Without `ip_address`
     this limit cannot apply.
 servers:
-  - url: https://api.twixt.in
+  - url: https://api.twixt.jacked.dev
 security:
   - secretKey: []
 paths:
@@ -700,7 +700,7 @@ paths:
                   code: webhook_endpoint_limit_reached
                   message: This project already has the maximum of 10 webhook endpoints in this mode.
                   suggestion: Delete an endpoint you no longer use with DELETE /v1/webhook_endpoints/{id}, or send several event types to one endpoint.
-                  doc_url: https://twixt.in/docs/errors/webhook_endpoint_limit_reached
+                  doc_url: https://twixt.jacked.dev/docs/errors/webhook_endpoint_limit_reached
                   request_id: req_xg3k82w5rmf5jr1f941n4svf
         "422": { $ref: "#/components/responses/IdempotencyKeyReused" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
@@ -987,7 +987,7 @@ paths:
                   message: No suppression with this id exists in this project and mode.
                   param: id
                   suggestion: Find it with GET /v1/suppressions?email=the-address. Test and live mode have separate suppressions.
-                  doc_url: https://twixt.in/docs/errors/suppression_not_found
+                  doc_url: https://twixt.jacked.dev/docs/errors/suppression_not_found
   /v1/events:
     get:
       operationId: listEvents
@@ -1196,7 +1196,7 @@ components:
               message: A request with this Idempotency-Key is still being processed.
               param: Idempotency-Key
               suggestion: Wait a moment and retry with the same key; you will receive the original response.
-              doc_url: https://twixt.in/docs/errors/idempotency_request_in_progress
+              doc_url: https://twixt.jacked.dev/docs/errors/idempotency_request_in_progress
               request_id: req_xg3k82w5rmf5jr1f941n4svf
     IdempotencyKeyReused:
       description: The key was already used with a different request.
@@ -1210,7 +1210,7 @@ components:
               message: This Idempotency-Key was already used with a different request.
               param: Idempotency-Key
               suggestion: Generate a new key for a new operation. Reuse a key only to retry the exact same request.
-              doc_url: https://twixt.in/docs/errors/idempotency_key_reused
+              doc_url: https://twixt.jacked.dev/docs/errors/idempotency_key_reused
               request_id: req_xg3k82w5rmf5jr1f941n4svf
     InvalidRequest:
       description: |
@@ -1228,7 +1228,7 @@ components:
               message: The phone number is not a valid number.
               param: to.phone_number
               suggestion: "Send the number in E.164 format: a plus sign, the country code, then the number, for example +919876543210."
-              doc_url: https://twixt.in/docs/errors/invalid_phone_number
+              doc_url: https://twixt.jacked.dev/docs/errors/invalid_phone_number
               request_id: req_xg3k82w5rmf5jr1f941n4svf
     VerificationNotFound:
       description: No such verification in this project and mode.
@@ -1242,7 +1242,7 @@ components:
               message: No verification with this id exists in this project and mode.
               param: id
               suggestion: Check the id, and that you are using a key for the same project and the same mode (test or live) that created it.
-              doc_url: https://twixt.in/docs/errors/verification_not_found
+              doc_url: https://twixt.jacked.dev/docs/errors/verification_not_found
               request_id: req_xg3k82w5rmf5jr1f941n4svf
     VerificationNotPending:
       description: The verification has already ended.
@@ -1255,7 +1255,7 @@ components:
               code: verification_not_pending
               message: This verification has already ended, so it cannot be changed.
               suggestion: Read the verification to see its status, or create a new one.
-              doc_url: https://twixt.in/docs/errors/verification_not_pending
+              doc_url: https://twixt.jacked.dev/docs/errors/verification_not_pending
               request_id: req_xg3k82w5rmf5jr1f941n4svf
     LiveNotAllowed:
       description: |
@@ -1272,7 +1272,7 @@ components:
               code: project_not_live
               message: This project is not approved for live sending yet.
               suggestion: Keep building with a test key (sk_test_...). Twixt approves each project for live sending; the live field of GET /v1/balance shows whether yours is approved.
-              doc_url: https://twixt.in/docs/errors/project_not_live
+              doc_url: https://twixt.jacked.dev/docs/errors/project_not_live
               request_id: req_xg3k82w5rmf5jr1f941n4svf
     InsufficientBalance:
       description: The wallet cannot cover this message. Nothing was stored or sent.
@@ -1285,7 +1285,7 @@ components:
               code: insufficient_balance
               message: The wallet balance does not cover this message.
               suggestion: Add money to the wallet, then send the same request again; the same Idempotency-Key can be reused. GET /v1/balance shows what is available.
-              doc_url: https://twixt.in/docs/errors/insufficient_balance
+              doc_url: https://twixt.jacked.dev/docs/errors/insufficient_balance
               request_id: req_xg3k82w5rmf5jr1f941n4svf
     SpendLimitReached:
       description: |
@@ -1302,7 +1302,7 @@ components:
               code: daily_spend_limit_reached
               message: This message would take today's live spend over the project's daily limit.
               suggestion: The limit resets at midnight India time. If this traffic is expected, ask Twixt to raise the limit; if not, check for abuse of your sign-up or sending flow.
-              doc_url: https://twixt.in/docs/errors/daily_spend_limit_reached
+              doc_url: https://twixt.jacked.dev/docs/errors/daily_spend_limit_reached
               request_id: req_xg3k82w5rmf5jr1f941n4svf
     TooManyRequests:
       description: The project is making requests too fast. Nothing was done.
@@ -1319,7 +1319,7 @@ components:
               code: rate_limit_exceeded
               message: This project is making requests too fast.
               suggestion: Wait for the number of seconds in the Retry-After header, then retry. Use the same Idempotency-Key; it was not used up. The RateLimit-Remaining header on every response shows how close you are.
-              doc_url: https://twixt.in/docs/errors/rate_limit_exceeded
+              doc_url: https://twixt.jacked.dev/docs/errors/rate_limit_exceeded
               request_id: req_xg3k82w5rmf5jr1f941n4svf
     RateLimited:
       description: |
@@ -1341,7 +1341,7 @@ components:
               code: resend_too_soon
               message: A code was sent to this recipient a moment ago.
               suggestion: Wait until the verification's resend_available_at, or the Retry-After header, then try again.
-              doc_url: https://twixt.in/docs/errors/resend_too_soon
+              doc_url: https://twixt.jacked.dev/docs/errors/resend_too_soon
               request_id: req_xg3k82w5rmf5jr1f941n4svf
     EmailNotFound:
       description: No such email in this project and mode.
@@ -1355,7 +1355,7 @@ components:
               message: No email with this id exists in this project and mode.
               param: id
               suggestion: Check the id, and that you are using a key for the same project and the same mode (test or live) that sent it.
-              doc_url: https://twixt.in/docs/errors/email_not_found
+              doc_url: https://twixt.jacked.dev/docs/errors/email_not_found
               request_id: req_xg3k82w5rmf5jr1f941n4svf
     DomainNotFound:
       description: No such domain in this project and mode.
@@ -1369,7 +1369,7 @@ components:
               message: No domain with this id exists in this project and mode.
               param: id
               suggestion: List your domains with GET /v1/domains. Test and live mode have separate domains.
-              doc_url: https://twixt.in/docs/errors/domain_not_found
+              doc_url: https://twixt.jacked.dev/docs/errors/domain_not_found
     DomainTaken:
       description: Another project is using this domain.
       content:
@@ -1382,7 +1382,7 @@ components:
               message: This domain is registered to another project.
               param: name
               suggestion: A domain can belong to one project. Delete it from the other project first, or use a subdomain such as mail.acme.example. If you do not recognise the other project, contact support.
-              doc_url: https://twixt.in/docs/errors/domain_taken
+              doc_url: https://twixt.jacked.dev/docs/errors/domain_taken
     WebhookEndpointNotFound:
       description: No such endpoint in this project and mode.
       content:
@@ -1395,7 +1395,7 @@ components:
               message: No webhook endpoint with this id exists in this project and mode.
               param: id
               suggestion: List your endpoints with GET /v1/webhook_endpoints. Test and live mode have separate endpoints.
-              doc_url: https://twixt.in/docs/errors/webhook_endpoint_not_found
+              doc_url: https://twixt.jacked.dev/docs/errors/webhook_endpoint_not_found
               request_id: req_2x4z6b8d0f2h4k6m8p0r2t4v
     EventNotFound:
       description: No such event in this project and mode.
@@ -1409,7 +1409,7 @@ components:
               message: No event with this id exists in this project and mode.
               param: id
               suggestion: Check the id, and that you are using a key for the same project and mode.
-              doc_url: https://twixt.in/docs/errors/event_not_found
+              doc_url: https://twixt.jacked.dev/docs/errors/event_not_found
               request_id: req_2x4z6b8d0f2h4k6m8p0r2t4v
     Unauthorized:
       description: The key is missing, invalid or revoked.
@@ -1422,7 +1422,7 @@ components:
               code: missing_api_key
               message: No API key was provided.
               suggestion: "Send your key in the Authorization header: 'Authorization: Bearer sk_test_...'."
-              doc_url: https://twixt.in/docs/errors/missing_api_key
+              doc_url: https://twixt.jacked.dev/docs/errors/missing_api_key
               request_id: req_xg3k82w5rmf5jr1f941n4svf
   schemas:
     Status:

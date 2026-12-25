@@ -61,7 +61,7 @@ You do not need a domain to send test email.
 Send to a number whose SMS fails, with an email as the second channel:
 
 ```bash
-curl https://api.twixt.in/v1/verifications \
+curl https://api.twixt.jacked.dev/v1/verifications \
   -H "Authorization: Bearer $TWIXT_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"to": {"phone_number": "+910000000001", "email": "asha@example.com"}}'
@@ -85,7 +85,7 @@ The response, shortened, shows the failed SMS and then the email:
 The code went by email, so check `876543`:
 
 ```bash
-curl https://api.twixt.in/v1/verifications/ver_7k2m9q4x8r1t5w3y6z0b2c4d/check \
+curl https://api.twixt.jacked.dev/v1/verifications/ver_7k2m9q4x8r1t5w3y6z0b2c4d/check \
   -H "Authorization: Bearer $TWIXT_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"code": "876543"}'

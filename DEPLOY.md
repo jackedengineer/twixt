@@ -11,17 +11,17 @@ PostgreSQL and a static site will do.
 
 | Piece | What it is | Where it runs | Address (example) |
 |---|---|---|---|
-| API | `twixt api`, from the container image | Container host, behind a TLS load balancer | `https://api.twixt.in` |
+| API | `twixt api`, from the container image | Container host, behind a TLS load balancer | `https://api.twixt.jacked.dev` |
 | Worker | `twixt worker`, same image | Container host, no inbound traffic | none |
 | Database | PostgreSQL 17 | Managed database, private network | none |
-| Dashboard | `web/dist`, static files | Static host | `https://app.twixt.in` |
-| Site and docs | `site/dist`, static files | Static host | `https://twixt.in` |
+| Dashboard | `web/dist`, static files | Static host | `https://app.twixt.jacked.dev` |
+| Site and docs | `site/dist`, static files | Static host | `https://twixt.jacked.dev` |
 
 - The API and the worker are the same image with a different command. Run
   at least one of each. More than one of either is safe: two workers
   never claim the same message.
 - The dashboard and the API must share a parent domain, as
-  `app.twixt.in` and `api.twixt.in` do. The sign-in cookie is not sent
+  `app.twixt.jacked.dev` and `api.twixt.jacked.dev` do. The sign-in cookie is not sent
   between unrelated domains.
 - Nothing but the load balancer needs to reach the API, and nothing needs
   to reach the worker or the database from outside.
@@ -88,8 +88,8 @@ mode works fully without it.
 Create an OAuth app at Google, GitHub, or both. The callback addresses are:
 
 ```
-https://api.twixt.in/dashboard/auth/google/callback
-https://api.twixt.in/dashboard/auth/github/callback
+https://api.twixt.jacked.dev/dashboard/auth/google/callback
+https://api.twixt.jacked.dev/dashboard/auth/github/callback
 ```
 
 Each asks only for name and email. The API refuses to start in production
@@ -117,8 +117,8 @@ The API and the worker read the same variables. Give both the same values.
 | `TWIXT_ENV` | `production` |
 | `DATABASE_URL` | The TLS connection string. Secret. |
 | `TWIXT_HTTP_ADDR` | `:8080` (API only) |
-| `TWIXT_PUBLIC_URL` | `https://api.twixt.in` |
-| `TWIXT_DASHBOARD_ORIGIN` | `https://app.twixt.in` |
+| `TWIXT_PUBLIC_URL` | `https://api.twixt.jacked.dev` |
+| `TWIXT_DASHBOARD_ORIGIN` | `https://app.twixt.jacked.dev` |
 | `TWIXT_TRUSTED_PROXIES` | The number of your own proxies in front of the API: `1` behind one load balancer. A wrong value either rate-limits the load balancer as one caller or lets callers forge their address. |
 | `TWIXT_SECRETS_KEYS` | Secret. |
 | `TWIXT_GOOGLE_CLIENT_ID`, `TWIXT_GOOGLE_CLIENT_SECRET` | From the Google OAuth app. Secret. |
@@ -127,7 +127,7 @@ The API and the worker read the same variables. Give both the same values.
 | `AWS_REGION` | The SES region |
 | `TWIXT_EMAIL_PRICE` | Rupees per email recipient. No default, on purpose. |
 | `TWIXT_VERIFY_EMAIL_PRICE` | Rupees per emailed code. No default. |
-| `TWIXT_VERIFY_FROM` | Such as `Twixt <verify@twixt.in>` |
+| `TWIXT_VERIFY_FROM` | Such as `Twixt <verify@twixt.jacked.dev>` |
 | `TWIXT_CODE_SECRET` | Secret. |
 | `TWIXT_SES_CONFIGURATION_SET` | The configuration set's name |
 | `TWIXT_SES_EVENTS_QUEUE_URL` | The SQS queue's URL |
@@ -162,7 +162,7 @@ cd web && pnpm install --frozen-lockfile
 ```
 
 ```bash
-VITE_API_URL=https://api.twixt.in VITE_PUBLIC_API_URL=https://api.twixt.in pnpm build
+VITE_API_URL=https://api.twixt.jacked.dev VITE_PUBLIC_API_URL=https://api.twixt.jacked.dev pnpm build
 ```
 
 Publish `web/dist`. The build writes `_headers` (a strict content security
@@ -176,7 +176,7 @@ cd site && pnpm install --frozen-lockfile
 ```
 
 ```bash
-SITE_URL=https://twixt.in PUBLIC_API_URL=https://api.twixt.in PUBLIC_DASHBOARD_URL=https://app.twixt.in pnpm build
+SITE_URL=https://twixt.jacked.dev PUBLIC_API_URL=https://api.twixt.jacked.dev PUBLIC_DASHBOARD_URL=https://app.twixt.jacked.dev pnpm build
 ```
 
 ```bash
@@ -190,13 +190,13 @@ values that complete them.
 ## Verifying a release
 
 ```bash
-curl -s https://api.twixt.in/healthz
+curl -s https://api.twixt.jacked.dev/healthz
 ```
 
 The `version` in the answer must be the commit you deployed.
 
 ```bash
-curl -s -o /dev/null -w "%{http_code}\n" https://api.twixt.in/readyz
+curl -s -o /dev/null -w "%{http_code}\n" https://api.twixt.jacked.dev/readyz
 ```
 
 Must print `200`. Then, by hand:

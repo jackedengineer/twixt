@@ -35,7 +35,7 @@ Verification codes do not need a sending domain. Twixt sends them from its own a
 Read where your project stands with any key, test or live:
 
 ```bash
-curl https://api.twixt.in/v1/balance \
+curl https://api.twixt.jacked.dev/v1/balance \
   -H "Authorization: Bearer $TWIXT_API_KEY"
 ```
 

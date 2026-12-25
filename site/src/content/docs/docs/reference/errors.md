@@ -13,7 +13,7 @@ Every response that is not `2xx` from the API has the same body. Branch on `code
     "message": "The phone number is not a valid number.",
     "param": "to.phone_number",
     "suggestion": "Send the number in E.164 format: a plus sign, the country code, then the number, for example +919876543210.",
-    "doc_url": "https://twixt.in/docs/errors/invalid_phone_number",
+    "doc_url": "https://twixt.jacked.dev/docs/errors/invalid_phone_number",
     "request_id": "req_xg3k82w5rmf5jr1f941n4svf"
   }
 }
