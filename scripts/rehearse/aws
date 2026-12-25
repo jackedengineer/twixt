@@ -25,10 +25,26 @@ case "$1 $2" in
     case "$name" in "$path"/*) printf '%s\t%s\n' "$name" "$(cat "$f")" ;; esac
   done ;;
 "s3 cp")
-  src='' dst=''
-  for a in "$@"; do case "$a" in s3://*) dst=$a ;; /*) src=$a ;; esac; done
-  mkdir -p "$(dirname "$dir/bucket/${dst#s3://}")"
-  cp "$src" "$dir/bucket/${dst#s3://}" ;;
+  # A file up, or an object down to standard output.
+  paths=()
+  for a in "${@:3}"; do case "$a" in s3://* | /* | -) paths+=("$a") ;; esac; done
+  case "${paths[0]} ${paths[1]}" in
+  "s3://"*" -") cat "$dir/bucket/${paths[0]#s3://}" ;;
+  "/"*" s3://"*)
+    mkdir -p "$(dirname "$dir/bucket/${paths[1]#s3://}")"
+    cp "${paths[0]}" "$dir/bucket/${paths[1]#s3://}" ;;
+  *) echo "fake aws: not understood: $*" >&2; exit 2 ;;
+  esac ;;
+"s3 ls")
+  # Only as: s3 ls --recursive s3://bucket/prefix/
+  has --recursive "$@" || { echo "fake aws: not understood: $*" >&2; exit 2; }
+  for a in "$@"; do case "$a" in s3://*) path=${a#s3://} ;; esac; done
+  path=${path%/}
+  bucket=${path%%/*}
+  [ -d "$dir/bucket/$path" ] || exit 1 # like the real one, when nothing matches
+  find "$dir/bucket/$path" -type f | sort | while read -r f; do
+    printf '2026-01-01 00:00:00 %10d %s\n' "$(wc -c <"$f")" "${f#"$dir/bucket/$bucket/"}"
+  done ;;
 "cloudwatch put-metric-data")
   # The newest report replaces the one before it.
   for a in "$@"; do case "$a" in MetricName=*) echo "$a" ;; esac; done >"$dir/metrics" ;;

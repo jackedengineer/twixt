@@ -9,6 +9,8 @@
 #     without restarting the database or changing a secret;
 #   - a deploy that cannot work leaves the previous version serving;
 #   - a backup is written and restores into an empty database;
+#   - the restore drill passes on that backup, fails on one that is empty,
+#     damaged or incomplete, and leaves nothing behind either way;
 #   - the server reports its own health, and a worker that has stopped shows.
 #
 #   scripts/rehearse-deploy.sh
@@ -39,7 +41,7 @@ done
 tmp=$(mktemp -d)
 cleanup() {
   kill "${watcher:-}" 2>/dev/null || true
-  docker rm -f "${containers[@]}" >/dev/null 2>&1 || true
+  docker rm -f -v "${containers[@]}" twixt-restore-drill >/dev/null 2>&1 || true
   docker volume rm "${volumes[@]}" >/dev/null 2>&1 || true
   docker network rm twixt >/dev/null 2>&1 || true
   docker rmi twixt-rehearsal:r1 twixt-rehearsal:r2 >/dev/null 2>&1 || true
@@ -138,6 +140,21 @@ grep -q "FAILED: the migration failed" "$tmp/bad.log" || fail "the failed deploy
 serving r2 || fail "version r2 stopped serving after a failed deploy"
 
 step "A backup is written and restores"
+# Something worth backing up. An hour old, because the drill compares only
+# what was settled before the dump began.
+docker exec -i twixt-db psql -q -U twixt -d twixt -v ON_ERROR_STOP=1 <<'END' || fail "the sample data was refused"
+BEGIN;
+INSERT INTO organizations (id, name, created_at) VALUES ('org_drill', 'Drill', now() - interval '1 hour');
+INSERT INTO projects (id, organization_id, name, created_at) VALUES ('proj_drill', 'org_drill', 'Drill', now() - interval '1 hour');
+INSERT INTO users (id, email, created_at) VALUES ('user_drill', 'canary@rehearsal.example', now() - interval '1 hour');
+INSERT INTO ledger_accounts (id, project_id, kind) VALUES ('acct_drill', 'proj_drill', 'wallet');
+INSERT INTO ledger_transactions (id, project_id, kind, reference, created_at)
+  VALUES ('ltxn_drill', 'proj_drill', 'top_up', 'drill', now() - interval '1 hour');
+INSERT INTO ledger_entries (transaction_id, account_id, amount_micros, created_at) VALUES
+  ('ltxn_drill', 'acct_drill', 5000000, now() - interval '1 hour'),
+  ('ltxn_drill', 'acct_platform_funding', -5000000, now() - interval '1 hour');
+COMMIT;
+END
 "$tmp/r2/backup.sh" || fail "the backup failed"
 dump=$(find "$tmp/bucket/rehearsal/db" -name '*.dump' | head -1)
 [ -s "$dump" ] || fail "no dump reached the bucket"
@@ -146,6 +163,48 @@ docker exec -i twixt-db pg_restore -U twixt -d restored --no-owner --exit-on-err
 count() { docker exec twixt-db psql -U twixt -d "$1" -Atc "select count(*) from information_schema.tables where table_schema = 'public'"; }
 [ "$(count restored)" -gt 0 ] && [ "$(count restored)" = "$(count twixt)" ] ||
   fail "the restored database has $(count restored) tables, the original $(count twixt)"
+
+step "The restore drill passes on a good backup"
+databases() { docker exec twixt-db psql -U twixt -d twixt -Atc 'select datname from pg_database order by 1'; }
+machine() { docker volume ls -q | sort; databases; docker inspect -f '{{.Id}} {{.State.StartedAt}}' twixt-db; }
+machine_before=$(machine)
+# Runs the drill and checks what must hold whatever it finds.
+drill() { # PASS or FAIL, what its last line must say
+  local code=0
+  "$tmp/r2/restore-drill.sh" >"$tmp/drill.log" 2>&1 || code=$?
+  cat "$tmp/drill.log"
+  grep -qE "^restore drill: $1: .*$2" <<<"$(tail -1 "$tmp/drill.log")" || fail "the drill's last line is not $1 with '$2'"
+  if [ "$1" = PASS ]; then [ "$code" = 0 ]; else [ "$code" != 0 ]; fi || fail "the drill said $1 and exited $code"
+  ! grep -qi canary "$tmp/drill.log" || fail "the drill printed the contents of a row"
+  ! docker container inspect twixt-restore-drill >/dev/null 2>&1 || fail "the drill left its container behind"
+  [ "$(machine)" = "$machine_before" ] || fail "the drill left a volume behind or touched the live database"
+}
+drill PASS "ledger balanced"
+
+step "The restore drill fails on a backup that cannot be trusted"
+DRILL_MAX_AGE_MINUTES=0 drill FAIL "do not rely on it: age"
+
+# Each of these is the newest backup while it is there.
+bad=$tmp/bucket/rehearsal/db/9999/12/31/235959.dump
+mkdir -p "$(dirname "$bad")"
+: >"$bad"
+drill FAIL "is empty"
+head -c 5000 /dev/urandom >"$bad"
+drill FAIL "cannot be read as a PostgreSQL dump"
+head -c $(($(wc -c <"$dump") - 64)) "$dump" >"$bad"
+drill FAIL "did not restore"
+# A row changed to one its table refuses. PostgreSQL's error quotes the row;
+# the drill must not.
+docker exec twixt-db pg_dump -U twixt -d twixt --format custom --compress 0 |
+  LC_ALL=C sed 's/canary@rehearsal/CANARY@rehearsal/' >"$bad"
+drill FAIL 'did not restore: COPY failed for table "users"'
+# These two restore without an error; only comparing them finds the loss.
+docker exec twixt-db pg_dump -U twixt -d twixt --format custom --exclude-table-data=users >"$bad"
+drill FAIL "do not rely on it: rows"
+docker exec twixt-db pg_dump -U twixt -d twixt --format custom --exclude-table-data=ledger_entries >"$bad"
+drill FAIL "do not rely on it: rows, ledger, ledger history"
+rm "$bad"
+serving r2 || fail "version r2 stopped serving during the drills"
 
 step "The server reports its health, and a stopped worker shows"
 grep -qx 'enable --now twixt-watch.timer' "$tmp/systemctl" || fail "the deploy did not start the watch timer"
@@ -161,7 +220,7 @@ fi
 metric() { sed -n "s/^MetricName=$1,.*Value=//p" "$tmp/metrics"; }
 "$tmp/r2/watch.sh" || fail "the server could not report its health"
 [ "$(metric WorkerQueueAge)" = 0 ] || fail "an idle worker is reported $(metric WorkerQueueAge) seconds behind"
-[ "$(metric BackupAge)" -lt 300 ] || fail "the backup just taken is reported $(metric BackupAge) seconds old"
+[ "$(metric BackupAge)" -lt 900 ] || fail "the backup just taken is reported $(metric BackupAge) seconds old"
 [ "$(metric DiskUsed)" -gt 0 ] || fail "the disks are reported empty"
 docker stop twixt-worker >/dev/null
 docker exec -i twixt-db psql -U twixt -d twixt -q -v ON_ERROR_STOP=1 <<'END' || fail "could not add waiting work"
@@ -185,4 +244,4 @@ if "$tmp/r2/watch.sh" 2>/dev/null; then fail "a database that is down was report
 [ -n "$(metric DiskUsed)" ] || fail "the disks went unreported because the database is down"
 
 echo
-echo "ok: deploy, zero-downtime redeploy, failed deploy, backup and health reports all behave"
+echo "ok: deploy, zero-downtime redeploy, failed deploy, backup, restore drill and health reports all behave"
