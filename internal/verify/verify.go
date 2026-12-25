@@ -338,7 +338,7 @@ func (s *Service) Check(ctx context.Context, sc auth.Principal, verificationID, 
 		// stopping early, so timing does not reveal which one matched.
 		matched, channel := "", ""
 		for _, a := range v.Attempts {
-			if a.Status == attemptSkipped || a.Status == attemptUndelivered {
+			if !mayArrive(a) {
 				continue
 			}
 			want := s.opts.code(row, a.Address)

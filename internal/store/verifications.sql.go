@@ -723,6 +723,44 @@ func (q *Queries) LockVerificationIP(ctx context.Context, ipKey []byte) error {
 	return err
 }
 
+const lockVerificationOfAttempt = `-- name: LockVerificationOfAttempt :one
+SELECT v.id, v.project_id, v.mode, v.status, v.reason, v.to_phone, v.to_email, v.recipient_key, v.channels, v.code_length, v.failed_checks, v.send_count, v.last_sent_at, v.verified_address, v.verified_channel, v.verified_at, v.metadata, v.expires_at, v.created_at, v.updated_at, v.ip_key FROM verifications v
+JOIN verification_attempts a ON a.verification_id = v.id
+WHERE a.id = $1
+FOR UPDATE OF v
+`
+
+// For the worker that records provider reports, which serves every tenant
+// and knows an attempt only by the id the provider echoes back.
+func (q *Queries) LockVerificationOfAttempt(ctx context.Context, attemptID string) (Verification, error) {
+	row := q.db.QueryRow(ctx, lockVerificationOfAttempt, attemptID)
+	var i Verification
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.Mode,
+		&i.Status,
+		&i.Reason,
+		&i.ToPhone,
+		&i.ToEmail,
+		&i.RecipientKey,
+		&i.Channels,
+		&i.CodeLength,
+		&i.FailedChecks,
+		&i.SendCount,
+		&i.LastSentAt,
+		&i.VerifiedAddress,
+		&i.VerifiedChannel,
+		&i.VerifiedAt,
+		&i.Metadata,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.IpKey,
+	)
+	return i, err
+}
+
 const markVerificationAttemptSent = `-- name: MarkVerificationAttemptSent :execrows
 UPDATE verification_attempts
 SET status = 'sent', sent_at = now(), provider_message_id = $2, next_attempt_at = NULL, leased_until = NULL
@@ -881,5 +919,24 @@ type RescheduleVerificationAttemptParams struct {
 
 func (q *Queries) RescheduleVerificationAttempt(ctx context.Context, arg RescheduleVerificationAttemptParams) error {
 	_, err := q.db.Exec(ctx, rescheduleVerificationAttempt, arg.ID, arg.NextAttemptAt)
+	return err
+}
+
+const setVerificationAttemptOutcome = `-- name: SetVerificationAttemptOutcome :exec
+UPDATE verification_attempts
+SET status = $1, reason = $2,
+    delivered_at = CASE WHEN $1 = 'delivered' THEN coalesce(delivered_at, now()) END
+WHERE id = $3
+`
+
+type SetVerificationAttemptOutcomeParams struct {
+	Status string
+	Reason *string
+	ID     string
+}
+
+// What became of a message after it was sent. The cost stands: it was sent.
+func (q *Queries) SetVerificationAttemptOutcome(ctx context.Context, arg SetVerificationAttemptOutcomeParams) error {
+	_, err := q.db.Exec(ctx, setVerificationAttemptOutcome, arg.Status, arg.Reason, arg.ID)
 	return err
 }

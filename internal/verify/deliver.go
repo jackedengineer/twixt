@@ -7,6 +7,7 @@ import (
 	"html"
 	"log/slog"
 	"math"
+	"slices"
 	"sync"
 	"time"
 
@@ -165,30 +166,28 @@ func (d *Deliverer) close(ctx context.Context, a store.VerificationAttempt, stat
 			return fmt.Errorf("release hold: %w", err)
 		}
 	}
-	// One that has run out of time is left to expire, which is what
-	// happened to it.
-	if row.Status == StatusPending && time.Now().Before(row.ExpiresAt) {
-		v, err := load(ctx, q, row)
-		if err != nil {
-			return err
-		}
-		reachable := false
-		for _, other := range v.Attempts {
-			if other.Status == attemptQueued || other.Status == attemptSent || other.Status == attemptDelivered {
-				reachable = true
-			}
-		}
-		if !reachable {
-			if v.Verification, err = q.EndVerification(ctx, store.EndVerificationParams{ID: row.ID, Status: StatusFailed, Reason: ptr("undeliverable")}); err != nil {
-				return fmt.Errorf("end verification: %w", err)
-			}
-			tenant := auth.Principal{ProjectID: row.ProjectID, Mode: apikey.Mode(row.Mode)}
-			if err := emit(ctx, q, tenant, event.VerificationFailed, v); err != nil {
-				return err
-			}
-		}
+	v, err := load(ctx, q, row)
+	if err != nil {
+		return err
+	}
+	if err := failIfUnreachable(ctx, q, v); err != nil {
+		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// failIfUnreachable ends a pending verification none of whose messages can
+// still reach the person. One that has run out of time is left to expire,
+// which is what happened to it.
+func failIfUnreachable(ctx context.Context, q *store.Queries, v Verification) error {
+	if v.Status != StatusPending || !time.Now().Before(v.ExpiresAt) || slices.ContainsFunc(v.Attempts, mayArrive) {
+		return nil
+	}
+	var err error
+	if v.Verification, err = q.EndVerification(ctx, store.EndVerificationParams{ID: v.ID, Status: StatusFailed, Reason: ptr("undeliverable")}); err != nil {
+		return fmt.Errorf("end verification: %w", err)
+	}
+	return emit(ctx, q, auth.Principal{ProjectID: v.ProjectID, Mode: apikey.Mode(v.Mode)}, event.VerificationFailed, v)
 }
 
 // codeEmail is the message that carries a code. The code leads the subject

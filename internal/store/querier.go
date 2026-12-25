@@ -152,6 +152,9 @@ type Querier interface {
 	// Makes requests from one address take turns until the transaction ends,
 	// so two at once cannot both pass a count that only one should.
 	LockVerificationIP(ctx context.Context, ipKey []byte) error
+	// For the worker that records provider reports, which serves every tenant
+	// and knows an attempt only by the id the provider echoes back.
+	LockVerificationOfAttempt(ctx context.Context, attemptID string) (Verification, error)
 	MarkEmailFailed(ctx context.Context, id string) (Email, error)
 	MarkEmailSent(ctx context.Context, arg MarkEmailSentParams) (Email, error)
 	MarkEventDispatched(ctx context.Context, id string) error
@@ -176,6 +179,8 @@ type Querier interface {
 	SetDomainStatus(ctx context.Context, arg SetDomainStatusParams) (Domain, error)
 	SetEmailStatus(ctx context.Context, arg SetEmailStatusParams) (Email, error)
 	SetUserNameIfEmpty(ctx context.Context, arg SetUserNameIfEmptyParams) error
+	// What became of a message after it was sent. The cost stands: it was sent.
+	SetVerificationAttemptOutcome(ctx context.Context, arg SetVerificationAttemptOutcomeParams) error
 	// Replaces a stored secret only if it is still the one that was read.
 	SetWebhookSecret(ctx context.Context, arg SetWebhookSecretParams) error
 	SumLedgerEntries(ctx context.Context) (int64, error)
