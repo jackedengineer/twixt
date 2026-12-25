@@ -82,6 +82,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
   event payload. It now matches the server.
 - Timestamps are always UTC and end in `Z`. A server running in another
   time zone returned them with its own offset, such as `+05:30`.
+- The dashboard's quickstart no longer offers "Create a test key" for a
+  moment to a project that already has one. Until it knows what the
+  project has done, it shows a placeholder.
 
 ## [0.1.0] - 2026-12-24
 

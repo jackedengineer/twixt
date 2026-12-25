@@ -22,6 +22,9 @@ export function Quickstart() {
     queryFn: () => api<Page<Verification>>("GET", `${base}/verifications?limit=20`),
     refetchInterval: (q) => (q.state.data?.data.some((v) => v.status === "verified") ? false : 2500),
   });
+  // Until the first answer is in, nothing is known about this project: say
+  // so, and do not offer a key to someone who may already have one.
+  const loading = recent.isPending;
   const latest = recent.data?.data[0];
   const sent = Boolean(latest);
   const verified = recent.data?.data.some((v) => v.status === "verified") ?? false;
@@ -40,7 +43,12 @@ export function Quickstart() {
       )}
       <ol className="space-y-4">
         <Step n={1} done={Boolean(secret) || sent} title="Get a test key">
-          {sent && !secret ? (
+          {loading && !secret ? (
+            <div aria-hidden>
+              <Placeholder className="mb-3 w-80" />
+              <div className="h-8 w-36 rounded-control bg-sunken" />
+            </div>
+          ) : sent && !secret ? (
             <p className="text-muted">
               You already have a working key. Need another? Create one in <Link className="text-accent underline-offset-2 hover:underline" to={`${home}/api-keys`}>API keys</Link>.
             </p>
@@ -64,7 +72,11 @@ export function Quickstart() {
         </Step>
         <Step n={2} done={sent} title="Send a code">
           <Snippet code={send} />
-          <p className="mt-2 text-muted">{sent ? "Received. It is in Messages with its full timeline." : "Waiting for your first request…"}</p>
+          {loading ? (
+            <Placeholder className="mt-2 w-56" />
+          ) : (
+            <p className="mt-2 text-muted">{sent ? "Received. It is in Messages with its full timeline." : "Waiting for your first request…"}</p>
+          )}
         </Step>
         <Step n={3} done={verified} title="Check the code">
           <Snippet code={check} />
@@ -102,6 +114,15 @@ function Step({ n, done, title, children }: { n: number; done: boolean; title: s
         </div>
       </Card>
     </li>
+  );
+}
+
+/** Stands in for one line of text that is not known yet. */
+function Placeholder({ className }: { className: string }) {
+  return (
+    <div aria-hidden className={`flex h-[1.5em] max-w-full items-center ${className}`}>
+      <div className="h-2.5 w-full rounded-full bg-sunken" />
+    </div>
   );
 }
 
