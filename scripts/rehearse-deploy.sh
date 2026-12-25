@@ -72,8 +72,11 @@ BACKUP_BUCKET=rehearsal
 RUN_DIR=$tmp/run
 END
 export FAKE_AWS_DIR=$tmp TWIXT_HOST_ENV=$tmp/host.env PATH="$PWD/scripts/rehearse:$PATH"
+# The sign-in client is a stand-in: production refuses to start when nobody
+# could sign in, and nothing here signs in.
 for setting in TWIXT_ENV=production TWIXT_HTTP_ADDR=:8080 TWIXT_TRUSTED_PROXIES=1 \
-  TWIXT_PUBLIC_URL=https://api.rehearsal.example TWIXT_DASHBOARD_ORIGIN=https://app.rehearsal.example; do
+  TWIXT_PUBLIC_URL=https://api.rehearsal.example TWIXT_DASHBOARD_ORIGIN=https://app.rehearsal.example \
+  TWIXT_GITHUB_CLIENT_ID=rehearsal TWIXT_GITHUB_CLIENT_SECRET=rehearsal; do
   aws ssm put-parameter --name "/twixt/rehearsal/env/${setting%%=*}" --value "${setting#*=}" --type String
 done
 

@@ -101,9 +101,16 @@ replace() { # name, command
 # The image has no shell, so the proxy asks on its behalf.
 probe() { docker exec twixt-proxy wget -q -T 2 -O - "http://$1:8080$2" 2>/dev/null; }
 
+# The container's own last words. It logs no secret and no setting.
+last_words() { docker logs --tail 3 "$1" 2>&1 | tr '\n' ' '; }
+
 wait_ready() { # name
   for _ in $(seq 1 60); do
-    running "$1" || die "$1 exited: $(docker logs --tail 5 "$1" 2>&1 | tr '\n' ' ')"
+    # Docker restarts a container that exits, so one that cannot start is
+    # "running" most of the time. Its restart count gives it away.
+    if ! running "$1" || [ "$(docker inspect -f '{{.RestartCount}}' "$1")" != 0 ]; then
+      die "$1 keeps exiting: $(last_words "$1")"
+    fi
     if probe "$1" /readyz >/dev/null; then
       # The proxy asks every two seconds; let it notice before the other
       # container is taken away.
@@ -112,7 +119,7 @@ wait_ready() { # name
     fi
     sleep 1
   done
-  die "$1 did not become ready in 60 seconds"
+  die "$1 did not become ready: $(last_words "$1")"
 }
 
 # --- network and database ---------------------------------------------------
@@ -176,7 +183,9 @@ done
 say "replacing the worker"
 replace twixt-worker worker
 sleep 3
-running twixt-worker || die "the worker exited: $(docker logs --tail 5 twixt-worker 2>&1 | tr '\n' ' ')"
+if ! running twixt-worker || [ "$(docker inspect -f '{{.RestartCount}}' twixt-worker)" != 0 ]; then
+  die "the worker keeps exiting: $(last_words twixt-worker)"
+fi
 
 # --- prove it ---------------------------------------------------------------
 
