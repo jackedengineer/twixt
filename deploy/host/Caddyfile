@@ -2,7 +2,9 @@
 # renews its own certificate for API_HOST, and passes requests to whichever
 # API container is ready, so replacing them one at a time drops nothing.
 {$API_HOST} {
-	header Strict-Transport-Security "max-age=31536000"
+	# The API sends this header itself. The proxy adds it only to an answer
+	# that has none, which is one the proxy wrote because no API was up.
+	header ?Strict-Transport-Security "max-age=63072000; includeSubDomains"
 	reverse_proxy twixt-api-1:8080 twixt-api-2:8080 {
 		health_uri /readyz
 		health_interval 2s
