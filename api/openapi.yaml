@@ -109,9 +109,9 @@ info:
     Each code sent costs its price: the amount is held when the message is
     queued and charged when the mail provider accepts it. A resend is a new
     message and is charged again. A message that is never sent, because the
-    provider refused it or the verification ended first, costs nothing. If
-    no message could be sent at all, the verification becomes `failed` with
-    the reason `undeliverable`.
+    provider refused it, the verification ended first or the address is
+    suppressed, costs nothing. If no message could be sent at all, the
+    verification becomes `failed` with the reason `undeliverable`.
 
     Live codes are random, differ for every verification and are never
     returned by the API or stored by Twixt.
@@ -134,8 +134,25 @@ info:
     webhooks or `GET /v1/emails/{id}`. Twixt retries a temporary provider
     failure for about twenty minutes before giving up.
 
-    A live verification code is sent the same way, and its attempt stops
-    at `sent`: Twixt does not track whether a code's email was delivered.
+    **After a code is sent.** A live verification code is sent the same
+    way, and its attempt follows what the recipient's mail server says:
+
+    | Report | Attempt `status` | Attempt `reason` | Address suppressed |
+    |---|---|---|---|
+    | Delivered | `delivered` | `null` | No |
+    | Bounced for good | `undelivered` | `bounced` | Yes |
+    | Bounced for now | `undelivered` | `bounced_temporarily` | No |
+    | Marked as spam | `delivered` | `complained` | Yes |
+
+    A bounce is announced as `verification.bounced` and a complaint as
+    `verification.complained`. If a permanent bounce leaves a pending
+    verification with no other message that could arrive, it becomes
+    `failed` with the reason `undeliverable`. A temporary bounce does not
+    end it, and the code still works: mail servers also report one for an
+    out-of-office reply to a message that did arrive.
+
+    A live code is never sent to a suppressed address. Its attempt is
+    `skipped` with the reason `recipient_suppressed` and costs nothing.
 
     ## Limits
 
@@ -224,6 +241,12 @@ paths:
         fraud) still creates a verification, with `status: blocked` and a
         `reason`. Nothing is sent.
 
+        In live mode, a code is not sent to an address on the project's
+        suppression list. The verification is still created, and its
+        attempt is `skipped` with the reason `recipient_suppressed`. With
+        no other channel to use, it is already `failed` with the reason
+        `undeliverable` in this response, and nothing is charged.
+
         **Supplying both addresses.** With a phone number and an email, the
         code may reach the user by email. Then only the email is proven.
         Always read `verified_to` after a successful check; never assume the
@@ -253,35 +276,69 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Verification" }
-              example:
-                id: ver_7k2m9q4x8r1t5w3y6z0b2c4d
-                object: verification
-                mode: test
-                status: pending
-                reason: null
-                to: { phone_number: "+919876543210" }
-                channels: [sms]
-                code_length: 6
-                verified_to: null
-                verified_channel: null
-                checks: { failed: 0, remaining: 5 }
-                attempts:
-                  - id: att_2b3c4d5e6f7g8h9j0k1m2n3p
-                    object: verification_attempt
-                    channel: sms
-                    status: delivered
+              examples:
+                sent:
+                  summary: A code was sent
+                  value:
+                    id: ver_7k2m9q4x8r1t5w3y6z0b2c4d
+                    object: verification
+                    mode: test
+                    status: pending
                     reason: null
+                    to: { phone_number: "+919876543210" }
+                    channels: [sms]
+                    code_length: 6
+                    verified_to: null
+                    verified_channel: null
+                    checks: { failed: 0, remaining: 5 }
+                    attempts:
+                      - id: att_2b3c4d5e6f7g8h9j0k1m2n3p
+                        object: verification_attempt
+                        channel: sms
+                        status: delivered
+                        reason: null
+                        cost: { amount: "0.00", currency: INR }
+                        sent_at: "2026-12-24T09:30:01.204Z"
+                        delivered_at: "2026-12-24T09:30:01.204Z"
+                        created_at: "2026-12-24T09:30:01.204Z"
                     cost: { amount: "0.00", currency: INR }
-                    sent_at: "2026-12-24T09:30:01.204Z"
-                    delivered_at: "2026-12-24T09:30:01.204Z"
-                    created_at: "2026-12-24T09:30:01.204Z"
-                cost: { amount: "0.00", currency: INR }
-                metadata: {}
-                resend_available_at: "2026-12-24T09:30:31.204Z"
-                expires_at: "2026-12-24T09:40:00.911Z"
-                verified_at: null
-                created_at: "2026-12-24T09:30:00.911Z"
-                updated_at: "2026-12-24T09:30:01.204Z"
+                    metadata: {}
+                    resend_available_at: "2026-12-24T09:30:31.204Z"
+                    expires_at: "2026-12-24T09:40:00.911Z"
+                    verified_at: null
+                    created_at: "2026-12-24T09:30:00.911Z"
+                    updated_at: "2026-12-24T09:30:01.204Z"
+                suppressed:
+                  summary: Live mode, and the address is suppressed
+                  value:
+                    id: ver_9r4t7w2y5z8b1c3d6f0g2h4j
+                    object: verification
+                    mode: live
+                    status: failed
+                    reason: undeliverable
+                    to: { email: asha@example.com }
+                    channels: [email]
+                    code_length: 6
+                    verified_to: null
+                    verified_channel: null
+                    checks: { failed: 0, remaining: 0 }
+                    attempts:
+                      - id: att_5f6g7h8j9k0m1n2p3q4r5s6t
+                        object: verification_attempt
+                        channel: email
+                        status: skipped
+                        reason: recipient_suppressed
+                        cost: { amount: "0.00", currency: INR }
+                        sent_at: null
+                        delivered_at: null
+                        created_at: "2026-12-24T09:30:00.911Z"
+                    cost: { amount: "0.00", currency: INR }
+                    metadata: {}
+                    resend_available_at: null
+                    expires_at: "2026-12-24T09:40:00.911Z"
+                    verified_at: null
+                    created_at: "2026-12-24T09:30:00.911Z"
+                    updated_at: "2026-12-24T09:30:00.911Z"
         "200":
           description: The recipient's existing pending verification.
           content:
@@ -409,6 +466,11 @@ paths:
         Sends the same code again: on every channel in order, or on one
         channel if `channel` is given. Allowed once `resend_available_at` has
         passed, up to five messages per verification.
+
+        In live mode a code is not sent to a suppressed address. The
+        response is still `200`; the new attempt is `skipped` with the
+        reason `recipient_suppressed`, costs nothing and does not count
+        towards the five. Codes already sent keep working.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -878,13 +940,16 @@ paths:
       description: |
         Stops this project sending email to an address. Twixt adds
         suppressions itself in live mode, when an address hard-bounces or
-        its owner marks an email as spam; use this to add one by hand, for
+        its owner marks an email as spam, whether that was an email you
+        sent or a verification code; use this to add one by hand, for
         example when someone asks not to be emailed, or to rehearse the
         behaviour with a test key.
 
         An email with a suppressed recipient is refused with
-        `recipient_suppressed`: nothing is stored, sent or charged.
-        Verification codes are not affected.
+        `recipient_suppressed`: nothing is stored, sent or charged. In
+        live mode a verification code is not sent to a suppressed address
+        either; see `POST /v1/verifications`. Test verifications are
+        always simulated and ignore the list.
 
         Suppressing an address that is already suppressed returns the
         existing suppression with status `200`.
@@ -1522,10 +1587,10 @@ components:
         status:
           type: string
           enum: [queued, sent, delivered, undelivered, skipped]
-          description: "`skipped` means the channel was passed over without sending; `reason` says why."
+          description: "`skipped` means the channel was passed over without sending; `reason` says why. A live attempt can still change after the verification has ended, when the recipient's mail server reports late."
         reason:
           type: [string, "null"]
-          description: "Why it was skipped or not delivered. New values may be added. Known: `undeliverable`, `bounced`, `recipient_not_on_channel`, `channel_unavailable`, `verification_ended`, `sender_not_verified`, `rejected_by_provider`, `provider_unavailable`."
+          description: "Why it was skipped or not delivered, or `complained` when it was delivered and then marked as spam. New values may be added. Known: `undeliverable`, `bounced`, `bounced_temporarily`, `complained`, `recipient_suppressed`, `recipient_not_on_channel`, `channel_unavailable`, `verification_ended`, `sender_not_verified`, `rejected_by_provider`, `provider_unavailable`."
         cost: { $ref: "#/components/schemas/Money" }
         sent_at: { type: [string, "null"], format: date-time }
         delivered_at: { type: [string, "null"], format: date-time }
@@ -1748,6 +1813,8 @@ components:
         - verification.expired
         - verification.canceled
         - verification.blocked
+        - verification.bounced
+        - verification.complained
         - email.sent
         - email.delivered
         - email.bounced
@@ -1867,7 +1934,7 @@ components:
         deleted: { type: boolean, const: true }
     Suppression:
       type: object
-      required: [id, object, mode, email, reason, email_id, created_at]
+      required: [id, object, mode, email, reason, email_id, verification_id, created_at]
       properties:
         id: { type: string }
         object: { type: string, const: suppression }
@@ -1878,7 +1945,10 @@ components:
           description: "Why it is suppressed. New values may be added. Known: `hard_bounce`, `complaint`, `manual`."
         email_id:
           type: [string, "null"]
-          description: The email whose bounce or complaint caused the suppression. Null when added by hand.
+          description: The email whose bounce or complaint caused the suppression, if one did.
+        verification_id:
+          type: [string, "null"]
+          description: The verification whose code bounced or drew a complaint, if that caused the suppression. This and `email_id` are both null when it was added by hand.
         created_at: { type: string, format: date-time }
       example:
         id: sup_8d2g5j9m3q7t1w4y6b0c2f5h
@@ -1887,6 +1957,7 @@ components:
         email: asha@example.com
         reason: hard_bounce
         email_id: em_7h2k9m4p1r6t3v8x5z0b2d4f
+        verification_id: null
         created_at: "2026-12-24T10:00:00Z"
     WebhookEndpoint:
       type: object
