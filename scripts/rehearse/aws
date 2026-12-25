@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# A stand-in for the AWS CLI, for scripts/rehearse-deploy.sh. Parameters
+# are files and an upload is a copy. It understands only the calls that
+# deploy/host makes, and fails loudly on anything else.
+set -euo pipefail
+
+dir=${FAKE_AWS_DIR:?}
+arg() { local want=$1; shift; while [ $# -gt 1 ]; do [ "$1" = "$want" ] && { echo "$2"; return; }; shift; done; }
+has() { local want=$1; shift; for a in "$@"; do [ "$a" = "$want" ] && return 0; done; return 1; }
+file() { echo "$dir/parameters/${1//\//%}"; }
+
+case "$1 $2" in
+"ssm get-parameter")
+  f=$(file "$(arg --name "$@")")
+  [ -f "$f" ] || { echo "ParameterNotFound" >&2; exit 254; }
+  cat "$f"; echo ;;
+"ssm put-parameter")
+  f=$(file "$(arg --name "$@")")
+  if [ -f "$f" ] && has --no-overwrite "$@"; then echo "ParameterAlreadyExists" >&2; exit 254; fi
+  printf '%s' "$(arg --value "$@")" >"$f" ;;
+"ssm get-parameters-by-path")
+  path=$(arg --path "$@")
+  for f in "$dir"/parameters/*; do
+    name=$(basename "$f"); name=${name//%//}
+    case "$name" in "$path"/*) printf '%s\t%s\n' "$name" "$(cat "$f")" ;; esac
+  done ;;
+"s3 cp")
+  src='' dst=''
+  for a in "$@"; do case "$a" in s3://*) dst=$a ;; /*) src=$a ;; esac; done
+  mkdir -p "$(dirname "$dir/bucket/${dst#s3://}")"
+  cp "$src" "$dir/bucket/${dst#s3://}" ;;
+*) echo "fake aws: not understood: $*" >&2; exit 2 ;;
+esac

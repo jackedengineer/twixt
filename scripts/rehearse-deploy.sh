@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+# Rehearses a production deploy on this machine, end to end, with a stand-in
+# for AWS. It runs the same deploy/host scripts a server runs, taken out of
+# the image the same way, and proves that:
+#
+#   - a first deploy onto an empty machine comes up serving, on production
+#     settings, having created its own secrets;
+#   - a second deploy replaces the version without one failed request, and
+#     without restarting the database or changing a secret;
+#   - a deploy that cannot work leaves the previous version serving;
+#   - a backup is written and restores into an empty database.
+#
+#   scripts/rehearse-deploy.sh
+#
+# Needs Docker and nothing else. It refuses to run on a machine that
+# already has a Twixt deployment, and removes everything it creates.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+port=${REHEARSE_PORT:-18090}
+url=http://localhost:$port
+containers=(twixt-db twixt-proxy twixt-api-1 twixt-api-2 twixt-worker)
+volumes=(twixt-db twixt-db-tls twixt-proxy-data twixt-proxy-config)
+
+for c in "${containers[@]}"; do
+  if docker container inspect "$c" >/dev/null 2>&1; then
+    echo "rehearse: a container named $c already exists; not touching this machine" >&2
+    exit 1
+  fi
+done
+for v in "${volumes[@]}"; do
+  if docker volume inspect "$v" >/dev/null 2>&1; then
+    echo "rehearse: a volume named $v already exists; not touching this machine" >&2
+    exit 1
+  fi
+done
+
+tmp=$(mktemp -d)
+cleanup() {
+  kill "${watcher:-}" 2>/dev/null || true
+  docker rm -f "${containers[@]}" >/dev/null 2>&1 || true
+  docker volume rm "${volumes[@]}" >/dev/null 2>&1 || true
+  docker network rm twixt >/dev/null 2>&1 || true
+  docker rmi twixt-rehearsal:r1 twixt-rehearsal:r2 >/dev/null 2>&1 || true
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+step() { echo; echo "== $*"; }
+fail() {
+  echo "FAIL: $*" >&2
+  for c in "${containers[@]}"; do
+    echo "--- $c" >&2
+    docker logs --tail 15 "$c" >&2 2>&1 || true
+  done
+  exit 1
+}
+serving() { grep -q "\"version\":\"$1\"" <<<"$(curl -fsS -m 5 "$url/healthz")"; }
+
+# The machine, as the server template leaves it: a description of itself,
+# and the settings that are not secrets.
+mkdir -p "$tmp/parameters" "$tmp/bucket" "$tmp/run"
+cat >"$tmp/host.env" <<END
+REGION=rehearsal
+REPO=twixt-rehearsal
+PARAMS=/twixt/rehearsal
+API_HOST=:80
+HTTP_PORT=$port
+HTTPS_PORT=$((port + 1))
+LOG_GROUP=
+BACKUP_BUCKET=rehearsal
+RUN_DIR=$tmp/run
+END
+export FAKE_AWS_DIR=$tmp TWIXT_HOST_ENV=$tmp/host.env PATH="$PWD/scripts/rehearse:$PATH"
+for setting in TWIXT_ENV=production TWIXT_HTTP_ADDR=:8080 TWIXT_TRUSTED_PROXIES=1 \
+  TWIXT_PUBLIC_URL=https://api.rehearsal.example TWIXT_DASHBOARD_ORIGIN=https://app.rehearsal.example; do
+  aws ssm put-parameter --name "/twixt/rehearsal/env/${setting%%=*}" --value "${setting#*=}" --type String
+done
+
+# Takes the deploy scripts out of an image, as a server does.
+unpack() { # version, directory
+  local id
+  id=$(docker create "twixt-rehearsal:$1")
+  mkdir -p "$2"
+  docker cp "$id:/deploy/." "$2/"
+  docker rm "$id" >/dev/null
+}
+
+step "Build two versions"
+docker build -q --build-arg VERSION=r1 -t twixt-rehearsal:r1 . >/dev/null
+docker build -q --build-arg VERSION=r2 -t twixt-rehearsal:r2 . >/dev/null
+
+step "First deploy, onto an empty machine"
+unpack r1 "$tmp/r1"
+"$tmp/r1/deploy.sh" r1 || fail "the first deploy failed"
+serving r1 || fail "the proxy is not serving version r1"
+curl -fsS -m 5 -o /dev/null "$url/readyz" || fail "/readyz is not 200 through the proxy"
+[ "$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' twixt-api-1 | grep -c '^TWIXT_ENV=production$')" = 1 ] ||
+  fail "the API is not running on production settings"
+for s in db-password env%TWIXT_SECRETS_KEYS env%TWIXT_CODE_SECRET; do
+  [ -s "$tmp/parameters/%twixt%rehearsal%$s" ] || fail "the deploy did not create the secret ${s//%//}"
+done
+[ -z "$(ls -A "$tmp/run")" ] || fail "settings were left on disk in $tmp/run"
+secrets_before=$(cat "$tmp"/parameters/* | cksum)
+db_before=$(docker inspect -f '{{.Id}} {{.State.StartedAt}}' twixt-db)
+
+step "Second deploy, while requests keep arriving"
+(while :; do
+  curl -s -o /dev/null -m 10 -w '%{http_code}\n' "$url/readyz" || true
+  sleep 0.05
+done) >"$tmp/codes" &
+watcher=$!
+unpack r2 "$tmp/r2"
+"$tmp/r2/deploy.sh" r2 || fail "the second deploy failed"
+kill "$watcher"; wait "$watcher" 2>/dev/null || true
+total=$(wc -l <"$tmp/codes" | tr -d ' ')
+failed=$(grep -vc '^200$' "$tmp/codes" || true)
+echo "$total requests during the deploy, $failed failed"
+[ "$total" -ge 50 ] || fail "too few requests were made to say anything ($total)"
+[ "$failed" = 0 ] || fail "$failed of $total requests failed during the deploy: $(grep -v '^200$' "$tmp/codes" | sort | uniq -c | tr '\n' ' ')"
+serving r2 || fail "the proxy is not serving version r2"
+[ "$(cat "$tmp"/parameters/* | cksum)" = "$secrets_before" ] || fail "a second deploy changed a secret or a setting"
+[ "$(docker inspect -f '{{.Id}} {{.State.StartedAt}}' twixt-db)" = "$db_before" ] || fail "a second deploy restarted the database"
+
+step "A deploy that cannot work leaves the previous version serving"
+if "$tmp/r2/deploy.sh" no-such-version >"$tmp/bad.log" 2>&1; then
+  fail "deploying a version that does not exist reported success"
+fi
+grep -q "FAILED: the migration failed" "$tmp/bad.log" || fail "the failed deploy did not say why: $(tail -3 "$tmp/bad.log")"
+serving r2 || fail "version r2 stopped serving after a failed deploy"
+
+step "A backup is written and restores"
+"$tmp/r2/backup.sh" || fail "the backup failed"
+dump=$(find "$tmp/bucket/rehearsal/db" -name '*.dump' | head -1)
+[ -s "$dump" ] || fail "no dump reached the bucket"
+docker exec twixt-db createdb -U twixt restored
+docker exec -i twixt-db pg_restore -U twixt -d restored --no-owner --exit-on-error <"$dump" || fail "the dump did not restore"
+count() { docker exec twixt-db psql -U twixt -d "$1" -Atc "select count(*) from information_schema.tables where table_schema = 'public'"; }
+[ "$(count restored)" -gt 0 ] && [ "$(count restored)" = "$(count twixt)" ] ||
+  fail "the restored database has $(count restored) tables, the original $(count twixt)"
+
+echo
+echo "ok: deploy, zero-downtime redeploy, failed deploy and backup all behave"

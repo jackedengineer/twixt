@@ -153,7 +153,7 @@ jobs:
 
   image:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:17-alpine
@@ -173,3 +173,8 @@ jobs:
         env:
           DOCKER_ARGS: --network host
         run: scripts/smoke-image.sh twixt:ci "$GITHUB_SHA" "postgres://twixt:twixt_dev@localhost:5432/twixt_smoke?sslmode=disable"
+      - name: Check the shell scripts
+        run: shellcheck scripts/*.sh scripts/rehearse/aws deploy/host/*.sh
+      # The scripts a server runs, run here against a stand-in for AWS.
+      - name: Rehearse a deploy, a redeploy under load, a failed deploy and a backup
+        run: scripts/rehearse-deploy.sh

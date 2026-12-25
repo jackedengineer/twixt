@@ -42,7 +42,7 @@ wait_for /readyz 503 || fail "the API is ready on a database that was never migr
 docker run --rm ${extra[@]+"${extra[@]}"} "${env[@]}" "$image" migrate || fail "migrate failed"
 wait_for /readyz 200 || fail "the API is not ready after migrating"
 
-curl -s "http://localhost:$port/healthz" | grep -q "\"version\":\"$want\"" || fail "/healthz does not report version $want"
+grep -q "\"version\":\"$want\"" <<<"$(curl -s "http://localhost:$port/healthz")" || fail "/healthz does not report version $want"
 
 # SIGTERM is how an orchestrator stops a container; it must exit 0 by itself.
 docker stop -t 25 "$name" >/dev/null
