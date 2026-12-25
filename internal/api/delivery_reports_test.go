@@ -108,9 +108,8 @@ func TestAPermanentBounceSuppressesTheAddress(t *testing.T) {
 		t.Fatal("a refused email was stored")
 	}
 	c.wantBalance("0.95", "0.00", "0.05")
-	// Other addresses, and verification codes, are unaffected.
+	// Other addresses are unaffected.
 	c.send(welcome(obj{"to": someone()})).want(t, http.StatusCreated)
-	c.create(emailTo(addr)).want(t, http.StatusCreated)
 
 	c.do(http.MethodDelete, "/v1/suppressions/"+at(s.body, "data", 0, "id").(string), nil).want(t, http.StatusOK, "deleted", true)
 	c.send(welcome(obj{"to": addr})).want(t, http.StatusCreated)

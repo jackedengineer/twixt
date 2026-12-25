@@ -612,6 +612,14 @@ func (s *Service) deliver(ctx context.Context, tx pgx.Tx, q *store.Queries, row 
 		case live && ch != ChannelEmail:
 			a.Status, a.Reason = attemptSkipped, ptr("channel_unavailable")
 		case live:
+			blocked, err := suppressed(ctx, q, row)
+			if err != nil {
+				return row, false, err
+			}
+			if blocked {
+				a.Status, a.Reason = attemptSkipped, ptr(reasonSuppressed)
+				break
+			}
 			// Refused, with nothing stored, if the project may not spend.
 			if err := billing.Hold(ctx, tx, row.ProjectID, s.opts.EmailPriceMicros, a.ID); err != nil {
 				return row, false, err
@@ -643,6 +651,17 @@ func (s *Service) deliver(ctx context.Context, tx pgx.Tx, q *store.Queries, row 
 	}
 	row, err := q.RecordVerificationSends(ctx, store.RecordVerificationSendsParams{ID: row.ID, Sends: sends})
 	return row, delivered, err
+}
+
+// suppressed says whether the project must not email the address being
+// verified, because it bounced for good, its owner complained, or the
+// customer said so.
+func suppressed(ctx context.Context, q *store.Queries, row store.Verification) (bool, error) {
+	blocked, err := q.SuppressedAmong(ctx, store.SuppressedAmongParams{ProjectID: row.ProjectID, Mode: row.Mode, Addresses: []string{deref(row.ToEmail)}})
+	if err != nil {
+		return false, fmt.Errorf("verify: check suppressions: %w", err)
+	}
+	return len(blocked) > 0, nil
 }
 
 func load(ctx context.Context, q *store.Queries, row store.Verification) (Verification, error) {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackedengineer/twixt/internal/apikey"
 	"github.com/jackedengineer/twixt/internal/email"
+	"github.com/jackedengineer/twixt/internal/ledger"
 )
 
 // sentCode starts a live verification of addr, has the provider accept the
@@ -230,4 +231,102 @@ func TestConcurrentReportsAboutACodeAreAppliedOnce(t *testing.T) {
 	if err := c.pool.QueryRow(context.Background(), "SELECT count(*) FROM suppressions WHERE address = $1", addr).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("%d suppressions, err = %v, want 1", n, err)
 	}
+}
+
+func TestASuppressedAddressIsNotSentACodeOrCharged(t *testing.T) {
+	c := liveClient(t, 1)
+	addr := someone()
+	c.do(http.MethodPost, "/v1/suppressions", obj{"email": addr}).want(t, http.StatusCreated)
+
+	r := c.create(emailTo(addr))
+	r.want(t, http.StatusCreated, "status", "failed", "reason", "undeliverable", "resend_available_at", nil,
+		"attempts.0.channel", "email", "attempts.0.status", "skipped", "attempts.0.reason", "recipient_suppressed",
+		"attempts.0.cost.amount", "0.00", "attempts.0.sent_at", nil, "cost.amount", "0.00")
+	verID := r.body["id"].(string)
+	c.wantAnnounced(verID, "verification.created", "verification.failed")
+	p := &provider{}
+	c.sendCodes(p)
+	if p.tried[attemptID(r, 0)] != 0 {
+		t.Fatal("a code was sent to a suppressed address")
+	}
+	c.wantBalance("1.00", "0.00", "0.00")
+
+	// With a phone number too, the reason for each channel is its own.
+	c.create(obj{"to": obj{"phone_number": "+919811122255", "email": addr}}).want(t, http.StatusCreated, "status", "failed",
+		"attempts.0.reason", "channel_unavailable", "attempts.1.reason", "recipient_suppressed")
+
+	// Lifting the suppression is all it takes.
+	sup := at(c.suppressions("?email="+addr).body, "data", 0, "id").(string)
+	c.do(http.MethodDelete, "/v1/suppressions/"+sup, nil).want(t, http.StatusOK)
+	c.sentCode(addr)
+}
+
+func TestAResendToASuppressedAddressSendsNothing(t *testing.T) {
+	c := liveClient(t, 1)
+	addr := someone()
+	verID, attID, code := c.sentCode(addr)
+	c.mustReport(email.Report{EmailID: attID, Type: email.EventComplained, Recipients: to(addr)})
+	c.cooldownOver(verID)
+
+	re := c.do(http.MethodPost, "/v1/verifications/"+verID+"/resend", obj{})
+	re.want(t, http.StatusOK, "status", "pending", "attempts.1.status", "skipped", "attempts.1.reason", "recipient_suppressed", "attempts.1.cost.amount", "0.00")
+	c.create(emailTo(addr)).want(t, http.StatusOK, "id", verID, "status", "pending", "attempts.2.reason", "recipient_suppressed")
+	c.wantBalance("0.96", "0.00", "0.04") // the first code only
+	// The one that did arrive still counts.
+	c.check(verID, code).want(t, http.StatusOK, "valid", true)
+}
+
+func TestACodeStillWaitingWhenItsAddressIsSuppressedIsNotSent(t *testing.T) {
+	c := liveClient(t, 1)
+	addr := someone()
+	verID, attID, _ := c.sentCode(addr)
+	c.cooldownOver(verID)
+	re := c.do(http.MethodPost, "/v1/verifications/"+verID+"/resend", obj{})
+	re.want(t, http.StatusOK, "attempts.1.status", "queued")
+	c.wantBalance("0.92", "0.04", "0.08")
+
+	// The first code bounces while the second waits, so one could still arrive.
+	c.mustReport(bounced(attID, addr, true))
+	c.get(verID).want(t, http.StatusOK, "status", "pending")
+
+	p := &provider{}
+	c.sendCodes(p)
+	if p.tried[attemptID(re, 1)] != 0 {
+		t.Fatal("the waiting code was sent to a suppressed address")
+	}
+	c.get(verID).want(t, http.StatusOK, "status", "failed", "reason", "undeliverable",
+		"attempts.1.status", "skipped", "attempts.1.reason", "recipient_suppressed", "attempts.1.cost.amount", "0.00")
+	c.wantBalance("0.96", "0.00", "0.04")
+	c.wantAnnounced(verID, "verification.created", "verification.bounced", "verification.failed")
+}
+
+func TestOneProjectsSuppressionDoesNotStopAnothersCodes(t *testing.T) {
+	a := liveClient(t, 1)
+	b := a.another(apikey.Live)
+	b.exec("UPDATE projects SET live_enabled_at = now() WHERE id = $1", b.proj.id)
+	b.topUp(ledger.MicrosPerRupee)
+	addr := someone()
+	verA, attA, _ := a.sentCode(addr)
+	verB, _, codeB := b.sentCode(addr)
+	a.mustReport(bounced(attA, addr, true))
+
+	a.wantSuppressed(addr, true)
+	b.wantSuppressed(addr, false)
+	b.get(verA).want(t, http.StatusNotFound)
+	if n := len(b.announced(verA)); n != 0 {
+		t.Fatalf("another project sees %d of the events", n)
+	}
+	b.get(verB).want(t, http.StatusOK, "status", "pending", "attempts.0.status", "sent")
+	b.check(verB, codeB).want(t, http.StatusOK, "valid", true)
+	b.sentCode(addr) // and can be sent another
+}
+
+// Test mode simulates every send, so its own suppressions change nothing.
+func TestTestVerificationsIgnoreSuppressions(t *testing.T) {
+	c := newClient(t)
+	addr := someone()
+	c.do(http.MethodPost, "/v1/suppressions", obj{"email": addr}).want(t, http.StatusCreated)
+	r := c.create(emailTo(addr))
+	r.want(t, http.StatusCreated, "status", "pending", "attempts.0.status", "delivered")
+	c.check(r.body["id"].(string), emailCode).want(t, http.StatusOK, "valid", true)
 }

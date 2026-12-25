@@ -86,7 +86,8 @@ func (d *Deliverer) RunOnce(ctx context.Context) (int, error) {
 }
 
 func (d *Deliverer) attempt(ctx context.Context, a store.VerificationAttempt) error {
-	v, err := store.New(d.pool).GetVerificationForWorker(ctx, a.VerificationID)
+	q := store.New(d.pool)
+	v, err := q.GetVerificationForWorker(ctx, a.VerificationID)
 	if err != nil {
 		return fmt.Errorf("read verification: %w", err)
 	}
@@ -94,6 +95,14 @@ func (d *Deliverer) attempt(ctx context.Context, a store.VerificationAttempt) er
 	// A code nobody can use any more is not worth sending or charging for.
 	if v.Status != StatusPending || left <= 0 || v.ToEmail == nil {
 		return d.close(ctx, a, attemptSkipped, "verification_ended")
+	}
+	// Asked again here because an earlier code to this address can bounce
+	// while this one waits its turn.
+	switch blocked, err := suppressed(ctx, q, v); {
+	case err != nil:
+		return err
+	case blocked:
+		return d.close(ctx, a, attemptSkipped, reasonSuppressed)
 	}
 
 	sendCtx, cancel := context.WithTimeout(ctx, codeSendTimeout)
@@ -112,7 +121,7 @@ func (d *Deliverer) attempt(ctx context.Context, a store.VerificationAttempt) er
 	}
 	next := time.Now().Add(codeRetryDelays[a.SendAttempts-1])
 	d.log.WarnContext(ctx, "code attempt failed, will retry", "attempt_id", a.ID, "attempt", a.SendAttempts, "error", err)
-	return store.New(d.pool).RescheduleVerificationAttempt(ctx, store.RescheduleVerificationAttemptParams{ID: a.ID, NextAttemptAt: &next})
+	return q.RescheduleVerificationAttempt(ctx, store.RescheduleVerificationAttemptParams{ID: a.ID, NextAttemptAt: &next})
 }
 
 // sent records that the provider accepted the message and charges for it.
