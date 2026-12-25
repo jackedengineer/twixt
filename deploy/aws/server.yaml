@@ -40,6 +40,14 @@ Parameters:
     Type: String
     Default: twixt.jacked.dev
     Description: The domain Twixt's own email, such as verification codes, is sent from.
+  AlertEmail:
+    Type: String
+    NoEcho: true
+    AllowedPattern: "[^@ ]+@[^@ ]+\\.[^@ ]+"
+    ConstraintDescription: One email address.
+    Description: >-
+      Where alerts go. AWS sends this address a message with a link that must
+      be opened once; until then no alert is delivered.
   GitHubSubject:
     Type: String
     Default: repo:jackedengineer@222809195/twixt@1509847561
@@ -291,6 +299,13 @@ Resources:
                 Effect: Allow
                 Action: [logs:CreateLogStream, logs:PutLogEvents]
                 Resource: !GetAtt Logs.Arn
+              - Sid: ReportItsHealth
+                Effect: Allow
+                Action: cloudwatch:PutMetricData
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    cloudwatch:namespace: Twixt
 
   ServerProfile:
     Type: AWS::IAM::InstanceProfile
@@ -432,6 +447,225 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       AlarmActions:
         - !Sub arn:${AWS::Partition}:automate:${AWS::Region}:ec2:recover
+
+  # --- alerts ------------------------------------------------------------
+  # Each alarm emails AlertEmail when it starts and again when it ends. What
+  # to do about each is in deploy/README.md.
+  #
+  # The API is checked from outside the server, by a function that asks for
+  # /readyz as a customer would. Its failures are counted by AWS as the
+  # function's own Errors metric, which the alarm reads. A Route 53 health
+  # check would report only in us-east-1, needing a second stack and a
+  # second subscription there, and accepts an expired certificate.
+
+  Alerts:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: Twixt
+
+  AlertsByEmail:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref Alerts
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  ProbeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: twixt-probe
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt Logs.Arn
+
+  Probe:
+    Type: AWS::Lambda::Function
+    Properties:
+      Description: Fails when the Twixt API does not answer that it is ready.
+      Runtime: python3.14
+      Architectures: [arm64]
+      Handler: index.handler
+      Role: !GetAtt ProbeRole.Arn
+      # Longer than the request may take, so a failure says what happened.
+      Timeout: 20
+      MemorySize: 128
+      Environment:
+        Variables:
+          URL: !Sub https://${ApiHost}/readyz
+      # Only failures are logged, beside the server's own logs.
+      LoggingConfig:
+        LogGroup: !Ref Logs
+        LogFormat: JSON
+        ApplicationLogLevel: WARN
+        SystemLogLevel: WARN
+      Code:
+        ZipFile: |
+          import json, os, urllib.request
+
+          def handler(event, context):
+              # Raises on no answer, a bad certificate or any error status.
+              with urllib.request.urlopen(os.environ["URL"], timeout=10) as answer:
+                  status = json.load(answer).get("status")
+              if status != "ok":
+                  raise RuntimeError("the API did not say it is ready")
+
+  # A failed check is not repeated: the next one is a minute away.
+  ProbeOnce:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties:
+      FunctionName: !Ref Probe
+      Qualifier: $LATEST
+      MaximumRetryAttempts: 0
+      MaximumEventAgeInSeconds: 60
+
+  ProbeSchedule:
+    Type: AWS::Events::Rule
+    Properties:
+      Description: Checks the Twixt API from outside its server.
+      ScheduleExpression: rate(1 minute)
+      Targets:
+        - {Id: probe, Arn: !GetAtt Probe.Arn}
+
+  ProbePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Probe
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt ProbeSchedule.Arn
+
+  ApiDown:
+    Type: AWS::CloudWatch::Alarm
+    DependsOn: [ProbePermission, ProbeOnce]
+    Properties:
+      AlarmName: twixt-api-down
+      AlarmDescription: The API has not answered /readyz from outside for three minutes. Customers cannot use Twixt.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - {Name: FunctionName, Value: !Ref Probe}
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      # No result means nobody is checking, which is not good news.
+      TreatMissingData: breaching
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+
+  # Counted from the API's one log line per request. /readyz is left out:
+  # the proxy asks it every two seconds and the probe already watches it.
+  ServerErrorCount:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref Logs
+      FilterPattern: '{ ($.msg = "request") && ($.status >= 500) && ($.path != "/readyz") }'
+      MetricTransformations:
+        - {MetricNamespace: Twixt, MetricName: ServerErrors, MetricValue: "1", DefaultValue: 0, Unit: Count}
+
+  ServerErrors:
+    Type: AWS::CloudWatch::Alarm
+    DependsOn: ServerErrorCount
+    Properties:
+      AlarmName: twixt-server-errors
+      AlarmDescription: The API answered three or more requests with a 5xx within five minutes. A 5xx is always Twixt's fault.
+      Namespace: Twixt
+      MetricName: ServerErrors
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 3
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+
+  # The next three read what deploy/host/watch.sh reports every minute.
+  WorkerBehind:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: twixt-worker-behind
+      AlarmDescription: >-
+        Codes, emails or webhooks have waited over two minutes for the worker,
+        for five minutes running; or the server has stopped reporting.
+      Namespace: Twixt
+      MetricName: WorkerQueueAge
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 5
+      Threshold: 120
+      ComparisonOperator: GreaterThanThreshold
+      # This alarm also stands for the reports themselves: when they stop,
+      # nothing on the server is being watched.
+      TreatMissingData: breaching
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+
+  BackupOverdue:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: twixt-backup-overdue
+      AlarmDescription: No database backup has reached the bucket for over two hours. They are due hourly.
+      Namespace: Twixt
+      MetricName: BackupAge
+      Statistic: Maximum
+      Period: 60
+      # A server that was off for hours backs up within minutes of starting.
+      EvaluationPeriods: 10
+      # Two backups missed, and time for the second to have finished.
+      Threshold: 8100
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: missing
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+
+  DiskFilling:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: twixt-disk-filling
+      AlarmDescription: One of the server's disks is over 80% full. The database stops when its disk is full.
+      Namespace: Twixt
+      MetricName: DiskUsed
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 3
+      Threshold: 80
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: missing
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+
+  # Says why the API is down when the cause is the machine. RecoverServer,
+  # above, acts on a failed host by itself; this one only tells.
+  ServerUnhealthy:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: twixt-server-unhealthy
+      AlarmDescription: The server is failing AWS's own checks of its hardware, network, disks or operating system.
+      Namespace: AWS/EC2
+      MetricName: StatusCheckFailed
+      Dimensions:
+        - {Name: InstanceId, Value: !Ref Server}
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: missing
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
 
   # --- deploying ---------------------------------------------------------
   # The one command a deploy may run on the server. It takes a commit id and
