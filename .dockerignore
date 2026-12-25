@@ -7,4 +7,5 @@
 !cmd/
 !internal/
 !db/
+!deploy/host/
 **/*_test.go

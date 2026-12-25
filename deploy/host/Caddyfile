@@ -1,0 +1,15 @@
+# The only thing on this server that the internet reaches. It obtains and
+# renews its own certificate for API_HOST, and passes requests to whichever
+# API container is ready, so replacing them one at a time drops nothing.
+{$API_HOST} {
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy twixt-api-1:8080 twixt-api-2:8080 {
+		health_uri /readyz
+		health_interval 2s
+		health_timeout 2s
+		# A container being replaced refuses connections for a moment; try
+		# the other one instead of failing the request.
+		lb_try_duration 10s
+		lb_try_interval 250ms
+	}
+}
