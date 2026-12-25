@@ -1,0 +1,543 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Twixt on one server. The API, the worker, PostgreSQL and a TLS proxy run as
+  containers on a single instance; everything they need around them is here:
+  the image repository, backups, email events, settings, logs, and a role
+  that lets GitHub Actions deploy without stored keys.
+
+# What this stack does not do, on purpose:
+#   - it holds no secret. The server creates its own on the first deploy and
+#     keeps them in the parameter store under /twixt/prod.
+#   - it sets no prices and does not switch live email on. Those are
+#     parameters added by hand; see DEPLOY.md.
+#
+# The database lives on its own volume, which outlives the server and is
+# snapshotted if the stack is deleted.
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: The network to run in. The default VPC is fine.
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: A public subnet of that network.
+  ServerImage:
+    Type: AWS::EC2::Image::Id
+    Description: >-
+      An Amazon Linux 2023 image for arm64. Given by id, not looked up, so
+      that a later stack update cannot replace the server by surprise.
+  ServerType:
+    Type: String
+    Default: t4g.small
+  ApiHost:
+    Type: String
+    Default: api.twixt.jacked.dev
+    Description: The address the API is served at. Its DNS record must point at this stack's ServerAddress.
+  DashboardOrigin:
+    Type: String
+    Default: https://app.twixt.jacked.dev
+  MailDomain:
+    Type: String
+    Default: twixt.jacked.dev
+    Description: The domain Twixt's own email, such as verification codes, is sent from.
+  GitHubRepository:
+    Type: String
+    Default: jackedengineer/twixt
+    Description: The repository whose "production" environment may deploy.
+  GitHubProviderArn:
+    Type: String
+    Default: ""
+    Description: >-
+      The ARN of this account's GitHub Actions identity provider, if it
+      already has one. Leave empty to create it.
+
+Conditions:
+  CreateGitHubProvider: !Equals [!Ref GitHubProviderArn, ""]
+
+Resources:
+  # --- the image ---------------------------------------------------------
+
+  Images:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: twixt
+      # A tag is a commit and never moves, so a rollback gets what it names.
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      LifecyclePolicy:
+        LifecyclePolicyText: |
+          {"rules": [{"rulePriority": 1, "description": "Keep the last 20 images",
+            "selection": {"tagStatus": "any", "countType": "imageCountMoreThan", "countNumber": 20},
+            "action": {"type": "expire"}}]}
+
+  # --- backups and logs --------------------------------------------------
+
+  Backups:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      # The server may write a backup but not delete one. With versions
+      # kept, writing over a backup does not destroy it either.
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: Keep database dumps for 30 days
+            Status: Enabled
+            Prefix: db/
+            ExpirationInDays: 30
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
+
+  Logs:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: /twixt/prod
+      RetentionInDays: 30
+
+  # --- email events ------------------------------------------------------
+  # The mail provider reports each delivery, bounce and complaint to a
+  # topic; the worker reads them from a queue subscribed to it.
+
+  MailEvents:
+    Type: AWS::SNS::Topic
+
+  MailEventsPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics: [!Ref MailEvents]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ses.amazonaws.com
+            Action: sns:Publish
+            Resource: !Ref MailEvents
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+
+  MailEventsQueue:
+    Type: AWS::SQS::Queue
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      MessageRetentionPeriod: 1209600 # 14 days, the most a queue allows
+      SqsManagedSseEnabled: true
+
+  MailEventsQueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref MailEventsQueue]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: sns.amazonaws.com
+            Action: sqs:SendMessage
+            Resource: !GetAtt MailEventsQueue.Arn
+            Condition:
+              ArnEquals:
+                aws:SourceArn: !Ref MailEvents
+
+  MailEventsSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref MailEvents
+      Protocol: sqs
+      Endpoint: !GetAtt MailEventsQueue.Arn
+      RawMessageDelivery: true
+
+  MailSettings:
+    Type: AWS::SES::ConfigurationSet
+    Properties:
+      Name: twixt
+
+  MailSettingsEvents:
+    Type: AWS::SES::ConfigurationSetEventDestination
+    DependsOn: MailEventsPolicy
+    Properties:
+      ConfigurationSetName: !Ref MailSettings
+      EventDestination:
+        Name: worker
+        Enabled: true
+        MatchingEventTypes: [delivery, bounce, complaint]
+        SnsDestination:
+          TopicARN: !Ref MailEvents
+
+  # Twixt's own sending domain. Its three DKIM records are in the outputs.
+  MailIdentity:
+    Type: AWS::SES::EmailIdentity
+    Properties:
+      EmailIdentity: !Ref MailDomain
+      DkimSigningAttributes:
+        NextSigningKeyLength: RSA_2048_BIT
+
+  # --- settings ----------------------------------------------------------
+  # Each parameter under /twixt/prod/env is one setting, named as the
+  # variable it sets. These are the ones the stack knows; secrets and prices
+  # are added beside them, not here.
+
+  SettingEnv:
+    Type: AWS::SSM::Parameter
+    Properties: {Name: /twixt/prod/env/TWIXT_ENV, Type: String, Value: production}
+  SettingAddr:
+    Type: AWS::SSM::Parameter
+    Properties: {Name: /twixt/prod/env/TWIXT_HTTP_ADDR, Type: String, Value: ":8080"}
+  SettingPublicUrl:
+    Type: AWS::SSM::Parameter
+    Properties: {Name: /twixt/prod/env/TWIXT_PUBLIC_URL, Type: String, Value: !Sub "https://${ApiHost}"}
+  SettingDashboard:
+    Type: AWS::SSM::Parameter
+    Properties: {Name: /twixt/prod/env/TWIXT_DASHBOARD_ORIGIN, Type: String, Value: !Ref DashboardOrigin}
+  SettingProxies:
+    Type: AWS::SSM::Parameter
+    # One proxy, on the same machine, is in front of the API.
+    Properties: {Name: /twixt/prod/env/TWIXT_TRUSTED_PROXIES, Type: String, Value: "1"}
+  SettingRegion:
+    Type: AWS::SSM::Parameter
+    Properties: {Name: /twixt/prod/env/AWS_REGION, Type: String, Value: !Ref AWS::Region}
+  SettingMailSettings:
+    Type: AWS::SSM::Parameter
+    Properties: {Name: /twixt/prod/env/TWIXT_SES_CONFIGURATION_SET, Type: String, Value: !Ref MailSettings}
+  SettingMailQueue:
+    Type: AWS::SSM::Parameter
+    Properties: {Name: /twixt/prod/env/TWIXT_SES_EVENTS_QUEUE_URL, Type: String, Value: !Ref MailEventsQueue}
+
+  # --- the server --------------------------------------------------------
+
+  ServerAccess:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Twixt server. Web traffic in; no SSH.
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: "HTTP: certificates and redirects"}
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: HTTPS}
+
+  ServerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        # Shell access and deploys go through Systems Manager, not SSH.
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: twixt-server
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: PullTheImage
+                Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"
+              - Effect: Allow
+                Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer, ecr:BatchCheckLayerAvailability]
+                Resource: !GetAtt Images.Arn
+              - Sid: ReadSettings
+                Effect: Allow
+                Action: [ssm:GetParameter, ssm:GetParametersByPath]
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/twixt/prod/*
+              - Sid: CreateItsOwnSecretsOnce
+                Effect: Allow
+                Action: ssm:PutParameter
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/twixt/prod/db-password
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/twixt/prod/env/TWIXT_SECRETS_KEYS
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/twixt/prod/env/TWIXT_CODE_SECRET
+              - Sid: SendMailAndManageSendingDomains
+                Effect: Allow
+                Action: [ses:SendEmail, ses:CreateEmailIdentity, ses:GetEmailIdentity, ses:DeleteEmailIdentity]
+                Resource: "*"
+              - Sid: ReadMailEvents
+                Effect: Allow
+                Action: [sqs:ReceiveMessage, sqs:DeleteMessage]
+                Resource: !GetAtt MailEventsQueue.Arn
+              - Sid: StoreAndReadBackups
+                Effect: Allow
+                Action: [s3:PutObject, s3:GetObject]
+                Resource: !Sub ${Backups.Arn}/db/*
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt Backups.Arn
+              - Sid: WriteLogs
+                Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt Logs.Arn
+
+  ServerProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref ServerRole]
+
+  Server:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref ServerImage
+      InstanceType: !Ref ServerType
+      IamInstanceProfile: !Ref ServerProfile
+      # Burst credits are capped, so a runaway process cannot run up a bill.
+      CreditSpecification:
+        CPUCredits: standard
+      MetadataOptions:
+        HttpTokens: required
+        # Two hops, so the containers can reach the server's role.
+        HttpPutResponseHopLimit: 2
+      NetworkInterfaces:
+        - DeviceIndex: "0"
+          SubnetId: !Ref SubnetId
+          GroupSet: [!Ref ServerAccess]
+          AssociatePublicIpAddress: true
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: {VolumeSize: 16, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true}
+      Tags:
+        - {Key: Name, Value: twixt}
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          # Runs once, when the server is first started. It prepares the data
+          # volume and Docker; everything else arrives with a deploy.
+          set -euxo pipefail
+
+          # The data volume is attached a moment after the server starts. It
+          # is the one disk that does not hold the root filesystem.
+          root=$(lsblk -no PKNAME "$(findmnt -no SOURCE /)")
+          for _ in $(seq 1 120); do
+            data=$(lsblk -dno NAME,TYPE | awk -v root="$root" '$2 == "disk" && $1 != root {print $1; exit}')
+            [ -n "$data" ] && break
+            sleep 5
+          done
+          [ -n "$data" ] || { echo "no data volume appeared"; exit 1; }
+          # Formatted only when empty: a replacement server keeps the data.
+          blkid "/dev/$data" || mkfs.xfs "/dev/$data"
+          mkdir -p /data
+          echo "UUID=$(blkid -s UUID -o value "/dev/$data") /data xfs defaults,nofail 0 2" >>/etc/fstab
+          mount /data
+
+          # Docker keeps images, containers and volumes on the data volume,
+          # and must not start without it.
+          # The server's public address changes once while this runs, which
+          # can interrupt a download; try again rather than give up.
+          for _ in 1 2 3 4 5; do dnf install -y docker && break; sleep 15; done
+          command -v docker
+          mkdir -p /etc/docker /data/docker /etc/systemd/system/docker.service.d
+          echo '{"data-root": "/data/docker"}' >/etc/docker/daemon.json
+          printf '[Unit]\nRequiresMountsFor=/data\n' >/etc/systemd/system/docker.service.d/data.conf
+
+          mkdir -p /etc/twixt /data/twixt
+          cat >/etc/twixt/host.env <<'EOF'
+          REGION=${AWS::Region}
+          REPO=${Images.RepositoryUri}
+          PARAMS=/twixt/prod
+          API_HOST=${ApiHost}
+          LOG_GROUP=${Logs}
+          BACKUP_BUCKET=${Backups}
+          EOF
+
+          # An hourly copy of the database, once a deploy has put the script there.
+          cat >/etc/systemd/system/twixt-backup.service <<'EOF'
+          [Unit]
+          Description=Copy the Twixt database to object storage
+          ConditionPathExists=/data/twixt/backup.sh
+          [Service]
+          Type=oneshot
+          ExecStart=/data/twixt/backup.sh
+          EOF
+          cat >/etc/systemd/system/twixt-backup.timer <<'EOF'
+          [Unit]
+          Description=Hourly Twixt database backup
+          [Timer]
+          OnCalendar=hourly
+          RandomizedDelaySec=300
+          Persistent=true
+          [Install]
+          WantedBy=timers.target
+          EOF
+          systemctl daemon-reload
+          systemctl enable --now docker twixt-backup.timer
+
+  Data:
+    Type: AWS::EC2::Volume
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      AvailabilityZone: !GetAtt Server.AvailabilityZone
+      Size: 20
+      VolumeType: gp3
+      Encrypted: true
+      Tags:
+        - {Key: Name, Value: twixt-data}
+
+  DataAttachment:
+    Type: AWS::EC2::VolumeAttachment
+    Properties:
+      InstanceId: !Ref Server
+      VolumeId: !Ref Data
+      Device: /dev/sdf
+
+  Address:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags:
+        - {Key: Name, Value: twixt}
+
+  AddressAssociation:
+    Type: AWS::EC2::EIPAssociation
+    Properties:
+      AllocationId: !GetAtt Address.AllocationId
+      InstanceId: !Ref Server
+
+  # If the hardware under the server fails, move it to healthy hardware.
+  RecoverServer:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: The Twixt server's host has failed; recover it.
+      Namespace: AWS/EC2
+      MetricName: StatusCheckFailed_System
+      Dimensions:
+        - {Name: InstanceId, Value: !Ref Server}
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      AlarmActions:
+        - !Sub arn:${AWS::Partition}:automate:${AWS::Region}:ec2:recover
+
+  # --- deploying ---------------------------------------------------------
+  # The one command a deploy may run on the server. It takes a commit id and
+  # nothing else: the image carries its own deploy script.
+
+  DeployCommand:
+    Type: AWS::SSM::Document
+    Properties:
+      DocumentType: Command
+      DocumentFormat: YAML
+      TargetType: /AWS::EC2::Instance
+      Content:
+        schemaVersion: "2.2"
+        description: Deploy one version of Twixt to the server.
+        parameters:
+          Version:
+            type: String
+            description: The image tag, a full commit id.
+            allowedPattern: "^[0-9a-f]{40}$"
+        mainSteps:
+          - action: aws:runShellScript
+            name: deploy
+            inputs:
+              timeoutSeconds: "900"
+              runCommand:
+                - "#!/bin/bash"
+                - set -euo pipefail
+                - . /etc/twixt/host.env
+                - aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "${REPO%%/*}"
+                - docker pull -q "$REPO:{{ Version }}"
+                - id=$(docker create "$REPO:{{ Version }}")
+                - rm -rf /data/twixt.new && mkdir -p /data/twixt.new
+                - docker cp "$id:/deploy/." /data/twixt.new/ && docker rm "$id" >/dev/null
+                - rm -rf /data/twixt && mv /data/twixt.new /data/twixt
+                - /data/twixt/deploy.sh "{{ Version }}"
+
+  GitHubProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreateGitHubProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  # GitHub Actions takes this role with a short-lived token it can only get
+  # from a job in the repository's "production" environment. No keys are
+  # stored anywhere.
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If [CreateGitHubProvider, !Ref GitHubProvider, !Ref GitHubProviderArn]
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepository}:environment:production
+      Policies:
+        - PolicyName: twixt-deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"
+              - Sid: PushTheImage
+                Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:InitiateLayerUpload
+                  - ecr:UploadLayerPart
+                  - ecr:CompleteLayerUpload
+                  - ecr:PutImage
+                  - ecr:BatchGetImage
+                  - ecr:DescribeImages
+                Resource: !GetAtt Images.Arn
+              - Sid: RunTheDeployCommandOnTheServerOnly
+                Effect: Allow
+                Action: ssm:SendCommand
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:document/${DeployCommand}
+                  - !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Server}
+              - Sid: ReadItsResult
+                Effect: Allow
+                Action: [ssm:GetCommandInvocation, ssm:ListCommandInvocations]
+                Resource: "*"
+
+Outputs:
+  ServerAddress:
+    Description: Point the API's DNS record (type A) at this address.
+    Value: !Ref Address
+  ServerId:
+    Description: For the SERVER_INSTANCE_ID variable of the deploy workflow.
+    Value: !Ref Server
+  ImageRepository:
+    Description: For the IMAGE_REPOSITORY variable of the deploy workflow.
+    Value: !GetAtt Images.RepositoryUri
+  DeployRole:
+    Description: For the AWS_DEPLOY_ROLE variable of the deploy workflow.
+    Value: !GetAtt DeployRole.Arn
+  DeployCommand:
+    Description: For the DEPLOY_COMMAND variable of the deploy workflow.
+    Value: !Ref DeployCommand
+  BackupBucket:
+    Value: !Ref Backups
+  MailDkim1:
+    Description: A CNAME record that proves the mail domain. All three are needed.
+    Value: !Sub "${MailIdentity.DkimDNSTokenName1} CNAME ${MailIdentity.DkimDNSTokenValue1}"
+  MailDkim2:
+    Value: !Sub "${MailIdentity.DkimDNSTokenName2} CNAME ${MailIdentity.DkimDNSTokenValue2}"
+  MailDkim3:
+    Value: !Sub "${MailIdentity.DkimDNSTokenName3} CNAME ${MailIdentity.DkimDNSTokenValue3}"
