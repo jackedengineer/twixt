@@ -5,9 +5,9 @@ const env = import.meta.env;
 export const site = {
   name: "Twixt",
   tagline: "One API for verification codes and transactional email.",
-  url: (env.SITE ?? "https://twixt.in").replace(/\/$/, ""),
-  api: (env.PUBLIC_API_URL ?? "https://api.twixt.in").replace(/\/$/, ""),
-  dashboard: (env.PUBLIC_DASHBOARD_URL ?? "https://app.twixt.in").replace(/\/$/, ""),
+  url: (env.SITE ?? "https://twixt.jacked.dev").replace(/\/$/, ""),
+  api: (env.PUBLIC_API_URL ?? "https://api.twixt.jacked.dev").replace(/\/$/, ""),
+  dashboard: (env.PUBLIC_DASHBOARD_URL ?? "https://app.twixt.jacked.dev").replace(/\/$/, ""),
   repo: "https://github.com/jackedengineer/twixt",
 };
 

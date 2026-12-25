@@ -29,7 +29,7 @@ pnpm serve    # dist/ with the production headers, as the host serves it
 - **Say only what is true today.** If something works in test mode only,
   the page says so. No prices, and no dates for things not built.
 - **Every error code has a page.** Each error the API returns carries
-  `doc_url: https://twixt.in/docs/errors/<code>`. When you add a code to the
+  `doc_url: https://twixt.jacked.dev/docs/errors/<code>`. When you add a code to the
   API, add it to `src/data/errors.json`; `pnpm check` fails until you do,
   and fails if a documented code no longer exists.
 - **Examples match the contract.** Field names and values in the guides
@@ -39,9 +39,9 @@ pnpm serve    # dist/ with the production headers, as the host serves it
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `SITE_URL` | This site's own address | `https://twixt.in` |
-| `PUBLIC_API_URL` | The API address shown in examples on the landing page | `https://api.twixt.in` |
-| `PUBLIC_DASHBOARD_URL` | Where "Get a test key" and "Sign in" lead | `https://app.twixt.in` |
+| `SITE_URL` | This site's own address | `https://twixt.jacked.dev` |
+| `PUBLIC_API_URL` | The API address shown in examples on the landing page | `https://api.twixt.jacked.dev` |
+| `PUBLIC_DASHBOARD_URL` | Where "Get a test key" and "Sign in" lead | `https://app.twixt.jacked.dev` |
 
 ## Privacy policy and terms
 

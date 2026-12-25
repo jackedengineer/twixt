@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://twixt.in/sitemap-index.xml
+Sitemap: https://twixt.jacked.dev/sitemap-index.xml

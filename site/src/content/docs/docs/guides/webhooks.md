@@ -8,7 +8,7 @@ Register an HTTPS URL and Twixt sends it a signed `POST` each time something hap
 ## Create an endpoint
 
 ```bash
-curl https://api.twixt.in/v1/webhook_endpoints \
+curl https://api.twixt.jacked.dev/v1/webhook_endpoints \
   -H "Authorization: Bearer $TWIXT_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
@@ -236,7 +236,7 @@ Only answering `410 Gone`. The endpoint becomes `disabled` with the `disabled_re
 Every event is kept, whether or not an endpoint was listening. List them, or filter by `type` or by the `object_id` of one verification, email or domain:
 
 ```bash
-curl "https://api.twixt.in/v1/events?object_id=ver_7k2m9q4x8r1t5w3y6z0b2c4d" \
+curl "https://api.twixt.jacked.dev/v1/events?object_id=ver_7k2m9q4x8r1t5w3y6z0b2c4d" \
   -H "Authorization: Bearer $TWIXT_API_KEY"
 ```
 

@@ -18,7 +18,7 @@ export TWIXT_API_KEY="sk_test_..."
 Confirm that it works:
 
 ```bash
-curl https://api.twixt.in/v1/whoami \
+curl https://api.twixt.jacked.dev/v1/whoami \
   -H "Authorization: Bearer $TWIXT_API_KEY"
 ```
 
@@ -35,7 +35,7 @@ curl https://api.twixt.in/v1/whoami \
 ## 2. Send a code
 
 ```bash
-curl https://api.twixt.in/v1/verifications \
+curl https://api.twixt.jacked.dev/v1/verifications \
   -H "Authorization: Bearer $TWIXT_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"to": {"phone_number": "+919876543210"}}'
@@ -86,7 +86,7 @@ The SMS is simulated. The code is never part of a response.
 Use the `id` from step 2:
 
 ```bash
-curl https://api.twixt.in/v1/verifications/ver_7k2m9q4x8r1t5w3y6z0b2c4d/check \
+curl https://api.twixt.jacked.dev/v1/verifications/ver_7k2m9q4x8r1t5w3y6z0b2c4d/check \
   -H "Authorization: Bearer $TWIXT_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"code": "123456"}'

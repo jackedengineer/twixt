@@ -19,7 +19,7 @@ There is no official SDK or CLI. Call the API over HTTPS with the project's exis
 ```text
 Integrate Twixt for one-time code verification.
 
-API: https://api.twixt.in, JSON over HTTPS. There is no SDK; use the HTTP client this project already has.
+API: https://api.twixt.jacked.dev, JSON over HTTPS. There is no SDK; use the HTTP client this project already has.
 Auth: "Authorization: Bearer <key>". Read the key from the TWIXT_API_KEY environment variable, on the server only. Never log it, hard-code it or send it to a browser.
 Use a test key (sk_test_...). If the key starts with sk_live_, stop and ask me.
 
@@ -74,7 +74,7 @@ These codes are for the default length of 6. [Test mode](/docs/guides/test-mode/
 ## Confirm your work
 
 ```bash
-curl https://api.twixt.in/v1/whoami \
+curl https://api.twixt.jacked.dev/v1/whoami \
   -H "Authorization: Bearer $TWIXT_API_KEY"
 ```
 

@@ -11,7 +11,7 @@ import (
 )
 
 // DocsBaseURL is where error codes are documented.
-const DocsBaseURL = "https://twixt.in/docs/errors/"
+const DocsBaseURL = "https://twixt.jacked.dev/docs/errors/"
 
 // Error types. A client branches on Type for broad handling and on Code for
 // a specific case. Both are part of the public contract: add, never rename.

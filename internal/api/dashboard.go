@@ -26,7 +26,7 @@ import (
 // DashboardOptions configure the dashboard routes.
 type DashboardOptions struct {
 	// Origin is where the web app is served from, such as
-	// https://app.twixt.in. Only this origin may make changes or read
+	// https://app.twixt.jacked.dev. Only this origin may make changes or read
 	// responses from a browser.
 	Origin string
 	// DevSignIn enables signing in as any email without proof. It exists so
@@ -36,7 +36,7 @@ type DashboardOptions struct {
 	// InsecureCookies drops the Secure attribute, for http://localhost.
 	InsecureCookies bool
 	// PublicURL is this API's own address as browsers reach it, such as
-	// https://api.twixt.in. Providers send people back to it.
+	// https://api.twixt.jacked.dev. Providers send people back to it.
 	PublicURL string
 	// Providers are the identity providers people can sign in with, by name.
 	Providers map[string]*oauth.Provider

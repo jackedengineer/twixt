@@ -4,7 +4,7 @@ import { defineConfig, loadEnv, type Plugin, type PluginOption } from "vite";
 
 /**
  * Reads a build setting that must be an https origin, such as
- * https://api.twixt.in. Plain http is accepted only for localhost, so a
+ * https://api.twixt.jacked.dev. Plain http is accepted only for localhost, so a
  * production build can be tested on the machine that made it.
  */
 function origin(env: Record<string, string>, name: string): string {
