@@ -54,6 +54,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
   address can start at most 30 verifications an hour in a project; past
   that the request is refused with `ip_rate_limited`. Only a hash of the
   address is kept.
+- A restore drill, `deploy/host/restore-drill.sh`: one command that restores
+  the newest backup into a throwaway database, checks its age, schema, rows
+  and ledger against the live one, and ends in PASS or FAIL. CI runs it on
+  good and damaged backups.
 
 ### Changed
 
