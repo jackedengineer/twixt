@@ -524,10 +524,10 @@ Outputs:
     Description: For the SERVER_INSTANCE_ID variable of the deploy workflow.
     Value: !Ref Server
   ImageRepository:
-    Description: For the IMAGE_REPOSITORY variable of the deploy workflow.
+    Description: For the IMAGE_REPOSITORY secret of the deploy workflow.
     Value: !GetAtt Images.RepositoryUri
   DeployRole:
-    Description: For the AWS_DEPLOY_ROLE variable of the deploy workflow.
+    Description: For the AWS_DEPLOY_ROLE secret of the deploy workflow.
     Value: !GetAtt DeployRole.Arn
   DeployCommand:
     Description: For the DEPLOY_COMMAND variable of the deploy workflow.

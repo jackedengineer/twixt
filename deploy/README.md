@@ -63,9 +63,12 @@ ever sees them.
    on: `TWIXT_EMAIL_PROVIDER`, the two prices and `TWIXT_VERIFY_FROM`.
    [DEPLOY.md](../DEPLOY.md#settings) lists every setting.
 4. **Tell the deploy workflow where to deploy.** In the repository's
-   settings, create an environment named `production` and set these
-   variables from the stack's outputs: `AWS_REGION`, `AWS_DEPLOY_ROLE`,
-   `IMAGE_REPOSITORY`, `SERVER_INSTANCE_ID` and `DEPLOY_COMMAND`.
+   settings, create an environment named `production`, allow it to deploy
+   from `main` only, and fill it from the stack's outputs: the variables
+   `AWS_REGION`, `SERVER_INSTANCE_ID` and `DEPLOY_COMMAND`, and the secrets
+   `AWS_DEPLOY_ROLE` and `IMAGE_REPOSITORY`. Those two are secrets only
+   because they carry the AWS account id and a public repository's logs
+   are public.
 5. **Run the Deploy workflow** on `main`.
 
 ## Deploying and rolling back

@@ -6,6 +6,10 @@ name: Deploy
 #
 # It holds no cloud keys. The job proves to AWS which repository and
 # environment it runs in, and receives credentials that last one hour.
+#
+# This repository's logs are public. The role and the image repository
+# carry the AWS account id, so they are secrets, which the log hides, and
+# the account id itself is hidden before anything can print it.
 
 on:
   workflow_dispatch:
@@ -36,11 +40,14 @@ jobs:
       id-token: write
     env:
       AWS_REGION: ${{ vars.AWS_REGION }}
-      IMAGE_REPOSITORY: ${{ vars.IMAGE_REPOSITORY }}
+      IMAGE_REPOSITORY: ${{ secrets.IMAGE_REPOSITORY }}
       SERVER_INSTANCE_ID: ${{ vars.SERVER_INSTANCE_ID }}
       DEPLOY_COMMAND: ${{ vars.DEPLOY_COMMAND }}
       COMMIT: ${{ inputs.commit || github.sha }}
     steps:
+      - name: Keep the AWS account id out of the log
+        run: echo "::add-mask::${IMAGE_REPOSITORY%%.*}"
+
       - name: Check the commit is a full id
         run: |
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::'$COMMIT' is not a full commit id"; exit 1; }
@@ -67,8 +74,9 @@ jobs:
 
       - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE }}
           aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
 
       - name: Build and push the image, unless this commit already has one
         run: |
