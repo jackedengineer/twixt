@@ -131,6 +131,10 @@ export function Suppressions() {
                         <Link to={`${home}/messages/emails/${s.email_id}`} className="text-muted hover:text-accent">
                           <Mono>{s.email_id}</Mono>
                         </Link>
+                      ) : s.verification_id ? (
+                        <Link to={`${home}/messages/verifications/${s.verification_id}`} className="text-muted hover:text-accent">
+                          <Mono>{s.verification_id}</Mono>
+                        </Link>
                       ) : (
                         <span className="text-muted">—</span>
                       )}
