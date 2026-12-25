@@ -74,6 +74,33 @@ ever sees them.
    are public.
 5. **Run the Deploy workflow** on `main`.
 
+## The site and the dashboard
+
+Both are static files, so they are not on the server. Each is a Cloudflare
+Pages project connected to this repository, which builds and publishes
+`main` on every push:
+
+| | Site | Dashboard |
+|---|---|---|
+| Root directory | `site` | `web` |
+| Build command | `pnpm build` | `pnpm build` |
+| Output directory | `dist` | `dist` |
+| Custom domain | `twixt.jacked.dev` | `app.twixt.jacked.dev` |
+| Variables | `SITE_URL`, `PUBLIC_API_URL`, `PUBLIC_DASHBOARD_URL` | `VITE_API_URL`, `VITE_PUBLIC_API_URL` |
+
+Both also set `NODE_VERSION` and `PNPM_VERSION` to the versions CI uses.
+[DEPLOY.md](../DEPLOY.md) gives the values. Each build writes its own
+`_headers` file, and the dashboard's `_redirects`, which Pages honours.
+
+Two things follow from publishing on push:
+
+- **They are ahead of the API until you deploy it.** A merge publishes the
+  dashboard at once; the API changes only when the Deploy workflow runs. A
+  change that needs both must reach the API first: merge the API part,
+  deploy it, then merge the dashboard part.
+- **Rolling back is done in the Pages console,** by choosing an earlier
+  deployment of the project and rolling back to it.
+
 ## Deploying and rolling back
 
 Run the **Deploy** workflow from the Actions tab. It refuses a commit that

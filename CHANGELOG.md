@@ -14,7 +14,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
   replaces the API one container at a time so no request is dropped,
   hourly database backups, and a workflow that deploys a commit of `main`
   with short-lived credentials. CI rehearses the whole deploy on every
-  pull request.
+  pull request. The site and the dashboard are published by
+  Cloudflare Pages from `main`.
 - Rate limits. A project may make 20 requests a second in each mode, with
   bursts of 40. Every authenticated response carries `RateLimit-Limit`,
   `RateLimit-Remaining` and `RateLimit-Reset`; over the limit the answer is
