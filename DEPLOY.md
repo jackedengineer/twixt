@@ -292,7 +292,8 @@ logs somewhere searchable.
 Each of these is done by hand today, and is a known gap rather than an
 oversight:
 
-- Publishing the dashboard and the site.
+- Rolling back the dashboard or the site (see [deploy/](deploy/README.md):
+  it is a click in the host's console, not a command).
 - Approving projects and adding money (operator commands above).
 - Deleting a customer's data on request, and removing old messages. There
   is no retention job; the privacy policy says so.
