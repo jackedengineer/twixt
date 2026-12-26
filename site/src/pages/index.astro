@@ -96,20 +96,38 @@ const parts = [
 <Page title="Twixt: verification codes and transactional email, one API" description="One API for one-time codes over SMS, WhatsApp and email, with automatic fallback, and for transactional email. Free to build against in test mode.">
   <div class="landing">
     <section class="hero wrap">
-      <h1>Verification codes with a plan B.</h1>
-      <div>
-        <p class="lede">
-          One API for one-time codes over SMS, WhatsApp and email. If a channel fails, Twixt tries the next and tells
-          you why. Transactional email uses the same key. Made for small teams in India, and their coding agents.
-        </p>
-        <div class="actions">
-          <a class="button" href={site.dashboard}>Get a test key</a>
-          <a class="button plain" href="/docs/quickstart/">Read the quickstart</a>
-        </div>
-        <p class="fine">
-          Test mode is free, no card. Live email is rolling out; live SMS and WhatsApp are <a href="#today">not here yet</a>.
-        </p>
+      <p class="eyebrow">Verification codes <span aria-hidden="true">/</span> Transactional email <span aria-hidden="true">/</span> One API</p>
+      <h1>
+        <span class="hero-line">Six digits.</span>
+        <span class="otp" aria-hidden="true">
+          {
+            ["4", "8", "2", "9", "1", "7"].map((digit, i) => (
+              <span class="otp-cell" style={`--i:${i}`}>
+                <span>{digit}</span>
+              </span>
+            ))
+          }
+          <span class="otp-proof">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 8.5l3.2 3.2L13 4.8" />
+            </svg>
+            It's them
+          </span>
+        </span>
+        <span class="hero-line">Zero doubt.</span>
+      </h1>
+      <p class="lede">
+        Twixt sends the code, finds a channel that gets through, and tells you why the others didn't. Two requests.
+        One key. Your email rides on it too.
+      </p>
+      <div class="actions">
+        <a class="button" href={site.dashboard}>Get a test key</a>
+        <a class="button plain" href="/docs/quickstart/">Read the quickstart</a>
       </div>
+      <p class="fine">
+        Built in India for teams that ship fast, and the coding agents that ship with them. Test mode is free, no card.
+        Live email is rolling out; live SMS and WhatsApp are <a href="#today">not here yet</a>.
+      </p>
     </section>
 
     <Fallback />

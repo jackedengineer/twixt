@@ -79,30 +79,153 @@
   gap: 10px;
 }
 
-/* Hero */
+/*
+  Hero. Two short lines with a code set between them: the product is the
+  thing betwixt a person and proof of who they are. The code types itself
+  once, then settles; nothing here moves again.
+*/
 .landing .hero {
+  position: relative;
   display: grid;
-  gap: 28px;
-  padding-block: 56px 48px;
+  justify-items: center;
+  text-align: center;
+  padding-block: 64px 60px;
+  isolation: isolate;
+}
+.landing .hero::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 8% -20% auto;
+  height: 70%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 16%, transparent), transparent);
+  pointer-events: none;
+}
+.landing .eyebrow {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.landing .eyebrow span {
+  margin-inline: 0.5em;
+  color: var(--border-strong);
+}
+.landing .hero h1 {
+  display: grid;
+  justify-items: center;
+  gap: 0.14em;
+  margin-top: 22px;
+  font-size: clamp(52px, 12.5vw, 148px);
+  line-height: 0.92;
+  letter-spacing: -0.06em;
+}
+.landing .hero-line {
+  display: block;
+}
+.landing .otp {
+  position: relative;
+  display: flex;
+  gap: 0.07em;
+  margin-block: 0.1em 0.06em;
+  font-family: var(--font-mono);
+  font-size: 0.42em;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1;
+}
+.landing .otp-cell {
+  display: grid;
+  place-items: center;
+  width: 1.5em;
+  height: 1.8em;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.2em;
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: 0 1px 0 rgb(0 0 0 / 0.04);
+  animation: cell-proven 400ms var(--ease-out) 1500ms both;
+}
+.landing .otp-cell span {
+  display: inline-block;
+  animation: digit-in 320ms var(--ease-out) calc(350ms + var(--i) * 130ms) both;
+}
+.landing .otp-proof {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px 5px 9px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  white-space: nowrap;
+  translate: -50% -50%;
+  animation: proof-in 420ms var(--ease-out) 1650ms both;
+}
+@keyframes digit-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.35em);
+  }
+}
+@keyframes cell-proven {
+  to {
+    border-color: var(--accent);
+  }
+}
+@keyframes proof-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.92);
+  }
+}
+.landing .hero-line:last-child {
+  margin-top: 0.16em;
 }
 .landing .lede {
-  font-size: 18px;
-  text-wrap: pretty;
+  max-width: 34em;
+  margin-top: 28px;
+  font-size: clamp(17px, 1.6vw, 20px);
+  text-wrap: balance;
 }
 .landing .hero .actions {
-  margin-top: 24px;
+  justify-content: center;
+  margin-top: 28px;
 }
 .landing .fine {
-  margin-top: 14px;
+  max-width: 44em;
+  margin-top: 18px;
   font-size: 14px;
   color: var(--muted);
+  text-wrap: balance;
 }
 @media (min-width: 900px) {
   .landing .hero {
-    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-    gap: 56px;
-    align-items: end;
-    padding-block: 60px 52px;
+    padding-block: 84px 76px;
+  }
+}
+@media (max-width: 600px) {
+  .landing .otp {
+    margin-block: 0.22em 0.3em;
+    font-size: 0.62em;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing .otp-cell,
+  .landing .otp-cell span,
+  .landing .otp-proof {
+    animation: none;
+  }
+  .landing .otp-cell {
+    border-color: var(--accent);
   }
 }
 
