@@ -3,7 +3,11 @@ title: Quickstart
 description: Send a verification and check its code in a few minutes, in test mode.
 ---
 
+import { Tabs, TabItem } from "@astrojs/starlight/components";
+
 By the end of this page you will have verified a phone number through the API. Everything here runs in test mode: no message is sent, nothing is charged, and the code is always `123456`.
+
+There is no SDK to install. Twixt is plain JSON over HTTPS, so the examples use each language's own HTTP client. Pick a language once and every example on the page follows.
 
 ## 1. Get a test key
 
@@ -34,14 +38,98 @@ curl https://api.twixt.jacked.dev/v1/whoami \
 
 ## 2. Send a code
 
+<Tabs syncKey="language">
+<TabItem label="curl">
+
 ```bash
 curl https://api.twixt.jacked.dev/v1/verifications \
   -H "Authorization: Bearer $TWIXT_API_KEY" \
   -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $(uuidgen)" \
   -d '{"to": {"phone_number": "+919876543210"}}'
 ```
 
+</TabItem>
+<TabItem label="Node.js">
+
+```js
+// Node 18 or later: fetch and crypto are built in.
+const response = await fetch("https://api.twixt.jacked.dev/v1/verifications", {
+  method: "POST",
+  headers: {
+    Authorization: `Bearer ${process.env.TWIXT_API_KEY}`,
+    "Content-Type": "application/json",
+    "Idempotency-Key": crypto.randomUUID(),
+  },
+  body: JSON.stringify({ to: { phone_number: "+919876543210" } }),
+});
+const verification = await response.json();
+console.log(response.status, verification.id, verification.status);
+```
+
+</TabItem>
+<TabItem label="Python">
+
+```python
+# pip install requests
+import os
+import uuid
+
+import requests
+
+response = requests.post(
+    "https://api.twixt.jacked.dev/v1/verifications",
+    headers={
+        "Authorization": f"Bearer {os.environ['TWIXT_API_KEY']}",
+        "Idempotency-Key": str(uuid.uuid4()),
+    },
+    json={"to": {"phone_number": "+919876543210"}},
+    timeout=10,
+)
+verification = response.json()
+print(response.status_code, verification["id"], verification["status"])
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+package main
+
+import (
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"strings"
+)
+
+func main() {
+	body := strings.NewReader(`{"to": {"phone_number": "+919876543210"}}`)
+	req, _ := http.NewRequest("POST", "https://api.twixt.jacked.dev/v1/verifications", body)
+	req.Header.Set("Authorization", "Bearer "+os.Getenv("TWIXT_API_KEY"))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", rand.Text())
+
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		panic(err)
+	}
+	defer res.Body.Close()
+
+	var verification struct{ ID, Status string }
+	json.NewDecoder(res.Body).Decode(&verification)
+	fmt.Println(res.StatusCode, verification.ID, verification.Status)
+}
+```
+
+</TabItem>
+</Tabs>
+
 The response is `201` with the new verification. Keep its `id`.
+
+The `Idempotency-Key` makes a retry safe: send the same key again after a timeout and you get the first response back, not a second message.
 
 ```json
 {
@@ -85,12 +173,90 @@ The SMS is simulated. The code is never part of a response.
 
 Use the `id` from step 2:
 
+<Tabs syncKey="language">
+<TabItem label="curl">
+
 ```bash
 curl https://api.twixt.jacked.dev/v1/verifications/ver_7k2m9q4x8r1t5w3y6z0b2c4d/check \
   -H "Authorization: Bearer $TWIXT_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"code": "123456"}'
 ```
+
+</TabItem>
+<TabItem label="Node.js">
+
+```js
+const id = "ver_7k2m9q4x8r1t5w3y6z0b2c4d";
+const response = await fetch(`https://api.twixt.jacked.dev/v1/verifications/${id}/check`, {
+  method: "POST",
+  headers: {
+    Authorization: `Bearer ${process.env.TWIXT_API_KEY}`,
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify({ code: "123456" }),
+});
+const check = await response.json();
+console.log(check.valid, check.reason);
+```
+
+</TabItem>
+<TabItem label="Python">
+
+```python
+import os
+
+import requests
+
+verification_id = "ver_7k2m9q4x8r1t5w3y6z0b2c4d"
+response = requests.post(
+    f"https://api.twixt.jacked.dev/v1/verifications/{verification_id}/check",
+    headers={"Authorization": f"Bearer {os.environ['TWIXT_API_KEY']}"},
+    json={"code": "123456"},
+    timeout=10,
+)
+check = response.json()
+print(check["valid"], check["reason"])
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"strings"
+)
+
+func main() {
+	id := "ver_7k2m9q4x8r1t5w3y6z0b2c4d"
+	body := strings.NewReader(`{"code": "123456"}`)
+	req, _ := http.NewRequest("POST", "https://api.twixt.jacked.dev/v1/verifications/"+id+"/check", body)
+	req.Header.Set("Authorization", "Bearer "+os.Getenv("TWIXT_API_KEY"))
+	req.Header.Set("Content-Type", "application/json")
+
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		panic(err)
+	}
+	defer res.Body.Close()
+
+	var check struct {
+		Valid  bool
+		Reason *string
+	}
+	json.NewDecoder(res.Body).Decode(&check)
+	fmt.Println(check.Valid, check.Reason)
+}
+```
+
+</TabItem>
+</Tabs>
 
 The response, with the verification shortened:
 
