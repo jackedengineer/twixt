@@ -9,6 +9,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 
 ### Added
 
+- `twixt admin suspend <project_id>` stops a project's live sending at
+  once, without a deploy. Its live requests are refused with
+  `project_not_live` until it is approved again; test mode is unaffected.
 - A complete single-server deployment in `deploy/`: a CloudFormation
   template for the AWS side, a deploy script that migrates and then
   replaces the API one container at a time so no request is dropped,
@@ -82,6 +85,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 
 ### Fixed
 
+- A live email price of zero is refused at startup. It used to be
+  accepted, and free email skips the wallet check and the daily limit.
 - Three error suggestions pointed at things that do not exist: a go-live
   step in the dashboard, a way to raise the daily spend limit yourself,
   and a retry that would have replayed the refusal. They now say what

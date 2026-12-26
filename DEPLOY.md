@@ -248,11 +248,17 @@ Run these from the image, with the production settings.
 | Task | Command |
 |---|---|
 | Approve a project for live sending | `twixt admin go-live <project_id>` |
+| Stop a project's live sending | `twixt admin suspend <project_id>` |
 | Add money to a wallet | `twixt admin top-up <project_id> <rupees> <reference>` |
 
-Both are safe to repeat: approving twice does nothing, and a top-up with a
-reference already used is not applied again. Use the payment's own
+All are safe to repeat: approving or suspending twice does nothing, and a
+top-up with a reference already used is not applied again. Use the payment's own
 reference so that a wallet credit can be traced to the money received.
+
+A suspended project's live requests are refused with `project_not_live`,
+at once and with no deploy. Its test mode, its wallet and its data are
+untouched, and email it had already queued is still sent. `go-live`
+restores it.
 
 ### Rotating `TWIXT_SECRETS_KEYS`
 
