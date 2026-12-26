@@ -80,100 +80,128 @@
 }
 
 /*
-  Hero. Two short lines with a code set between them: the product is the
-  thing betwixt a person and proof of who they are. The code types itself
-  once, then settles; nothing here moves again.
+  Hero. The problem and the fix in words on the left; on the right, what
+  the fix looks like to the person waiting for a code. The card plays once
+  (one channel misses, the next lands, the code is checked) and settles.
 */
 .landing .hero {
-  position: relative;
   display: grid;
-  justify-items: center;
-  text-align: center;
-  padding-block: 64px 60px;
-  isolation: isolate;
+  gap: 40px;
+  align-items: center;
+  padding-block: 56px 56px;
 }
-.landing .hero::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 8% -20% auto;
-  height: 70%;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 16%, transparent), transparent);
-  pointer-events: none;
+.landing .hero-copy {
+  max-width: 600px;
 }
 .landing .eyebrow {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.landing .eyebrow span {
-  margin-inline: 0.5em;
-  color: var(--border-strong);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--accent);
 }
 .landing .hero h1 {
-  display: grid;
-  justify-items: center;
-  gap: 0.14em;
-  margin-top: 22px;
-  font-size: clamp(52px, 12.5vw, 148px);
-  line-height: 0.92;
-  letter-spacing: -0.06em;
+  margin-top: 14px;
+  font-size: clamp(38px, 5.4vw, 64px);
+  line-height: 1.04;
+  letter-spacing: -0.035em;
 }
-.landing .hero-line {
-  display: block;
+.landing .lede {
+  margin-top: 20px;
+  max-width: 32em;
+  font-size: clamp(17px, 1.5vw, 19px);
+  line-height: 1.55;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.landing .hero .actions {
+  margin-top: 28px;
+}
+.landing .fine {
+  margin-top: 16px;
+  max-width: 34em;
+  font-size: 14px;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.landing .hero-card {
+  justify-self: center;
+  width: 100%;
+  max-width: 400px;
+  padding: 28px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.04),
+    0 24px 48px -24px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.landing .card-title {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.landing .card-sub {
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--muted);
 }
 .landing .otp {
-  position: relative;
-  display: flex;
-  gap: 0.07em;
-  margin-block: 0.1em 0.06em;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+  margin-top: 20px;
   font-family: var(--font-mono);
-  font-size: 0.42em;
+  font-size: 24px;
   font-weight: 500;
-  letter-spacing: 0;
-  line-height: 1;
 }
 .landing .otp-cell {
   display: grid;
   place-items: center;
-  width: 1.5em;
-  height: 1.8em;
+  aspect-ratio: 5 / 6;
   border: 1px solid var(--border-strong);
-  border-radius: 0.2em;
-  background: var(--surface);
+  border-radius: 8px;
   color: var(--accent);
-  box-shadow: 0 1px 0 rgb(0 0 0 / 0.04);
-  animation: cell-proven 400ms var(--ease-out) 1500ms both;
+  animation: cell-proven 400ms var(--ease-out) 2500ms both;
 }
 .landing .otp-cell span {
   display: inline-block;
-  animation: digit-in 320ms var(--ease-out) calc(350ms + var(--i) * 130ms) both;
+  animation: digit-in 300ms var(--ease-out) calc(1500ms + var(--i) * 120ms) both;
 }
-.landing .otp-proof {
-  position: absolute;
-  left: 50%;
-  top: 100%;
-  display: inline-flex;
+.landing .trail {
+  display: grid;
+  gap: 10px;
+  margin: 22px 0 0;
+  padding: 18px 0 0;
+  border-top: 1px solid var(--border);
+  list-style: none;
+  font-size: 14px;
+}
+.landing .trail li {
+  display: grid;
+  grid-template-columns: 8px 1fr auto;
   align-items: center;
-  gap: 6px;
-  padding: 5px 12px 5px 9px;
-  border-radius: 999px;
+  gap: 10px;
+  animation: trail-in 320ms var(--ease-out) var(--at) both;
+}
+.landing .trail .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
   background: var(--accent);
-  color: var(--on-accent);
-  font-family: var(--font-sans);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0;
-  white-space: nowrap;
-  translate: -50% -50%;
-  animation: proof-in 420ms var(--ease-out) 1650ms both;
+}
+.landing .trail .how {
+  font-weight: 500;
+  color: var(--accent);
+}
+.landing .trail .miss .dot {
+  background: var(--fail);
+}
+.landing .trail .miss .how {
+  color: var(--fail);
 }
 @keyframes digit-in {
   from {
     opacity: 0;
-    transform: translateY(0.35em);
+    transform: translateY(8px);
   }
 }
 @keyframes cell-proven {
@@ -181,47 +209,26 @@
     border-color: var(--accent);
   }
 }
-@keyframes proof-in {
+@keyframes trail-in {
   from {
     opacity: 0;
-    transform: translateY(-6px) scale(0.92);
+    transform: translateY(6px);
   }
-}
-.landing .hero-line:last-child {
-  margin-top: 0.16em;
-}
-.landing .lede {
-  max-width: 34em;
-  margin-top: 28px;
-  font-size: clamp(17px, 1.6vw, 20px);
-  text-wrap: balance;
-}
-.landing .hero .actions {
-  justify-content: center;
-  margin-top: 28px;
-}
-.landing .fine {
-  max-width: 44em;
-  margin-top: 18px;
-  font-size: 14px;
-  color: var(--muted);
-  text-wrap: balance;
 }
 @media (min-width: 900px) {
   .landing .hero {
-    padding-block: 84px 76px;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    gap: 64px;
+    padding-block: 88px 84px;
   }
-}
-@media (max-width: 600px) {
-  .landing .otp {
-    margin-block: 0.22em 0.3em;
-    font-size: 0.62em;
+  .landing .hero-card {
+    justify-self: end;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .landing .otp-cell,
   .landing .otp-cell span,
-  .landing .otp-proof {
+  .landing .trail li {
     animation: none;
   }
   .landing .otp-cell {
