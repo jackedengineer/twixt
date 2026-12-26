@@ -1,13 +1,10 @@
 ---
-// The page title, then the ways to take the page elsewhere: copy it as
-// Markdown, open the Markdown, or hand it to an assistant.
+// The page title, then the two ways to take the page elsewhere: copy it
+// as Markdown, or open the Markdown.
 import Default from "@astrojs/starlight/components/PageTitle.astro";
 import { markdownPath } from "../../lib/markdown";
-import { site } from "../../site";
 
 const twin = markdownPath(Astro.url.pathname);
-const url = twin ? `${site.url}${twin}` : "";
-const ask = encodeURIComponent(`Read ${url} and help me with it.`);
 ---
 
 <Default />
@@ -18,12 +15,6 @@ const ask = encodeURIComponent(`Read ${url} and help me with it.`);
         <span data-label>Copy page</span>
       </button>
       <a href={twin}>View as Markdown</a>
-      <a href={`https://claude.ai/new?q=${ask}`} target="_blank" rel="noopener">
-        Open in Claude
-      </a>
-      <a href={`https://chatgpt.com/?q=${ask}`} target="_blank" rel="noopener">
-        Open in ChatGPT
-      </a>
       <span class="sr-only" role="status" aria-live="polite" data-status />
     </div>
   )

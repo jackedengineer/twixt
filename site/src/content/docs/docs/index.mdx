@@ -3,28 +3,36 @@ title: Twixt documentation
 description: Where to start, the guides, and the reference for the Twixt API.
 ---
 
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+
 Twixt is one API for two jobs: proving that a person controls a phone number
 or an email address, and sending transactional email. This page says where
 to go for what.
 
 ## Start here
 
-- **[Quickstart](/docs/quickstart/)**: a test key, one request to send a code, one to check it.
-- **[For coding agents](/docs/agents/)**: the rules an integration must follow, and a prompt to start from.
-- **[Test mode](/docs/guides/test-mode/)**: every value that makes test mode deliver, bounce or fail on demand.
+<CardGrid>
+  <LinkCard title="Quickstart" href="/docs/quickstart/" description="A test key, one request to send a code, one to check it. In curl, Node.js, Python or Go." />
+  <LinkCard title="For coding agents" href="/docs/agents/" description="The rules an integration must follow, and a prompt to start from." />
+  <LinkCard title="Test mode" href="/docs/guides/test-mode/" description="Every value that makes test mode deliver, bounce or fail on demand." />
+  <LinkCard title="Going live" href="/docs/guides/going-live/" description="What works in live mode today and what it needs." />
+</CardGrid>
 
 ## Guides
 
-- **[Verification](/docs/guides/verification/)**: channels, fallback, statuses and limits.
-- **[Email](/docs/guides/email/)**: sending, your own domain, bounces and suppressions.
-- **[Webhooks](/docs/guides/webhooks/)**: events, signatures and retries.
-- **[Going live](/docs/guides/going-live/)**: what works in live mode today and what it needs.
+<CardGrid>
+  <LinkCard title="Verification" href="/docs/guides/verification/" description="Channels, fallback, statuses and limits." />
+  <LinkCard title="Email" href="/docs/guides/email/" description="Sending, your own domain, bounces and suppressions." />
+  <LinkCard title="Webhooks" href="/docs/guides/webhooks/" description="Events, signatures and retries." />
+</CardGrid>
 
 ## Reference
 
-- **[API reference](/docs/api/)**: every endpoint, generated from the contract.
-- **[Errors](/docs/errors/)**: every error code, each with its own page.
-- **[Limits and conventions](/docs/reference/limits/)**: rate limits, idempotency, pagination and formats.
+<CardGrid>
+  <LinkCard title="API reference" href="/docs/api/" description="Every endpoint, generated from the contract." />
+  <LinkCard title="Errors" href="/docs/errors/" description="Every error code, each with its own page." />
+  <LinkCard title="Limits and conventions" href="/docs/reference/limits/" description="Rate limits, idempotency, pagination and formats." />
+</CardGrid>
 
 ## For machines
 
