@@ -123,13 +123,15 @@ func Load() (Config, error) {
 			errs = append(errs, errors.New(`TWIXT_EMAIL_PROVIDER=dev sends nothing and is only allowed when TWIXT_ENV=development`))
 		}
 		// No default: a forgotten price must not become free email.
+		// Nor may it be zero: the wallet check and the daily spend limit
+		// both work in money, so free email would have neither.
 		price, err := money.ParseRupees(os.Getenv("TWIXT_EMAIL_PRICE"))
-		if err != nil {
-			errs = append(errs, errors.New(`TWIXT_EMAIL_PRICE must be the price of one email recipient in rupees, such as "0.05"`))
+		if err != nil || price <= 0 {
+			errs = append(errs, errors.New(`TWIXT_EMAIL_PRICE must be the price of one email recipient in rupees, above zero, such as "0.05"`))
 		}
 		cfg.EmailPriceMicros = price
-		if cfg.VerifyEmailPriceMicros, err = money.ParseRupees(os.Getenv("TWIXT_VERIFY_EMAIL_PRICE")); err != nil {
-			errs = append(errs, errors.New(`TWIXT_VERIFY_EMAIL_PRICE must be the price of one emailed verification code in rupees, such as "0.05"`))
+		if cfg.VerifyEmailPriceMicros, err = money.ParseRupees(os.Getenv("TWIXT_VERIFY_EMAIL_PRICE")); err != nil || cfg.VerifyEmailPriceMicros <= 0 {
+			errs = append(errs, errors.New(`TWIXT_VERIFY_EMAIL_PRICE must be the price of one emailed verification code in rupees, above zero, such as "0.05"`))
 		}
 		cfg.VerifyFrom, cfg.CodeSecret = os.Getenv("TWIXT_VERIFY_FROM"), os.Getenv("TWIXT_CODE_SECRET")
 		if cfg.Env == Development {
