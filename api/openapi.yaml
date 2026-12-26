@@ -170,10 +170,30 @@ servers:
   - url: https://api.twixt.jacked.dev
 security:
   - secretKey: []
+tags:
+  - name: Verifications
+    description: Send a one-time code to a phone number or an email address, and check what the person typed.
+  - name: Emails
+    description: Send transactional email and read what happened to it.
+  - name: Domains
+    description: The domains a project sends email from, and their DNS records.
+  - name: Suppressions
+    description: Addresses a project will not send to, after a bounce, a complaint or by hand.
+  - name: Webhook endpoints
+    description: Where Twixt delivers signed events.
+  - name: Events
+    description: Everything that happened in a project, as delivered to webhook endpoints.
+  - name: Balance
+    description: The wallet, and what was added to and taken from it.
+  - name: Account
+    description: Which project and mode a key belongs to.
+  - name: Service
+    description: Whether the API is up. These need no key.
 paths:
   /healthz:
     get:
       operationId: getHealth
+      tags: [Service]
       summary: Liveness check
       security: []
       responses:
@@ -186,6 +206,7 @@ paths:
   /readyz:
     get:
       operationId: getReadiness
+      tags: [Service]
       summary: Readiness check
       security: []
       responses:
@@ -206,6 +227,7 @@ paths:
   /v1/whoami:
     get:
       operationId: getIdentity
+      tags: [Account]
       summary: Identify the calling key
       description: |
         Returns the project, organization and mode of the key used. Has no
@@ -227,6 +249,7 @@ paths:
   /v1/verifications:
     post:
       operationId: createVerification
+      tags: [Verifications]
       summary: Start a verification
       description: |
         Sends a one-time code to a phone number, an email address, or both,
@@ -353,6 +376,7 @@ paths:
         "429": { $ref: "#/components/responses/RateLimited" }
     get:
       operationId: listVerifications
+      tags: [Verifications]
       summary: List verifications
       description: Newest first.
       parameters:
@@ -384,6 +408,7 @@ paths:
       - $ref: "#/components/parameters/VerificationId"
     get:
       operationId: getVerification
+      tags: [Verifications]
       summary: Retrieve a verification
       description: |
         Works at any time, including after the verification has ended. A
@@ -403,6 +428,7 @@ paths:
       - $ref: "#/components/parameters/VerificationId"
     post:
       operationId: checkVerification
+      tags: [Verifications]
       summary: Check a code
       description: |
         A wrong code is not an error: the response is `200` with
@@ -461,6 +487,7 @@ paths:
       - $ref: "#/components/parameters/VerificationId"
     post:
       operationId: resendVerification
+      tags: [Verifications]
       summary: Send the code again
       description: |
         Sends the same code again: on every channel in order, or on one
@@ -500,6 +527,7 @@ paths:
       - $ref: "#/components/parameters/VerificationId"
     post:
       operationId: cancelVerification
+      tags: [Verifications]
       summary: Cancel a verification
       description: |
         Ends a pending verification; its code stops working. Canceling an
@@ -520,6 +548,7 @@ paths:
   /v1/emails:
     post:
       operationId: sendEmail
+      tags: [Emails]
       summary: Send an email
       description: |
         Sends one transactional email and returns the full email object,
@@ -581,6 +610,7 @@ paths:
         "429": { $ref: "#/components/responses/SpendLimitReached" }
     get:
       operationId: listEmails
+      tags: [Emails]
       summary: List emails
       description: Newest first.
       parameters:
@@ -609,6 +639,7 @@ paths:
       - $ref: "#/components/parameters/EmailId"
     get:
       operationId: getEmail
+      tags: [Emails]
       summary: Retrieve an email
       description: Returns the email with its full event timeline.
       responses:
@@ -625,6 +656,7 @@ paths:
       - $ref: "#/components/parameters/EmailId"
     get:
       operationId: getEmailContent
+      tags: [Emails]
       summary: Retrieve an email's body
       description: |
         The body and custom headers that were sent. Kept apart from the
@@ -647,6 +679,7 @@ paths:
   /v1/balance:
     get:
       operationId: getBalance
+      tags: [Balance]
       summary: Retrieve the wallet balance
       description: |
         The project's prepaid balance. One wallet serves the whole project;
@@ -669,6 +702,7 @@ paths:
   /v1/balance/transactions:
     get:
       operationId: listBalanceTransactions
+      tags: [Balance]
       summary: List wallet activity
       description: |
         Money added to the wallet and money charged from it, newest first.
@@ -706,6 +740,7 @@ paths:
   /v1/webhook_endpoints:
     post:
       operationId: createWebhookEndpoint
+      tags: [Webhook endpoints]
       summary: Create a webhook endpoint
       description: |
         Registers a URL on your server to be told about events. Twixt sends
@@ -768,6 +803,7 @@ paths:
         "429": { $ref: "#/components/responses/TooManyRequests" }
     get:
       operationId: listWebhookEndpoints
+      tags: [Webhook endpoints]
       summary: List webhook endpoints
       description: Every endpoint in this project and mode, newest first. Secrets are not included.
       responses:
@@ -784,6 +820,7 @@ paths:
       - $ref: "#/components/parameters/WebhookEndpointId"
     get:
       operationId: getWebhookEndpoint
+      tags: [Webhook endpoints]
       summary: Retrieve a webhook endpoint
       responses:
         "200":
@@ -796,6 +833,7 @@ paths:
         "404": { $ref: "#/components/responses/WebhookEndpointNotFound" }
     delete:
       operationId: deleteWebhookEndpoint
+      tags: [Webhook endpoints]
       summary: Delete a webhook endpoint
       description: Stops all deliveries to the endpoint, including retries already scheduled.
       responses:
@@ -811,6 +849,7 @@ paths:
   /v1/domains:
     post:
       operationId: createDomain
+      tags: [Domains]
       summary: Add a sending domain
       description: |
         Registers a domain you want to send email from and returns the DNS
@@ -865,6 +904,7 @@ paths:
         "409": { $ref: "#/components/responses/DomainTaken" }
     get:
       operationId: listDomains
+      tags: [Domains]
       summary: List sending domains
       responses:
         "200":
@@ -887,6 +927,7 @@ paths:
       - $ref: "#/components/parameters/DomainId"
     get:
       operationId: getDomain
+      tags: [Domains]
       summary: Retrieve a sending domain
       responses:
         "200":
@@ -899,6 +940,7 @@ paths:
         "404": { $ref: "#/components/responses/DomainNotFound" }
     delete:
       operationId: deleteDomain
+      tags: [Domains]
       summary: Delete a sending domain
       description: Live email can no longer be sent from the domain. You can then remove its DNS records.
       responses:
@@ -916,6 +958,7 @@ paths:
       - $ref: "#/components/parameters/DomainId"
     post:
       operationId: verifyDomain
+      tags: [Domains]
       summary: Check a domain's DNS records now
       description: |
         Checks whether the domain's records are published and returns the
@@ -936,6 +979,7 @@ paths:
   /v1/suppressions:
     post:
       operationId: createSuppression
+      tags: [Suppressions]
       summary: Suppress an address
       description: |
         Stops this project sending email to an address. Twixt adds
@@ -981,6 +1025,7 @@ paths:
         "429": { $ref: "#/components/responses/TooManyRequests" }
     get:
       operationId: listSuppressions
+      tags: [Suppressions]
       summary: List suppressed addresses
       parameters:
         - name: email
@@ -1014,6 +1059,7 @@ paths:
   /v1/suppressions/{id}:
     delete:
       operationId: deleteSuppression
+      tags: [Suppressions]
       summary: Remove a suppression
       description: |
         Lets the project email the address again. Do this only when you
@@ -1056,6 +1102,7 @@ paths:
   /v1/events:
     get:
       operationId: listEvents
+      tags: [Events]
       summary: List events
       description: |
         Everything that has happened in this project and mode, newest first,
@@ -1099,6 +1146,7 @@ paths:
         example: evt_8m3p7s1v5x9z2c6f0h4k8n2q
     get:
       operationId: getEvent
+      tags: [Events]
       summary: Retrieve an event
       responses:
         "200":
@@ -1136,6 +1184,7 @@ webhooks:
   event:
     post:
       operationId: receiveEvent
+      tags: [Events]
       summary: An event, delivered to your endpoint
       description: |
         Twixt sends this request to each of your endpoints subscribed to the
