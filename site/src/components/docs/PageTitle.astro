@@ -38,10 +38,20 @@ const ask = encodeURIComponent(`Read ${url} and help me with it.`);
     let timer: ReturnType<typeof setTimeout> | undefined;
     button.addEventListener("click", async () => {
       let said = "Copied";
-      try {
-        const response = await fetch(button.dataset.copyMarkdown!);
+      const markdown = fetch(button.dataset.copyMarkdown!).then((response) => {
         if (!response.ok) throw new Error(String(response.status));
-        await navigator.clipboard.writeText(await response.text());
+        return response.text();
+      });
+      try {
+        // Safari allows a clipboard write only while the click is still
+        // being handled, so it is handed the text as a promise rather
+        // than after waiting for the download.
+        if (typeof ClipboardItem === "function" && navigator.clipboard.write) {
+          const blob = markdown.then((text) => new Blob([text], { type: "text/plain" }));
+          await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+        } else {
+          await navigator.clipboard.writeText(await markdown);
+        }
       } catch {
         said = "Could not copy";
       }

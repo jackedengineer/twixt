@@ -17,6 +17,7 @@ const types = {
   ".webp": "image/webp",
   ".woff2": "font/woff2",
   ".wasm": "application/wasm",
+  ".md": "text/markdown; charset=utf-8",
   ".txt": "text/plain; charset=utf-8",
   ".yaml": "application/yaml; charset=utf-8",
   ".xml": "application/xml",
