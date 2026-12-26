@@ -15,6 +15,7 @@ import (
 	"github.com/jackedengineer/twixt/internal/fault"
 	"github.com/jackedengineer/twixt/internal/id"
 	"github.com/jackedengineer/twixt/internal/ledger"
+	"github.com/jackedengineer/twixt/internal/store"
 )
 
 // liveClient is a project with a live key, approved for live sending, with
@@ -135,6 +136,33 @@ func TestALiveEmailNeedsAnApprovedProject(t *testing.T) {
 	}
 	c.wantBalance("1.00", "0.00", "0.00")
 	c.do(http.MethodGet, "/v1/balance", nil).want(t, http.StatusOK, "live", false)
+}
+
+// The operator's suspend command is this query. A suspended project is
+// refused like one never approved, and approving it again restores it.
+func TestASuspendedProjectCannotSendUntilApprovedAgain(t *testing.T) {
+	c := liveClient(t, 1)
+	q := store.New(c.pool)
+	ctx := context.Background()
+	c.send(welcome(nil)).want(t, http.StatusCreated, "mode", "live")
+
+	if n, err := q.DisableProjectLive(ctx, c.proj.id); err != nil || n != 1 {
+		t.Fatalf("suspend: rows = %d, err = %v", n, err)
+	}
+	before := c.stored()
+	c.send(welcome(nil)).want(t, http.StatusForbidden, "error.code", "project_not_live")
+	if c.stored() != before {
+		t.Fatal("an email was stored for a suspended project")
+	}
+	c.do(http.MethodGet, "/v1/balance", nil).want(t, http.StatusOK, "live", false)
+
+	if n, err := q.DisableProjectLive(ctx, "proj_does_not_exist"); err != nil || n != 0 {
+		t.Fatalf("suspending an unknown project: rows = %d, err = %v", n, err)
+	}
+	if _, err := q.EnableProjectLive(ctx, c.proj.id); err != nil {
+		t.Fatal(err)
+	}
+	c.send(welcome(nil)).want(t, http.StatusCreated, "mode", "live")
 }
 
 func TestALiveEmailNeedsMoneyInTheWallet(t *testing.T) {

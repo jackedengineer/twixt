@@ -80,6 +80,9 @@ type Querier interface {
 	DeleteSessionByHash(ctx context.Context, tokenHash []byte) error
 	DeleteSuppression(ctx context.Context, arg DeleteSuppressionParams) (int64, error)
 	DeleteWebhookEndpoint(ctx context.Context, arg DeleteWebhookEndpointParams) (int64, error)
+	// Suspends live sending. Work already queued is still sent: its cost was
+	// held when it was accepted.
+	DisableProjectLive(ctx context.Context, id string) (int64, error)
 	DisableWebhookEndpoint(ctx context.Context, arg DisableWebhookEndpointParams) error
 	EnableProjectLive(ctx context.Context, id string) (int64, error)
 	EndVerification(ctx context.Context, arg EndVerificationParams) (Verification, error)
