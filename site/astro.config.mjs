@@ -14,6 +14,10 @@ export default defineConfig({
       customCss: ["./src/styles/tokens.css", "./src/styles/starlight.css"],
       social: [{ icon: "github", label: "GitHub", href: "https://github.com/jackedengineer/twixt" }],
       credits: false,
+      components: {
+        Head: "./src/components/docs/Head.astro",
+        PageTitle: "./src/components/docs/PageTitle.astro",
+      },
       plugins: [
         starlightOpenAPI([
           {

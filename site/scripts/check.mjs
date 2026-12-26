@@ -64,6 +64,30 @@ for (const file of ["llms.txt", "llms-full.txt", "openapi.yaml", "_headers", "ro
   if (!existsSync(join(dist, file))) problems.push(`${file} was not built`);
 }
 
+// 3. Markdown twins. Every documentation page a person can read is also
+// served as Markdown at the same address with .md added, and every link in
+// what a model reads (the twins, llms.txt, llms-full.txt) leads somewhere.
+const origin = "https://twixt.jacked.dev";
+let twins = 0;
+for (const page of pages) {
+  const path = page.slice(dist.length).replace(/\/index\.html$/, "");
+  if (path !== "/docs" && !path.startsWith("/docs/")) continue;
+  if (path === "/docs/api" || path.startsWith("/docs/api/")) continue;
+  twins++;
+  if (!existsSync(join(dist, `${path}.md`))) problems.push(`${path}/ has no Markdown twin at ${path}.md`);
+}
+if (twins < 20) problems.push(`found only ${twins} documentation pages; the twin check no longer matches the build`);
+const forModels = [...(await walk(dist, (name) => name.endsWith(".md"))), join(dist, "llms.txt"), join(dist, "llms-full.txt")];
+for (const file of forModels) {
+  if (!existsSync(file)) continue;
+  const text = await readFile(file, "utf8");
+  for (const match of text.matchAll(/\]\((\/[^)\s]*)\)/g)) problems.push(`${file.slice(dist.length)} has the relative link ${match[1]}; a model cannot follow it`);
+  for (const match of text.matchAll(new RegExp(`\\]\\(${origin}(/[^)\\s]*)\\)`, "g"))) {
+    links++;
+    if (!exists(match[1])) problems.push(`${file.slice(dist.length)} links to ${match[1]}, which does not exist`);
+  }
+}
+
 // A release must not publish legal pages that still say they are drafts.
 if (process.env.SITE_RELEASE === "1") {
   for (const page of ["privacy", "terms"]) {
