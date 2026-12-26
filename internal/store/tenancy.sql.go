@@ -55,6 +55,20 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 	return i, err
 }
 
+const disableProjectLive = `-- name: DisableProjectLive :execrows
+UPDATE projects SET live_enabled_at = NULL WHERE id = $1
+`
+
+// Suspends live sending. Work already queued is still sent: its cost was
+// held when it was accepted.
+func (q *Queries) DisableProjectLive(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, disableProjectLive, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const enableProjectLive = `-- name: EnableProjectLive :execrows
 UPDATE projects SET live_enabled_at = coalesce(live_enabled_at, now()) WHERE id = $1
 `

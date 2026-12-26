@@ -18,3 +18,8 @@ SELECT live_enabled_at, daily_spend_cap_micros FROM projects WHERE id = $1;
 
 -- name: EnableProjectLive :execrows
 UPDATE projects SET live_enabled_at = coalesce(live_enabled_at, now()) WHERE id = $1;
+
+-- name: DisableProjectLive :execrows
+-- Suspends live sending. Work already queued is still sent: its cost was
+-- held when it was accepted.
+UPDATE projects SET live_enabled_at = NULL WHERE id = $1;

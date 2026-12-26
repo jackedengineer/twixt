@@ -87,6 +87,7 @@ const usage = `usage: twixt <command>
   seed                                     create a development project
   version                                  print this build's version
   admin go-live <project_id>               approve a project for live sending
+  admin suspend <project_id>               stop a project's live sending
   admin top-up <project_id> <rupees> <ref> add money to a project's wallet`
 
 // admin runs an operator action. These stand in for the go-live review and
@@ -108,6 +109,16 @@ func admin(ctx context.Context, log *slog.Logger, cfg config.Config, args []stri
 			return fmt.Errorf("no project %q", args[1])
 		}
 		log.Info("project approved for live sending", "project_id", args[1])
+		return nil
+	case len(args) == 2 && args[0] == "suspend":
+		n, err := store.New(pool).DisableProjectLive(ctx, args[1])
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return fmt.Errorf("no project %q", args[1])
+		}
+		log.Info("project suspended from live sending", "project_id", args[1])
 		return nil
 	case len(args) == 4 && args[0] == "top-up":
 		micros, err := money.ParseRupees(args[2])
