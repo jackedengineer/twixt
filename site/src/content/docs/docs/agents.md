@@ -11,6 +11,8 @@ You are integrating Twixt, an HTTP API for one-time codes and transactional emai
 |---|---|
 | [`/openapi.yaml`](/openapi.yaml) | The OpenAPI 3.1 contract: every endpoint, field and example. It is the authority. |
 | [`/llms.txt`](/llms.txt) | An index of these docs for language models. |
+| [`/llms-full.txt`](/llms-full.txt) | Every page of these docs in one file. |
+| Any page, with `.md` added | The page as Markdown: [`/docs/quickstart.md`](/docs/quickstart.md), [`/docs/errors/invalid_api_key.md`](/docs/errors/invalid_api_key.md). |
 
 There is no official SDK or CLI. Call the API over HTTPS with the project's existing HTTP client. Do not install a package that claims to be a Twixt SDK.
 

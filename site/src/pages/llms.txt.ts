@@ -2,7 +2,7 @@
 // rules an integration must follow, and a link to every page.
 import type { APIRoute } from "astro";
 import errors from "../data/errors.json";
-import { docsInOrder, pathOf } from "../lib/docs";
+import { docsInOrder } from "../lib/docs";
 import { site } from "../site";
 
 export const GET: APIRoute = async () => {
@@ -21,6 +21,8 @@ export const GET: APIRoute = async () => {
     "- Send an `Idempotency-Key` header on every `POST` so a retry is safe.",
     "- Every error has a stable `code` and a `suggestion` that says what to do next.",
     "",
+    "Every page below is Markdown. Any other documentation page is too: add `.md` to its address, so /docs/quickstart/ is also /docs/quickstart.md.",
+    "",
     "## Contract",
     "",
     `- [OpenAPI contract](${site.url}/openapi.yaml): every endpoint, field and example`,
@@ -28,11 +30,12 @@ export const GET: APIRoute = async () => {
     "",
     "## Docs",
     "",
-    ...pages.map((p) => `- [${p.data.title}](${site.url}${pathOf(p.id)})${p.data.description ? `: ${p.data.description}` : ""}`),
+    ...pages.map((p) => `- [${p.data.title}](${site.url}/${p.id}.md)${p.data.description ? `: ${p.data.description}` : ""}`),
     "",
     "## Errors",
     "",
-    `- [Every error code](${site.url}/docs/errors/): ${errors.length} codes, each with its own page at ${site.url}/docs/errors/<code>/`,
+    `- [Every error code](${site.url}/docs/errors.md): ${errors.length} codes, each with its own page at ${site.url}/docs/errors/<code>.md`,
+    "- The `doc_url` in an error response is the page for that code. Add `.md` to it, without the trailing slash, for Markdown.",
     "",
   ];
   return new Response(lines.join("\n"), { headers: { "Content-Type": "text/plain; charset=utf-8" } });

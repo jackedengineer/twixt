@@ -1,0 +1,11 @@
+---
+// Starlight's head, plus a pointer to the page's Markdown twin for any
+// tool that looks for one.
+import Default from "@astrojs/starlight/components/Head.astro";
+import { markdownPath } from "../../lib/markdown";
+
+const twin = markdownPath(Astro.url.pathname);
+---
+
+<Default />
+{twin && <link rel="alternate" type="text/markdown" href={twin} title="This page as Markdown" />}

@@ -31,6 +31,7 @@ to go for what.
 - [`/openapi.yaml`](/openapi.yaml): the contract the server is tested against.
 - [`/llms.txt`](/llms.txt): an index of these docs for language models.
 - [`/llms-full.txt`](/llms-full.txt): all of the docs in one file.
+- Any page as Markdown: add `.md` to its address, as in [`/docs/quickstart.md`](/docs/quickstart.md).
 
 ## What works today
 

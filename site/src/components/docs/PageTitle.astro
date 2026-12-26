@@ -1,0 +1,104 @@
+---
+// The page title, then the ways to take the page elsewhere: copy it as
+// Markdown, open the Markdown, or hand it to an assistant.
+import Default from "@astrojs/starlight/components/PageTitle.astro";
+import { markdownPath } from "../../lib/markdown";
+import { site } from "../../site";
+
+const twin = markdownPath(Astro.url.pathname);
+const url = twin ? `${site.url}${twin}` : "";
+const ask = encodeURIComponent(`Read ${url} and help me with it.`);
+---
+
+<Default />
+{
+  twin && (
+    <div class="page-actions" data-page-actions>
+      <button type="button" data-copy-markdown={twin}>
+        <span data-label>Copy page</span>
+      </button>
+      <a href={twin}>View as Markdown</a>
+      <a href={`https://claude.ai/new?q=${ask}`} target="_blank" rel="noopener">
+        Open in Claude
+      </a>
+      <a href={`https://chatgpt.com/?q=${ask}`} target="_blank" rel="noopener">
+        Open in ChatGPT
+      </a>
+      <span class="sr-only" role="status" aria-live="polite" data-status />
+    </div>
+  )
+}
+
+<script>
+  // Copies the Markdown twin, not the rendered page, so what lands in an
+  // editor or a chat is what an agent would have fetched.
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy-markdown]")) {
+    const label = button.querySelector<HTMLElement>("[data-label]")!;
+    const status = button.parentElement!.querySelector<HTMLElement>("[data-status]")!;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    button.addEventListener("click", async () => {
+      let said = "Copied";
+      try {
+        const response = await fetch(button.dataset.copyMarkdown!);
+        if (!response.ok) throw new Error(String(response.status));
+        await navigator.clipboard.writeText(await response.text());
+      } catch {
+        said = "Could not copy";
+      }
+      label.textContent = said;
+      status.textContent = said === "Copied" ? "Page copied as Markdown" : said;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        label.textContent = "Copy page";
+        status.textContent = "";
+      }, 1600);
+    });
+  }
+</script>
+
+<style>
+  .page-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 1rem;
+    margin-top: 0.75rem;
+    font-size: var(--sl-text-sm);
+  }
+  .page-actions button,
+  .page-actions a {
+    color: var(--sl-color-gray-3);
+    text-decoration: none;
+    transition: color 120ms ease;
+  }
+  .page-actions button {
+    min-width: 5.5rem;
+    padding: 0.3rem 0.7rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.4rem;
+    background: transparent;
+    font: inherit;
+    cursor: pointer;
+    transition:
+      color 120ms ease,
+      border-color 120ms ease,
+      transform 120ms ease;
+  }
+  .page-actions button:active {
+    transform: scale(0.97);
+  }
+  @media (hover: hover) {
+    .page-actions button:hover,
+    .page-actions a:hover {
+      color: var(--sl-color-white);
+    }
+    .page-actions button:hover {
+      border-color: var(--sl-color-gray-4);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .page-actions button {
+      transition: none;
+    }
+  }
+</style>
