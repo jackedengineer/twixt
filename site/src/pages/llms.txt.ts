@@ -5,6 +5,12 @@ import errors from "../data/errors.json";
 import { docsInOrder } from "../lib/docs";
 import { site } from "../site";
 
+const sections: [string, (id: string) => boolean][] = [
+  ["Start here", (id) => !id.includes("/guides/") && !id.includes("/reference/")],
+  ["Guides", (id) => id.includes("/guides/")],
+  ["Reference", (id) => id.includes("/reference/")],
+];
+
 export const GET: APIRoute = async () => {
   const pages = await docsInOrder();
   const lines = [
@@ -28,10 +34,12 @@ export const GET: APIRoute = async () => {
     `- [OpenAPI contract](${site.url}/openapi.yaml): every endpoint, field and example`,
     `- [All documentation as one file](${site.url}/llms-full.txt)`,
     "",
-    "## Docs",
-    "",
-    ...pages.map((p) => `- [${p.data.title}](${site.url}/${p.id}.md)${p.data.description ? `: ${p.data.description}` : ""}`),
-    "",
+    ...sections.flatMap(([heading, wanted]) => [
+      `## ${heading}`,
+      "",
+      ...pages.filter((p) => wanted(p.id)).map((p) => `- [${p.data.title}](${site.url}/${p.id}.md)${p.data.description ? `: ${p.data.description}` : ""}`),
+      "",
+    ]),
     "## Errors",
     "",
     `- [Every error code](${site.url}/docs/errors.md): ${errors.length} codes, each with its own page at ${site.url}/docs/errors/<code>.md`,

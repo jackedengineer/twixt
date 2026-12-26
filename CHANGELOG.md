@@ -9,6 +9,13 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 
 ### Added
 
+- Every documentation page is also served as Markdown, for coding agents:
+  add `.md` to its address (`/docs/quickstart.md`,
+  `/docs/errors/invalid_api_key.md`), or ask for it with
+  `Accept: text/markdown`. `llms.txt` now links to these files, and each
+  page has a button to copy it as Markdown.
+- The quickstart shows every request in curl, Node.js, Python and Go.
+- The API reference groups endpoints by resource.
 - `twixt admin suspend <project_id>` stops a project's live sending at
   once, without a deploy. Its live requests are refused with
   `project_not_live` until it is approved again; test mode is unaffected.
