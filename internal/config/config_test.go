@@ -82,6 +82,8 @@ func TestProductionRefusesUnsafeSettings(t *testing.T) {
 		"api over http":                 {map[string]string{"TWIXT_PUBLIC_URL": "http://api.twixt.example"}, "TWIXT_PUBLIC_URL"},
 		"provider that sends nothing":   {map[string]string{"TWIXT_EMAIL_PROVIDER": "dev"}, "TWIXT_EMAIL_PROVIDER"},
 		"no price":                      {map[string]string{"TWIXT_EMAIL_PRICE": ""}, "TWIXT_EMAIL_PRICE"},
+		"free email":                    {map[string]string{"TWIXT_EMAIL_PRICE": "0"}, "TWIXT_EMAIL_PRICE"},
+		"free codes":                    {map[string]string{"TWIXT_VERIFY_EMAIL_PRICE": "0.00"}, "TWIXT_VERIFY_EMAIL_PRICE"},
 		"no code secret":                {map[string]string{"TWIXT_CODE_SECRET": ""}, "TWIXT_CODE_SECRET"},
 		"short code secret":             {map[string]string{"TWIXT_CODE_SECRET": "short"}, "TWIXT_CODE_SECRET"},
 		"no verification sender":        {map[string]string{"TWIXT_VERIFY_FROM": ""}, "TWIXT_VERIFY_FROM"},
