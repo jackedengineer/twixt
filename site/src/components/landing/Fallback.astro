@@ -1,0 +1,214 @@
+---
+// The signature of the landing page: one code looking for a way through.
+//
+// Each run below is what test mode really does for that recipient (see
+// internal/verify/testmode.go), and its timeline uses the dashboard's own
+// words. All four are in the HTML. The radio buttons and the motion are CSS,
+// so with scripts off, or motion reduced, a visitor sees finished runs.
+type Tone = "none" | "ok" | "fail" | "muted";
+interface Step {
+  label: string;
+  detail?: string;
+  tone: Tone;
+  at: number;
+}
+interface Run {
+  name: string;
+  /** The address that decides the outcome, shown on the button. */
+  key: string;
+  /** Every address in the request: a channel needs its address to be tried. */
+  to: string[];
+  /** Tried first, tried second, not tried. */
+  rows: [string, string, string];
+  missed: string;
+  unused: string;
+  /** Null when the second channel fails too. */
+  code: string | null;
+  missedToo?: string;
+  steps: Step[];
+  caption: string;
+}
+
+// Seconds from the start of a run. Everything is over in under five.
+const t = { accepted: 0.1, miss: 1.4, sent: 2.3, delivered: 2.8, miss2: 3, end: 3.8 };
+
+const runs: Run[] = [
+  {
+    name: "SMS fails",
+    key: "+910000000001",
+    to: ["+910000000001", "asha@example.com"],
+    rows: ["SMS", "WhatsApp", "Email"],
+    missed: "Undeliverable",
+    unused: "Not needed",
+    code: "123456",
+    steps: [
+      { label: "Accepted", detail: "Channels in order: sms, whatsapp, email", tone: "none", at: t.accepted },
+      { label: "SMS: undelivered", detail: "Undeliverable · ₹0.00", tone: "fail", at: t.miss },
+      { label: "WhatsApp: sent", detail: "₹0.00", tone: "ok", at: t.sent },
+      { label: "WhatsApp: delivered", tone: "ok", at: t.delivered },
+      { label: "Verified", tone: "ok", at: t.end },
+    ],
+    caption: "The SMS could not be delivered, so Twixt tried WhatsApp. The code arrived and the phone number is verified.",
+  },
+  {
+    name: "Not on WhatsApp",
+    key: "+910000000002",
+    to: ["+910000000002", "asha@example.com"],
+    rows: ["WhatsApp", "SMS", "Email"],
+    missed: "Not on WhatsApp",
+    unused: "Not needed",
+    code: "123456",
+    steps: [
+      { label: "Accepted", detail: "Channels in order: whatsapp, sms, email", tone: "none", at: t.accepted },
+      { label: "WhatsApp: skipped", detail: "Recipient not on channel · Not charged", tone: "muted", at: t.miss },
+      { label: "SMS: sent", detail: "₹0.00", tone: "ok", at: t.sent },
+      { label: "SMS: delivered", tone: "ok", at: t.delivered },
+      { label: "Verified", tone: "ok", at: t.end },
+    ],
+    caption: "This number is not on WhatsApp, so Twixt skipped it without charging and sent the code by SMS.",
+  },
+  {
+    name: "Email saves it",
+    key: "asha@example.com",
+    to: ["+910000000001", "asha@example.com"],
+    rows: ["SMS", "Email", "WhatsApp"],
+    missed: "Undeliverable",
+    unused: "Not asked for",
+    code: "876543",
+    steps: [
+      { label: "Accepted", detail: "Channels in order: sms, email", tone: "none", at: t.accepted },
+      { label: "SMS: undelivered", detail: "Undeliverable · ₹0.00", tone: "fail", at: t.miss },
+      { label: "Email: sent", detail: "₹0.00", tone: "ok", at: t.sent },
+      { label: "Email: delivered", tone: "ok", at: t.delivered },
+      { label: "Verified", tone: "ok", at: t.end },
+    ],
+    caption: "The SMS could not be delivered, so the code went by email. Only the email is proven, and the response says so.",
+  },
+  {
+    name: "Nothing works",
+    key: "undeliverable@twixt.test",
+    to: ["+910000000001", "undeliverable@twixt.test"],
+    rows: ["SMS", "Email", "WhatsApp"],
+    missed: "Undeliverable",
+    unused: "Not asked for",
+    code: null,
+    missedToo: "Bounced",
+    steps: [
+      { label: "Accepted", detail: "Channels in order: sms, email", tone: "none", at: t.accepted },
+      { label: "SMS: undelivered", detail: "Undeliverable · ₹0.00", tone: "fail", at: t.miss },
+      { label: "Email: undelivered", detail: "Bounced · ₹0.00", tone: "fail", at: t.miss2 },
+      {
+        label: "Failed",
+        detail: "No channel could reach this recipient. Check the number or address, or add another channel.",
+        tone: "fail",
+        at: t.end,
+      },
+    ],
+    caption: "The SMS and the email both failed. The verification ends as failed, with the reason and what to try next.",
+  },
+];
+---
+
+<section class="stage" data-stage aria-labelledby="stage-title">
+  <div class="wrap">
+    <div class="stage-head">
+      <div>
+        <h2 id="stage-title">Break a channel. Watch the code find another.</h2>
+        <p>These are real test recipients. Make the same request with a test key and the API does the same.</p>
+      </div>
+      <button type="button" class="replay" data-replay>Replay</button>
+    </div>
+
+    <fieldset class="picks">
+      <legend class="sr-only">Test recipient</legend>
+      {
+        runs.map((run, i) => (
+          <label>
+            <input type="radio" name="recipient" id={`to-${i}`} checked={i === 0} />
+            <span class="pick-name">{run.name}</span>
+            <span class="pick-to">{run.key}</span>
+          </label>
+        ))
+      }
+    </fieldset>
+
+    <div class="runs" aria-hidden="true">
+      {
+        runs.map((run, i) => (
+          <div class:list={["run", `run-${i}`, { lost: run.code === null }]}>
+            <div class="board">
+              {run.rows.map((word, row) => (
+                <div class:list={["row", ["first", "second", "third"][row]]}>
+                  <span class="word" data-word={word}>
+                    {word}
+                  </span>
+                  {row === 0 && <span class="note miss">{run.missed}</span>}
+                  {row === 1 && run.missedToo && <span class="note miss">{run.missedToo}</span>}
+                  {row === 2 && <span class="note">{run.unused}</span>}
+                </div>
+              ))}
+              <span class="code">
+                <span class="digits">{run.code ?? "876543"}</span>
+                {run.code && (
+                  <span class="proven">
+                    <svg viewBox="0 0 16 16" width="16" height="16">
+                      <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    Verified
+                  </span>
+                )}
+              </span>
+            </div>
+
+            <div class="log">
+              <div class="log-strip">Test mode. Nothing is sent and nothing is charged.</div>
+              <div class="log-to">
+                {run.to.map((address) => (
+                  <span>{address}</span>
+                ))}
+              </div>
+              <ol>
+                {run.steps.map((step) => (
+                  <li data-tone={step.tone} style={`--at:${step.at}s`}>
+                    <span class="log-label">{step.label}</span>
+                    {step.detail && <span class="log-detail">{step.detail}</span>}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
+        ))
+      }
+    </div>
+
+    <div class="captions" role="status">
+      {runs.map((run, i) => <p class={`caption caption-${i}`}>{run.caption}</p>)}
+    </div>
+  </div>
+</section>
+
+<script>
+  // Two small jobs: hold the first run until the board is on screen, and
+  // replay the current one. Choosing a recipient restarts it in CSS alone.
+  const stage = document.querySelector<HTMLElement>("[data-stage]");
+  const board = stage?.querySelector(".runs");
+  if (stage && board) {
+    const seen = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        stage.dataset.play = "";
+        seen.disconnect();
+      },
+      { rootMargin: "0px 0px -120px 0px" },
+    );
+    seen.observe(board);
+
+    stage.querySelector("[data-replay]")?.addEventListener("click", () => {
+      stage.dataset.play = "";
+      for (const animation of board.getAnimations({ subtree: true })) {
+        animation.currentTime = 0;
+        animation.play();
+      }
+    });
+  }
+</script>

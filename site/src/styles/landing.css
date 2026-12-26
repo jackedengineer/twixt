@@ -1,0 +1,767 @@
+/*
+  The landing page only. Colours and type come from tokens.css; what is
+  defined here is the teal stage the fallback demo stands on.
+*/
+.landing {
+  --stage: #0b5a53;
+  --stage-text: #ffffff;
+  --stage-soft: #cde8e4;
+  --stage-dim: #3f857e;
+  --stage-line: rgb(255 255 255 / 0.18);
+  --stage-miss: #ffd58a;
+  --stage-chip: #ffffff;
+  --stage-chip-text: #0b3f3a;
+  --fail: #b42318;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+}
+@media (prefers-color-scheme: dark) {
+  .landing {
+    --stage: #0a3632;
+    --stage-soft: #b3d3ce;
+    --stage-dim: #2f645e;
+    --stage-line: rgb(255 255 255 / 0.13);
+    --stage-chip: #d9f5f0;
+    --fail: #ff9b8f;
+  }
+}
+
+.landing .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.landing h1,
+.landing h2,
+.landing h3,
+.landing p {
+  margin: 0;
+}
+.landing h1 {
+  font-size: clamp(44px, 8vw, 88px);
+  line-height: 0.98;
+  letter-spacing: -0.05em;
+  font-weight: 600;
+  text-wrap: balance;
+}
+.landing h2 {
+  font-size: clamp(28px, 4vw, 42px);
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  font-weight: 600;
+  text-wrap: balance;
+}
+.landing .sub {
+  margin-top: 16px;
+  max-width: 36em;
+  color: var(--muted);
+  font-size: 17px;
+  text-wrap: pretty;
+}
+.landing .button {
+  transition: transform 160ms var(--ease-out);
+}
+.landing .actions .button {
+  height: 46px;
+  padding-inline: 20px;
+  font-size: 16px;
+}
+.landing .button:active,
+.landing .replay:active {
+  transform: scale(0.97);
+}
+.landing .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* Hero */
+.landing .hero {
+  display: grid;
+  gap: 28px;
+  padding-block: 56px 48px;
+}
+.landing .lede {
+  font-size: 18px;
+  text-wrap: pretty;
+}
+.landing .hero .actions {
+  margin-top: 24px;
+}
+.landing .fine {
+  margin-top: 14px;
+  font-size: 14px;
+  color: var(--muted);
+}
+@media (min-width: 900px) {
+  .landing .hero {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: 56px;
+    align-items: end;
+    padding-block: 60px 52px;
+  }
+}
+
+/* The stage */
+.landing .stage {
+  background: var(--stage);
+  color: var(--stage-text);
+  padding-block: 40px 36px;
+}
+.landing .stage :focus-visible,
+.landing .picks label:has(:focus-visible) {
+  outline-color: var(--stage-text);
+}
+.landing .stage-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+.landing .stage h2 {
+  font-size: 20px;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+.landing .stage-head p {
+  margin-top: 2px;
+  color: var(--stage-soft);
+  font-size: 15px;
+}
+.landing .replay {
+  flex: none;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--stage-soft);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--stage-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: transform 160ms var(--ease-out);
+}
+@media (hover: hover) {
+  .landing .replay:hover {
+    background: rgb(255 255 255 / 0.1);
+  }
+}
+
+.landing .picks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 24px 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.landing .picks label {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 9px 14px 10px;
+  border: 1px solid var(--stage-line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.landing .picks input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.landing .pick-name {
+  font-size: 15px;
+  font-weight: 500;
+}
+.landing .pick-to {
+  overflow: hidden;
+  color: var(--stage-soft);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .landing .picks label:hover {
+    border-color: var(--stage-soft);
+  }
+}
+.landing .picks label:has(:checked) {
+  background: var(--stage-chip);
+  border-color: var(--stage-chip);
+  color: var(--stage-chip-text);
+}
+.landing .picks label:has(:checked) .pick-to {
+  color: inherit;
+}
+.landing .picks label:has(:focus-visible) {
+  outline: 2px solid var(--stage-text);
+  outline-offset: 2px;
+}
+
+/* Every run and caption sits in the same cell, so choosing one never moves
+   the page. The first shows unless another is chosen. */
+.landing .runs,
+.landing .captions {
+  display: grid;
+}
+.landing .runs {
+  margin-top: 28px;
+}
+.landing .captions {
+  margin-top: 24px;
+  color: var(--stage-soft);
+  font-size: 16px;
+}
+.landing .run,
+.landing .caption {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.landing .run:not(.run-0),
+.landing .caption:not(.caption-0),
+.landing .stage:has(#to-1:checked, #to-2:checked, #to-3:checked) :is(.run-0, .caption-0) {
+  visibility: hidden;
+}
+.landing .stage:has(#to-1:checked) :is(.run-1, .caption-1),
+.landing .stage:has(#to-2:checked) :is(.run-2, .caption-2),
+.landing .stage:has(#to-3:checked) :is(.run-3, .caption-3) {
+  visibility: visible;
+}
+
+.landing .run {
+  display: grid;
+  gap: 28px;
+  align-items: start;
+}
+.landing .board {
+  --row: 112px;
+  position: relative;
+  border-bottom: 1px solid var(--stage-line);
+}
+.landing .row {
+  position: relative;
+  height: var(--row);
+  border-top: 1px solid var(--stage-line);
+}
+.landing .word {
+  position: absolute;
+  top: 10px;
+  left: -0.04em;
+  color: var(--stage-dim);
+  font-size: clamp(48px, 15vw, 64px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.055em;
+}
+/* The lit copy of a word, and the line through it. Two layers, so only
+   opacity and transform ever change. */
+.landing .word::after {
+  content: attr(data-word);
+  position: absolute;
+  inset: 0;
+  color: var(--stage-text);
+}
+.landing .third .word::after {
+  content: none;
+}
+.landing .word::before {
+  content: none;
+  position: absolute;
+  z-index: 1;
+  top: 54%;
+  left: 0.04em;
+  right: -0.02em;
+  height: 0.07em;
+  background: var(--stage-miss);
+  transform-origin: left;
+}
+.landing .first .word::before,
+.landing .lost .second .word::before {
+  content: "";
+}
+.landing .first .word::after,
+.landing .lost .second .word::after {
+  opacity: 0.4;
+}
+
+.landing .note,
+.landing .code {
+  position: absolute;
+  left: 0;
+  top: 76px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  font-size: 14px;
+}
+.landing .note {
+  color: var(--stage-soft);
+}
+.landing .note.miss {
+  color: var(--stage-miss);
+  font-weight: 500;
+}
+.landing .code {
+  width: 108px;
+  border-radius: 6px;
+  background: var(--stage-chip);
+  color: var(--stage-chip-text);
+  font-weight: 600;
+  transform: translateY(var(--row));
+}
+.landing .code > span {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.landing .digits {
+  font-family: var(--font-mono);
+  letter-spacing: 0.08em;
+}
+.landing .run:not(.lost) .digits,
+.landing .lost .code {
+  opacity: 0;
+}
+
+.landing .log {
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  min-height: 392px;
+}
+.landing .log-strip {
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--strip-border);
+  background: var(--strip-bg);
+  color: var(--strip-text);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+}
+.landing .log-to {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 62px;
+  padding: 8px 18px;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+.landing .log ol {
+  list-style: none;
+  margin: 0;
+  padding: 18px;
+}
+.landing .log li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 14px 24px;
+}
+.landing .log li:last-child {
+  padding-bottom: 0;
+}
+.landing .log li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+.landing .log li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 19px;
+  bottom: -2px;
+  width: 1px;
+  background: var(--border);
+}
+.landing .log [data-tone="ok"]::before {
+  background: var(--ok);
+}
+.landing .log [data-tone="fail"]::before {
+  background: var(--fail);
+}
+.landing .log-label {
+  font-weight: 500;
+}
+.landing .log-detail {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+@media (min-width: 640px) {
+  .landing .picks {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .landing .board {
+    --row: 128px;
+  }
+  .landing .word {
+    top: 14px;
+    font-size: 96px;
+  }
+  .landing .note,
+  .landing .code {
+    left: auto;
+    right: 0;
+    top: 46px;
+    height: 36px;
+    font-size: 16px;
+  }
+  .landing .code {
+    width: 132px;
+  }
+}
+@media (min-width: 960px) {
+  .landing .run {
+    grid-template-columns: minmax(0, 1fr) 360px;
+    gap: 44px;
+  }
+}
+
+/*
+  One run, in seconds. The code is the lead; everything else answers it.
+    0.4  the code arrives on the first channel, which lights up
+    1.4  that channel is struck out and says why
+    1.6  the code drops to the next one, which lights as it lands
+    3.8  verified, or both are struck out
+  The timeline's steps carry their own delay, on the same clock.
+*/
+@media (prefers-reduced-motion: no-preference) {
+  .landing .code {
+    animation:
+      code-in 400ms var(--ease-out) 0.4s backwards,
+      code-drop 650ms var(--ease-in-out) 1.6s both;
+  }
+  .landing .lost .code {
+    animation:
+      code-in 400ms var(--ease-out) 0.4s backwards,
+      code-drop 650ms var(--ease-in-out) 1.6s both,
+      code-out 250ms var(--ease-out) 3s forwards;
+    opacity: 1;
+  }
+  .landing .run:not(.lost) .digits {
+    animation: fade-out 200ms ease 3.8s both;
+  }
+  .landing .proven {
+    animation: rise 350ms var(--ease-out) 3.8s both;
+  }
+  .landing .first .word::after {
+    animation: lit-then-dim 1.4s linear 0.4s both;
+  }
+  .landing .second .word::after {
+    animation: fade-in 350ms ease 1.95s both;
+  }
+  .landing .lost .second .word::after {
+    animation: lit-then-dim 1.4s linear 1.95s both;
+  }
+  .landing .first .word::before {
+    animation: strike 380ms var(--ease-in-out) 1.4s both;
+  }
+  .landing .lost .second .word::before {
+    animation: strike 380ms var(--ease-in-out) 3s both;
+  }
+  .landing .note.miss {
+    animation: fade-in 300ms ease 2s both;
+  }
+  .landing .second .note.miss {
+    animation-delay: 3.2s;
+  }
+  .landing .log li {
+    animation: rise 400ms var(--ease-out) var(--at) both;
+  }
+
+  /* A run that is not chosen has no animation, so choosing it starts one. */
+  .landing .stage:has(#to-0:checked) .run:not(.run-0) *,
+  .landing .stage:has(#to-0:checked) .run:not(.run-0) .word::before,
+  .landing .stage:has(#to-0:checked) .run:not(.run-0) .word::after,
+  .landing .stage:has(#to-1:checked) .run:not(.run-1) *,
+  .landing .stage:has(#to-1:checked) .run:not(.run-1) .word::before,
+  .landing .stage:has(#to-1:checked) .run:not(.run-1) .word::after,
+  .landing .stage:has(#to-2:checked) .run:not(.run-2) *,
+  .landing .stage:has(#to-2:checked) .run:not(.run-2) .word::before,
+  .landing .stage:has(#to-2:checked) .run:not(.run-2) .word::after,
+  .landing .stage:has(#to-3:checked) .run:not(.run-3) *,
+  .landing .stage:has(#to-3:checked) .run:not(.run-3) .word::before,
+  .landing .stage:has(#to-3:checked) .run:not(.run-3) .word::after {
+    animation: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+  .landing .stage:not([data-play]) .run *,
+  .landing .stage:not([data-play]) .word::before,
+  .landing .stage:not([data-play]) .word::after {
+    animation-play-state: paused;
+  }
+}
+@media (scripting: none) {
+  .landing .replay {
+    display: none;
+  }
+}
+
+@keyframes code-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes code-drop {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(var(--row));
+  }
+}
+@keyframes code-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  from {
+    opacity: 1;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes strike {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes lit-then-dim {
+  0% {
+    opacity: 0;
+  }
+  22%,
+  72% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.4;
+  }
+}
+
+/* The rest of the page */
+.landing .band {
+  margin-top: 112px;
+}
+.landing .pane {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.landing .pane-label {
+  padding: 12px 16px 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.landing .pane pre {
+  margin: 0;
+  padding: 12px 16px 16px;
+  overflow-x: auto;
+  background: transparent !important;
+  font-size: 13px;
+  line-height: 1.65;
+}
+.landing .pane pre:focus-visible {
+  outline-offset: -2px;
+}
+.landing .astro-code span {
+  color: var(--shiki-light);
+}
+@media (prefers-color-scheme: dark) {
+  .landing .astro-code span {
+    color: var(--shiki-dark);
+  }
+}
+
+.landing .requests {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 36px;
+}
+.landing .requests-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+@media (min-width: 960px) {
+  .landing .requests {
+    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+  }
+}
+
+.landing table {
+  width: 100%;
+  margin-top: 32px;
+  border-collapse: collapse;
+  text-align: left;
+}
+.landing th,
+.landing td {
+  padding: 13px 12px 13px 0;
+  border-bottom: 1px solid var(--border);
+  font-weight: 400;
+  vertical-align: top;
+}
+.landing thead th {
+  color: var(--muted);
+  font-size: 14px;
+}
+.landing tbody th {
+  font-weight: 500;
+}
+.landing th:not(:first-child),
+.landing td {
+  width: 27%;
+}
+.landing td {
+  white-space: nowrap;
+}
+.landing th:last-child,
+.landing td:last-child {
+  padding-right: 0;
+}
+.landing td[data-state="yes"] {
+  color: var(--ok);
+}
+.landing td[data-state="soon"] {
+  color: var(--strip-text);
+}
+.landing td[data-state="no"] {
+  color: var(--muted);
+}
+
+.landing .shot {
+  margin: 36px 0 0;
+}
+.landing .shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.landing .shot figcaption {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.landing .split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+@media (min-width: 960px) {
+  .landing .split {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    gap: 64px;
+  }
+}
+.landing .more {
+  margin-top: 20px;
+}
+.landing .links {
+  list-style: none;
+  margin: 24px 0 0;
+  padding: 0;
+  color: var(--muted);
+}
+.landing .links li {
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.landing .prompt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px 8px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.landing .prompt-head .pane-label {
+  padding: 0;
+}
+.landing .prompt pre {
+  padding-top: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (scripting: none) {
+  .landing [data-copy] {
+    display: none;
+  }
+}
+
+.landing .parts {
+  margin: 36px 0 0;
+}
+.landing .parts > div {
+  display: grid;
+  gap: 4px 64px;
+  padding: 20px 0;
+  border-top: 1px solid var(--border);
+}
+.landing .parts dt {
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.landing .parts dd {
+  margin: 0;
+  max-width: 36em;
+  color: var(--muted);
+}
+@media (min-width: 960px) {
+  .landing .parts > div {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  }
+}
+
+.landing .close h2 {
+  font-size: clamp(40px, 7vw, 76px);
+  line-height: 1;
+  letter-spacing: -0.05em;
+}
+.landing .close .actions {
+  margin-top: 28px;
+}
