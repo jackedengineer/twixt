@@ -9,6 +9,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 
 ### Added
 
+- Emailed codes say which app they are for: "482917 is your Acme
+  verification code". The name is the project's, which you can now change
+  in the dashboard. A project that was never named sends codes that name no
+  app, as before.
 - Every documentation page is also served as Markdown, for coding agents:
   add `.md` to its address (`/docs/quickstart.md`,
   `/docs/errors/invalid_api_key.md`), or ask for it with

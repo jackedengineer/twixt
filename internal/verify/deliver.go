@@ -19,6 +19,7 @@ import (
 	"github.com/jackedengineer/twixt/internal/email"
 	"github.com/jackedengineer/twixt/internal/event"
 	"github.com/jackedengineer/twixt/internal/ledger"
+	"github.com/jackedengineer/twixt/internal/project"
 	"github.com/jackedengineer/twixt/internal/store"
 )
 
@@ -105,8 +106,13 @@ func (d *Deliverer) attempt(ctx context.Context, a store.VerificationAttempt) er
 		return d.close(ctx, a, attemptSkipped, reasonSuppressed)
 	}
 
+	name, err := q.GetProjectNameForWorker(ctx, v.ProjectID)
+	if err != nil {
+		return fmt.Errorf("read project name: %w", err)
+	}
+
 	sendCtx, cancel := context.WithTimeout(ctx, codeSendTimeout)
-	providerID, err := d.sender.Send(sendCtx, codeEmail(a.ID, d.from, *v.ToEmail, d.opts.code(v, a.Address), left))
+	providerID, err := d.sender.Send(sendCtx, codeEmail(a.ID, d.from, *v.ToEmail, project.PublicName(name), d.opts.code(v, a.Address), left))
 	cancel()
 
 	var rejected *email.RejectedError
@@ -200,21 +206,32 @@ func failIfUnreachable(ctx context.Context, q *store.Queries, v Verification) er
 }
 
 // codeEmail is the message that carries a code. The code leads the subject
-// so it can be read from a notification without opening the email.
-func codeEmail(attemptID, from, to, code string, left time.Duration) email.Message {
+// so it can be read from a notification without opening the email. app is
+// who the code is for, or "" if the project has no name to show; without it
+// people report as spam a code they asked for but do not recognise.
+func codeEmail(attemptID, from, to, app, code string, left time.Duration) email.Message {
 	minutes := int(math.Ceil(left.Minutes()))
 	unit := "minutes"
 	if minutes == 1 {
 		unit = "minute"
 	}
-	text := fmt.Sprintf("Your verification code is %s.\n\nIt expires in %d %s. If you did not ask for it, you can ignore this email.\n", code, minutes, unit)
+	what, sentBy := "verification code", ""
+	if app != "" {
+		what, sentBy = app+" verification code", "Sent by Twixt for "+app+"."
+	}
+	text := fmt.Sprintf("Your %s is %s.\n\nIt expires in %d %s. If you did not ask for it, you can ignore this email.\n", what, code, minutes, unit)
+	footer := ""
+	if sentBy != "" {
+		text += "\n" + sentBy + "\n"
+		footer = `<p style="font-size:13px;line-height:20px;color:#6b7280">` + html.EscapeString(sentBy) + `</p>`
+	}
 	body := fmt.Sprintf(`<!doctype html><html><body style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:24px;color:#111827">`+
-		`<p>Your verification code is</p>`+
+		`<p>Your %s is</p>`+
 		`<p style="font-size:32px;line-height:40px;font-weight:600;letter-spacing:4px;margin:8px 0 16px">%s</p>`+
 		`<p style="color:#4b5563">It expires in %d %s. If you did not ask for it, you can ignore this email.</p>`+
-		`</body></html>`, html.EscapeString(code), minutes, unit)
+		`%s</body></html>`, html.EscapeString(what), html.EscapeString(code), minutes, unit, footer)
 	return email.Message{
 		ID: attemptID, From: from, To: []string{to},
-		Subject: code + " is your verification code", Text: text, HTML: body,
+		Subject: code + " is your " + what, Text: text, HTML: body,
 	}
 }
