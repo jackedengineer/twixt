@@ -132,6 +132,19 @@ problem that takes the server down can set off more than one.
 | `twixt-worker-behind` | Work has waited over two minutes for the worker, for five minutes running; or the server has stopped reporting, which takes about ten minutes to show | `docker logs --tail 50 twixt-worker`; if it is quiet, `systemctl status twixt-watch.timer` |
 | `twixt-backup-overdue` | No backup has been stored for over two hours | `journalctl -u twixt-backup -n 50` |
 | `twixt-disk-filling` | A disk is over 80% full | `df -h / /data`, then `docker system df` |
+| `twixt-bounces-high` | Over 2% of recent email went to addresses that do not exist. AWS reviews the account at 5% and can pause sending for every customer | Find the project behind it with the query below, then `twixt admin suspend <project_id>` |
+| `twixt-complaints-high` | At least 1 in 1,000 recent emails was reported as spam, the rate at which AWS reviews the account | The same |
+
+**Find who is bouncing.** Run this on the server. It counts the addresses
+each project has had suppressed in the last day, and prints none of them:
+
+```bash
+docker exec twixt-db psql -U twixt -d twixt -c "SELECT project_id, reason, count(*) FROM suppressions WHERE mode = 'live' AND reason <> 'manual' AND created_at > now() - interval '1 day' GROUP BY 1, 2 ORDER BY 3 DESC"
+docker exec twixt-api-1 /twixt admin suspend <project_id>
+```
+
+While little mail is sent, one bad address can be 2% by itself. If the
+query shows a single bounce, there is nobody to suspend.
 
 **Confirm the address.** AWS emails it a link when the stack is created or
 the address changes, and sends no alert until it is confirmed. The link
