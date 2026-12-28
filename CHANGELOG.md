@@ -31,6 +31,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
   of `5xx`, or when the worker falls behind, backups stop, a disk fills or
   the machine fails, and again when it is over. The template now asks for
   the address to send them to.
+- Alerts when too much email bounces or is reported as spam, well before
+  the mail provider would pause sending for everyone.
 - Rate limits. A project may make 20 requests a second in each mode, with
   bursts of 40. Every authenticated response carries `RateLimit-Limit`,
   `RateLimit-Remaining` and `RateLimit-Reset`; over the limit the answer is
