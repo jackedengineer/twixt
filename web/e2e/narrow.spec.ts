@@ -27,6 +27,13 @@ test("on a narrow screen the menu is a drawer and no screen scrolls sideways", a
   await expect(nav).toBeHidden();
   await expect(menu).toBeFocused();
 
+  // A dialog opened from the drawer is on screen, above it.
+  await menu.click();
+  await page.getByRole("button", { name: "Rename project" }).click();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Save name" })).toBeInViewport({ ratio: 1 });
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  await page.keyboard.press("Escape");
+
   // Choosing a destination closes it.
   await menu.click();
   await nav.getByRole("link", { name: "Wallet" }).click();

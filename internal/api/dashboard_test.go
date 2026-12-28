@@ -285,3 +285,38 @@ func TestDevSignInIsOffUnlessEnabled(t *testing.T) {
 		t.Fatal("a cookie was set")
 	}
 }
+
+func TestRenamingAProject(t *testing.T) {
+	c := newClient(t)
+	b, other := signIn(t, c), signIn(t, c)
+	rename := func(who *browser, projectID string, body obj) reply {
+		return who.do(http.MethodPost, "/projects/"+projectID+"/rename", body)
+	}
+	name := func(who *browser) string {
+		return at(who.do(http.MethodGet, "/session", nil).body, "projects", 0, "name").(string)
+	}
+
+	rename(b, b.project, obj{"name": "  Acme   Stores "}).want(t, http.StatusOK, "object", "project", "id", b.project, "name", "Acme Stores")
+	if got := name(b); got != "Acme Stores" {
+		t.Fatalf("name = %q", got)
+	}
+
+	for _, bad := range []string{"", " ", strings.Repeat("a", 41), "acme.example", "Call 9876543210", "Acme\u202e"} {
+		rename(b, b.project, obj{"name": bad}).want(t, http.StatusBadRequest, "error.code", "parameter_invalid", "error.param", "name")
+	}
+	rename(b, b.project, obj{"title": "Acme"}).want(t, http.StatusBadRequest)
+
+	// Someone else's project is indistinguishable from one that is not there.
+	rename(other, b.project, obj{"name": "Taken"}).want(t, http.StatusNotFound, "error.code", "project_not_found")
+	rename(b, "proj_missing", obj{"name": "Acme"}).want(t, http.StatusNotFound, "error.code", "project_not_found")
+
+	stranger := &browser{client: c, origin: dashboardOrigin}
+	rename(stranger, b.project, obj{"name": "Taken"}).want(t, http.StatusUnauthorized, "error.code", "session_required")
+	forged := *b
+	forged.origin = "https://evil.example"
+	rename(&forged, b.project, obj{"name": "Taken"}).want(t, http.StatusForbidden, "error.code", "origin_not_allowed")
+
+	if got, theirs := name(b), name(other); got != "Acme Stores" || theirs == "Taken" {
+		t.Fatalf("names = %q and %q", got, theirs)
+	}
+}

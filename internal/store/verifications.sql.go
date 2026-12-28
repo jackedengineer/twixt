@@ -456,6 +456,18 @@ func (q *Queries) GetProjectAllowedCountries(ctx context.Context, id string) ([]
 	return allowed_countries, err
 }
 
+const getProjectNameForWorker = `-- name: GetProjectNameForWorker :one
+SELECT name FROM projects WHERE id = $1
+`
+
+// For the delivery worker: whose code this is, to say so in the email.
+func (q *Queries) GetProjectNameForWorker(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, getProjectNameForWorker, id)
+	var name string
+	err := row.Scan(&name)
+	return name, err
+}
+
 const getVerification = `-- name: GetVerification :one
 SELECT id, project_id, mode, status, reason, to_phone, to_email, recipient_key, channels, code_length, failed_checks, send_count, last_sent_at, verified_address, verified_channel, verified_at, metadata, expires_at, created_at, updated_at, ip_key FROM verifications WHERE id = $1 AND project_id = $2 AND mode = $3
 `

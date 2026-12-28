@@ -196,6 +196,35 @@ func (q *Queries) ListProjectsForUser(ctx context.Context, userID string) ([]Pro
 	return items, nil
 }
 
+const renameProjectForUser = `-- name: RenameProjectForUser :one
+UPDATE projects p SET name = $1
+FROM organization_members m
+WHERE p.id = $2 AND m.organization_id = p.organization_id AND m.user_id = $3
+RETURNING p.id, p.organization_id, p.name, p.created_at, p.allowed_countries, p.live_enabled_at, p.daily_spend_cap_micros
+`
+
+type RenameProjectForUserParams struct {
+	Name   string
+	ID     string
+	UserID string
+}
+
+// Scoped by membership in the same statement, as above.
+func (q *Queries) RenameProjectForUser(ctx context.Context, arg RenameProjectForUserParams) (Project, error) {
+	row := q.db.QueryRow(ctx, renameProjectForUser, arg.Name, arg.ID, arg.UserID)
+	var i Project
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.Name,
+		&i.CreatedAt,
+		&i.AllowedCountries,
+		&i.LiveEnabledAt,
+		&i.DailySpendCapMicros,
+	)
+	return i, err
+}
+
 const setUserNameIfEmpty = `-- name: SetUserNameIfEmpty :exec
 UPDATE users SET name = $2 WHERE id = $1 AND name = ''
 `

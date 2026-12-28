@@ -136,6 +136,10 @@ RETURNING *;
 -- verification only through an attempt it has claimed.
 SELECT * FROM verifications WHERE id = $1;
 
+-- name: GetProjectNameForWorker :one
+-- For the delivery worker: whose code this is, to say so in the email.
+SELECT name FROM projects WHERE id = $1;
+
 -- name: LockVerificationForWorker :one
 SELECT * FROM verifications WHERE id = $1 FOR UPDATE;
 
