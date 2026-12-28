@@ -282,3 +282,40 @@ func TestLiveCodesAreNotTheTestCode(t *testing.T) {
 		t.Fatalf("3 verifications shared %d codes", len(seen))
 	}
 }
+
+func TestACodeEmailSaysWhichAppItIsFor(t *testing.T) {
+	c := liveClient(t, 1)
+	send := func(name string) email.Message {
+		t.Helper()
+		c.exec("UPDATE projects SET name = $2 WHERE id = $1", c.proj.id, name)
+		p := &provider{}
+		r := c.create(emailTo(someone()))
+		r.want(t, http.StatusCreated)
+		c.sendCodes(p)
+		return p.sent[attemptID(r, 0)]
+	}
+
+	m := send("Ben & Jerry's")
+	code := codeIn(t, m)
+	if want := code + " is your Ben & Jerry's verification code"; m.Subject != want {
+		t.Errorf("subject = %q, want %q", m.Subject, want)
+	}
+	if !strings.Contains(m.Text, "Your Ben & Jerry's verification code is "+code) || !strings.Contains(m.Text, "Sent by Twixt for Ben & Jerry's.") {
+		t.Errorf("text = %q", m.Text)
+	}
+	if !strings.Contains(m.HTML, "Your Ben &amp; Jerry&#39;s verification code is") {
+		t.Errorf("html = %q", m.HTML)
+	}
+
+	// A name nobody chose, and one stored before names had rules, are left
+	// out, and the code still goes.
+	for _, name := range []string{"My first project", "Win at evil.example", "<img src=x>"} {
+		m := send(name)
+		if want := codeIn(t, m) + " is your verification code"; m.Subject != want {
+			t.Errorf("subject for %q = %q, want %q", name, m.Subject, want)
+		}
+		if strings.Contains(m.Text+m.HTML, name) || strings.Contains(m.Text, "Sent by") {
+			t.Errorf("the email shows %q", name)
+		}
+	}
+}

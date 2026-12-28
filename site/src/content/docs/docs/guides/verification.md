@@ -86,6 +86,12 @@ Every message tried, and every channel skipped, is listed in `attempts`, oldest 
 
 New reasons may be added, so handle ones you do not know.
 
+### What the email says
+
+The code comes first in the subject, so people can read it from a notification. Your project's name follows it: `482917 is your Acme verification code`. The email comes from Twixt's own address and says it was sent for you.
+
+Name the project after your app: select the pencil beside it in the dashboard. A new project is called "My first project" until you do, and its codes name no app. People report codes they don't recognize as spam, so do this before you go live. A name can be up to 40 characters and cannot contain a web address, an email address or a phone number.
+
 ### After a code is emailed
 
 In live mode an emailed code starts as `queued`, then `sent`. When the recipient's mail server answers, the attempt changes again:

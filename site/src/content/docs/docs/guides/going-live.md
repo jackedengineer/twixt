@@ -55,13 +55,14 @@ curl https://api.twixt.jacked.dev/v1/balance \
 ## Steps
 
 1. **Finish in test mode.** Handle wrong codes, `blocked` and `failed` verifications, bounces, and `429` responses. [Test mode](/docs/guides/test-mode/) lists how to trigger each.
-2. **Create a live key** in the dashboard and store it on your server. You can do this before approval.
-3. **Add and verify your sending domain** with the live key, if you send your own email. DNS can take hours, so start early. You can do this before approval. See [Sending domains](/docs/guides/email/#sending-domains).
-4. **Create live webhook endpoints.** Test endpoints do not receive live events.
-5. **Get the project approved.** A person at Twixt does this.
-6. **Have the wallet funded.** A person at Twixt adds the money.
-7. **Check `GET /v1/balance`**: `live` is `true` and `available` is above zero.
-8. **Send one real email or code to yourself**, then switch your server to the live key.
+2. **Name the project after your app.** Emailed codes show the name, so people know which app the code is for. See [What the email says](/docs/guides/verification/#what-the-email-says).
+3. **Create a live key** in the dashboard and store it on your server. You can do this before approval.
+4. **Add and verify your sending domain** with the live key, if you send your own email. DNS can take hours, so start early. You can do this before approval. See [Sending domains](/docs/guides/email/#sending-domains).
+5. **Create live webhook endpoints.** Test endpoints do not receive live events.
+6. **Get the project approved.** A person at Twixt does this.
+7. **Have the wallet funded.** A person at Twixt adds the money.
+8. **Check `GET /v1/balance`**: `live` is `true` and `available` is above zero.
+9. **Send one real email or code to yourself**, then switch your server to the live key.
 
 ## The wallet
 
