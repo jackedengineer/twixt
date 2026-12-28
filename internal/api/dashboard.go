@@ -14,6 +14,7 @@ import (
 	"github.com/jackedengineer/twixt/internal/httpx"
 	"github.com/jackedengineer/twixt/internal/id"
 	"github.com/jackedengineer/twixt/internal/oauth"
+	"github.com/jackedengineer/twixt/internal/project"
 	"github.com/jackedengineer/twixt/internal/session"
 	"github.com/jackedengineer/twixt/internal/store"
 )
@@ -193,6 +194,10 @@ type sessionJSON struct {
 	ExpiresAt time.Time     `json:"expires_at"`
 }
 
+func projectOut(p store.Project) projectJSON {
+	return projectJSON{ID: p.ID, Object: "project", Name: p.Name, OrganizationID: p.OrganizationID, CreatedAt: p.CreatedAt}
+}
+
 func (d dashboard) writeSession(w http.ResponseWriter, r *http.Request, status int, sess session.Session) {
 	projects, err := d.sessions.Projects(r.Context(), sess.UserID)
 	if err != nil {
@@ -204,7 +209,7 @@ func (d dashboard) writeSession(w http.ResponseWriter, r *http.Request, status i
 		User: userJSON{ID: sess.UserID, Object: "user", Email: sess.Email, Name: sess.Name},
 	}
 	for i, p := range projects {
-		out.Projects[i] = projectJSON{ID: p.ID, Object: "project", Name: p.Name, OrganizationID: p.OrganizationID, CreatedAt: p.CreatedAt}
+		out.Projects[i] = projectOut(p)
 	}
 	httpx.WriteJSON(w, status, out)
 }
@@ -247,6 +252,37 @@ func (d dashboard) signOut(w http.ResponseWriter, r *http.Request) {
 	}
 	d.setCookie(w, "", time.Unix(0, 0))
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"object": "session", "deleted": true})
+}
+
+func (d dashboard) renameProject(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name string `json:"name"`
+	}
+	if !httpx.DecodeJSON(w, r, &body) {
+		return
+	}
+	name, err := project.CleanName(body.Name)
+	switch {
+	case errors.Is(err, project.ErrNameLength):
+		httpx.WriteError(w, r, invalidParam("name", "name must be 1 to 40 characters.", "Use the name of the app people sign in to, such as \"Acme\"."))
+		return
+	case err != nil:
+		httpx.WriteError(w, r, invalidParam("name", "This name cannot be used in an email.", "Use letters, spaces and common punctuation, with no web address, email address or phone number. Write \"Acme\", not \"acme.example\"."))
+		return
+	}
+	p, err := d.sessions.RenameProject(r.Context(), sessionFrom(r).UserID, chi.URLParam(r, "project_id"), name)
+	switch {
+	case errors.Is(err, session.ErrNoProject):
+		httpx.WriteError(w, r, errProjectNotFound)
+		return
+	case err != nil:
+		writeInternalError(w, r, d.log, "rename project failed", err)
+		return
+	}
+	// The name is shown to people outside the project, so leave a trace of
+	// when it changed.
+	d.log.InfoContext(r.Context(), "project renamed", "project_id", p.ID)
+	httpx.WriteJSON(w, http.StatusOK, projectOut(p))
 }
 
 type apiKeyJSON struct {

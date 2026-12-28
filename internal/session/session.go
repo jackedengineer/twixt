@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/jackedengineer/twixt/internal/id"
+	"github.com/jackedengineer/twixt/internal/project"
 	"github.com/jackedengineer/twixt/internal/store"
 )
 
@@ -134,7 +135,7 @@ func (s *Service) signIn(ctx context.Context, provider, subject, email, name str
 		if err := q.AddOrganizationMember(ctx, store.AddOrganizationMemberParams{OrganizationID: org.ID, UserID: user.ID}); err != nil {
 			return "", Session{}, fmt.Errorf("session: add member: %w", err)
 		}
-		if _, err := q.CreateProject(ctx, store.CreateProjectParams{ID: id.New("proj"), OrganizationID: org.ID, Name: "My first project"}); err != nil {
+		if _, err := q.CreateProject(ctx, store.CreateProjectParams{ID: id.New("proj"), OrganizationID: org.ID, Name: project.DefaultName}); err != nil {
 			return "", Session{}, fmt.Errorf("session: create project: %w", err)
 		}
 	}
@@ -173,6 +174,16 @@ func (s *Service) Projects(ctx context.Context, userID string) ([]store.Project,
 // Project returns a project if the user can reach it.
 func (s *Service) Project(ctx context.Context, userID, projectID string) (store.Project, error) {
 	p, err := store.New(s.pool).GetProjectForUser(ctx, store.GetProjectForUserParams{ID: projectID, UserID: userID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return p, ErrNoProject
+	}
+	return p, err
+}
+
+// RenameProject renames a project if the user can reach it. The name must
+// already have passed project.CleanName.
+func (s *Service) RenameProject(ctx context.Context, userID, projectID, name string) (store.Project, error) {
+	p, err := store.New(s.pool).RenameProjectForUser(ctx, store.RenameProjectForUserParams{Name: name, ID: projectID, UserID: userID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, ErrNoProject
 	}

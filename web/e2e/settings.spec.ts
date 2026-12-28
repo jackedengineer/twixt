@@ -84,3 +84,27 @@ test("a new project's wallet is empty and not yet approved", async ({ page, acco
   await expect(page.getByText("₹0.00 of ₹500.00")).toBeVisible();
   await expect(page.getByText("No activity yet")).toBeVisible();
 });
+
+test("a project is renamed, with the subject line it produces shown first", async ({ page, account }) => {
+  await page.goto(account.path("test", "messages"));
+  const project = page.getByLabel("Project", { exact: true });
+  await expect(project.locator("option:checked")).toHaveText("My first project");
+
+  await page.getByRole("button", { name: "Rename project" }).click();
+  const dialog = page.getByRole("dialog");
+  // The name nobody chose is not offered as a starting point.
+  await expect(dialog.getByLabel("Name")).toHaveValue("");
+  await expect(dialog.getByRole("button", { name: "Save name" })).toBeDisabled();
+
+  await dialog.getByLabel("Name").fill("acme.example");
+  await dialog.getByRole("button", { name: "Save name" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("cannot be used");
+  await expect(dialog.getByText("Subject line")).toBeHidden();
+
+  await dialog.getByLabel("Name").fill("Acme Stores");
+  await expect(dialog.getByText("482917 is your Acme Stores verification code")).toBeVisible();
+  await dialog.getByRole("button", { name: "Save name" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(project.locator("option:checked")).toHaveText("Acme Stores");
+  await expect(page).toHaveURL(/\/test\/messages$/);
+});

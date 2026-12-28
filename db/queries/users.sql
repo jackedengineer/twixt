@@ -37,6 +37,13 @@ SELECT p.* FROM projects p
 JOIN organization_members m ON m.organization_id = p.organization_id
 WHERE p.id = $1 AND m.user_id = $2;
 
+-- name: RenameProjectForUser :one
+-- Scoped by membership in the same statement, as above.
+UPDATE projects p SET name = @name
+FROM organization_members m
+WHERE p.id = @id AND m.organization_id = p.organization_id AND m.user_id = @user_id
+RETURNING p.*;
+
 -- name: GetUserByIdentity :one
 SELECT u.* FROM users u
 JOIN user_identities i ON i.user_id = u.id

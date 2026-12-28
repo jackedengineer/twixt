@@ -106,6 +106,8 @@ type Querier interface {
 	// is indistinguishable from one that does not exist.
 	GetProjectForUser(ctx context.Context, arg GetProjectForUserParams) (Project, error)
 	GetProjectLedgerAccounts(ctx context.Context, projectID *string) ([]GetProjectLedgerAccountsRow, error)
+	// For the delivery worker: whose code this is, to say so in the email.
+	GetProjectNameForWorker(ctx context.Context, id string) (string, error)
 	GetProjectSending(ctx context.Context, id string) (GetProjectSendingRow, error)
 	GetSessionByHash(ctx context.Context, tokenHash []byte) (GetSessionByHashRow, error)
 	GetSuppression(ctx context.Context, arg GetSuppressionParams) (Suppression, error)
@@ -167,6 +169,8 @@ type Querier interface {
 	RecordVerificationSends(ctx context.Context, arg RecordVerificationSendsParams) (Verification, error)
 	// Used when the request failed on our side, so the client may retry it.
 	ReleaseIdempotencyKey(ctx context.Context, arg ReleaseIdempotencyKeyParams) error
+	// Scoped by membership in the same statement, as above.
+	RenameProjectForUser(ctx context.Context, arg RenameProjectForUserParams) (Project, error)
 	RescheduleEmail(ctx context.Context, arg RescheduleEmailParams) error
 	RescheduleVerificationAttempt(ctx context.Context, arg RescheduleVerificationAttemptParams) error
 	RescheduleWebhookDelivery(ctx context.Context, arg RescheduleWebhookDeliveryParams) error

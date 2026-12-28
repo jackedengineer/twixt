@@ -1,6 +1,7 @@
-import { Ban, Globe, KeyRound, ListTree, LogOut, Menu, Rocket, WalletMinimal, Webhook, X } from "lucide-react";
+import { Ban, Globe, KeyRound, ListTree, LogOut, Menu, Pencil, Rocket, WalletMinimal, Webhook, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router";
+import { RenameProject } from "../components/rename-project";
 import { ErrorNote } from "../components/ui";
 import type { Mode } from "../lib/api";
 import { useScope, useSession, useSignOut } from "../lib/session";
@@ -26,6 +27,7 @@ export function Layout() {
   // closes when you pick a destination, press Escape or tap outside it,
   // and focus goes back to the button that opened it.
   const [menuOpen, setMenuOpen] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const drawer = useRef<HTMLElement>(null);
   useEffect(() => setMenuOpen(false), [location.pathname]);
@@ -104,18 +106,29 @@ export function Layout() {
             <label className="sr-only" htmlFor="project">
               Project
             </label>
-            <select
-              id="project"
-              value={projectId}
-              onChange={(e) => go(e.target.value, mode)}
-              className="h-10 w-full rounded-control border border-border-strong bg-surface px-2 font-medium md:h-8"
-            >
-              {session.projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+            <div className="flex items-center gap-1">
+              <select
+                id="project"
+                value={projectId}
+                onChange={(e) => go(e.target.value, mode)}
+                className="h-10 min-w-0 flex-1 rounded-control border border-border-strong bg-surface px-2 font-medium md:h-8"
+              >
+                {session.projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                aria-label="Rename project"
+                title="Rename project"
+                onClick={() => setRenaming(true)}
+                className="inline-flex size-10 shrink-0 items-center justify-center rounded-control text-muted hover:bg-surface hover:text-text md:size-8"
+              >
+                <Pencil size={14} strokeWidth={1.75} aria-hidden />
+              </button>
+            </div>
             <div role="group" aria-label="Mode" className="mt-2 grid grid-cols-2 gap-0.5 rounded-control border border-border-strong bg-surface p-0.5">
               {(["test", "live"] as const).map((m) => (
                 <button
@@ -165,6 +178,7 @@ export function Layout() {
           </div>
         </main>
       </div>
+      <RenameProject project={project} open={renaming} onClose={() => setRenaming(false)} />
     </div>
   );
 }

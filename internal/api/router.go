@@ -112,6 +112,7 @@ func NewRouter(d Deps) http.Handler {
 				r.Use(limit(d.Limits.Dashboard, func(r *http.Request) string { return sessionFrom(r).UserID }, errUserTooFast, false))
 				r.Get("/session", dash.getSession)
 				r.Delete("/session", dash.signOut)
+				r.Post("/projects/{project_id}/rename", dash.renameProject)
 				r.Route("/projects/{project_id}/{mode}", func(r chi.Router) {
 					r.Use(dash.requireProject)
 					// The dashboard reads what the API recorded and manages

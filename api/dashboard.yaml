@@ -136,6 +136,41 @@ paths:
       responses:
         "200":
           description: The session was ended and the cookie cleared.
+  /dashboard/projects/{project_id}/rename:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    post:
+      operationId: renameProject
+      summary: Rename a project
+      description: |
+        The name appears in the verification codes this project emails, so
+        it should be the name of the app people are signing in to. It takes
+        effect with the next code. Spacing is tidied. A name is 1 to 40
+        letters, digits, spaces and common punctuation, with at least one
+        letter and at most four digits. It cannot contain a web address, an
+        email address or a phone number.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 40 }
+            example: { name: Acme }
+      responses:
+        "200":
+          description: The renamed project.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Project" }
+              example: { id: proj_9s3v7x1z5c9f3h7k1m5p9s3v, object: project, name: Acme, organization_id: org_2b6d0f4h8k2m6p0r4t8w2y6b, created_at: "2026-12-24T09:30:00.120Z" }
+        "400":
+          description: The name cannot be used (`parameter_invalid`).
+        "404":
+          description: No such project, or no access to it (`project_not_found`).
   /dashboard/projects/{project_id}/{mode}/api_keys:
     parameters:
       - $ref: "#/components/parameters/ProjectId"
@@ -232,16 +267,17 @@ components:
             name: { type: string }
         projects:
           type: array
-          items:
-            type: object
-            required: [id, object, name, organization_id, created_at]
-            properties:
-              id: { type: string }
-              object: { type: string, enum: [project] }
-              name: { type: string }
-              organization_id: { type: string }
-              created_at: { type: string, format: date-time }
+          items: { $ref: "#/components/schemas/Project" }
         expires_at: { type: string, format: date-time }
+    Project:
+      type: object
+      required: [id, object, name, organization_id, created_at]
+      properties:
+        id: { type: string }
+        object: { type: string, enum: [project] }
+        name: { type: string }
+        organization_id: { type: string }
+        created_at: { type: string, format: date-time }
     ApiKey:
       type: object
       required: [id, object, name, mode, last_four, created_at, last_used_at, revoked_at]
