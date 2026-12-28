@@ -134,7 +134,7 @@ The full contract is in [`api/openapi.yaml`](api/openapi.yaml).
 | ✅ | An event for every state change, readable at `GET /v1/events` |
 | ✅ | Verification API in test mode: codes, fallback, limits, full attempt history |
 | ✅ | Test mode with fixed codes and magic recipients |
-| 🚧 | Live verifications by email: a random code, never stored, charged when sent |
+| ✅ | Live verifications by email: a random code, never stored, charged when sent |
 | ⏳ | Live verifications over SMS and WhatsApp |
 | ✅ | Email API in test mode: send, per-recipient events, bounce explanations |
 | 🚧 | Live email: queued sending through Amazon SES, charged on acceptance, daily spend limit |
