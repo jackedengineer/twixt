@@ -1,7 +1,7 @@
 # Local development services only. Production runs managed Postgres.
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     environment:
       POSTGRES_USER: twixt
       POSTGRES_PASSWORD: twixt_dev
