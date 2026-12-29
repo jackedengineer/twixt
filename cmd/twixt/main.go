@@ -32,6 +32,7 @@ import (
 	"github.com/jackedengineer/twixt/internal/ledger"
 	"github.com/jackedengineer/twixt/internal/money"
 	"github.com/jackedengineer/twixt/internal/oauth"
+	"github.com/jackedengineer/twixt/internal/operator"
 	"github.com/jackedengineer/twixt/internal/payment"
 	"github.com/jackedengineer/twixt/internal/ratelimit"
 	"github.com/jackedengineer/twixt/internal/razorpay"
@@ -286,6 +287,7 @@ func newHandler(log *slog.Logger, pool *pgxpool.Pool, cfg config.Config, domains
 		Webhooks: webhook.New(pool, webhook.Options{AllowPrivateTargets: cfg.AllowPrivateWebhookTargets, Secrets: cfg.Secrets}),
 		Sessions: session.New(pool, session.Options{SignupCreditMicros: cfg.SignupCreditMicros, SignupCreditSlots: cfg.SignupCreditSlots}), Queries: q,
 		Payments: paymentService(pool, cfg, log), PaymentWebhookSecret: cfg.Razorpay.WebhookSecret,
+		Operator: operator.New(pool, operator.Options{Emails: cfg.Operators, SignupCreditSlots: cfg.SignupCreditSlots}),
 		Dashboard: api.DashboardOptions{
 			Origin: cfg.DashboardOrigin, PublicURL: cfg.PublicURL, Providers: providers,
 			// Signing in with no proof of identity is for local development.

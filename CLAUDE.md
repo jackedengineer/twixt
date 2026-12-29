@@ -25,7 +25,9 @@ untracked on purpose; never add them to git.
 - **JSON is snake_case.** Every resource has an `object` field.
 - **Tenant isolation.** Every query a handler runs is scoped by
   `auth.Principal.ProjectID`. Write a test that a second tenant cannot see
-  the first tenant's data.
+  the first tenant's data. The one exception is `internal/operator`, behind
+  `requireOperator`: the admin screens reach every project, and each change
+  records who made it in the same transaction.
 - **Secrets.** API keys are stored only as SHA-256. Never log a key, an OTP
   code, a request body, a full phone number or an email address.
 - **Money** is integer sub-paise in an append-only double-entry ledger,

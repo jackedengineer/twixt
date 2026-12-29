@@ -77,28 +77,30 @@ func BalanceOf(ctx context.Context, q *store.Queries, projectID string) (Balance
 // whether it did: false when there is no such project, or it is suspended
 // already, in which case the first reason stands.
 func Suspend(ctx context.Context, pool *pgxpool.Pool, projectID, reason string) (bool, error) {
-	return setSending(ctx, pool, projectID, event.ProjectSuspended, func(q *store.Queries) (int64, error) {
-		return q.SuspendProject(ctx, store.SuspendProjectParams{ID: projectID, Reason: &reason})
-	})
+	return inTx(ctx, pool, func(q *store.Queries) (bool, error) { return SuspendIn(ctx, q, projectID, reason) })
 }
 
 // Resume switches a suspended project's live sending back on and records
 // the event. The sending checks judge it from this moment, not on what it
 // sent before. It reports whether it did.
 func Resume(ctx context.Context, pool *pgxpool.Pool, projectID string) (bool, error) {
-	return setSending(ctx, pool, projectID, event.ProjectResumed, func(q *store.Queries) (int64, error) {
-		return q.ResumeProject(ctx, projectID)
-	})
+	return inTx(ctx, pool, func(q *store.Queries) (bool, error) { return ResumeIn(ctx, q, projectID) })
 }
 
-func setSending(ctx context.Context, pool *pgxpool.Pool, projectID, eventType string, change func(*store.Queries) (int64, error)) (bool, error) {
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		return false, fmt.Errorf("billing: begin: %w", err)
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
-	q := store.New(tx)
-	n, err := change(q)
+// SuspendIn is Suspend within the transaction q belongs to.
+func SuspendIn(ctx context.Context, q *store.Queries, projectID, reason string) (bool, error) {
+	n, err := q.SuspendProject(ctx, store.SuspendProjectParams{ID: projectID, Reason: &reason})
+	return announceSending(ctx, q, projectID, event.ProjectSuspended, n, err)
+}
+
+// ResumeIn is Resume within the transaction q belongs to.
+func ResumeIn(ctx context.Context, q *store.Queries, projectID string) (bool, error) {
+	n, err := q.ResumeProject(ctx, projectID)
+	return announceSending(ctx, q, projectID, event.ProjectResumed, n, err)
+}
+
+// announceSending records the event for a change that affected n projects.
+func announceSending(ctx context.Context, q *store.Queries, projectID, eventType string, n int64, err error) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("billing: %s: %w", eventType, err)
 	}
@@ -113,6 +115,19 @@ func setSending(ctx context.Context, pool *pgxpool.Pool, projectID, eventType st
 	if err := event.Record(ctx, q, auth.Principal{ProjectID: projectID, Mode: apikey.Live}, event.New{
 		Type: eventType, ObjectType: "balance", ObjectID: projectID, Snapshot: b,
 	}); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func inTx(ctx context.Context, pool *pgxpool.Pool, change func(*store.Queries) (bool, error)) (bool, error) {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return false, fmt.Errorf("billing: begin: %w", err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
+	did, err := change(store.New(tx))
+	if err != nil || !did {
 		return false, err
 	}
 	if err := tx.Commit(ctx); err != nil {

@@ -79,6 +79,9 @@ type Config struct {
 	// SignupCreditSlots accounts to sign up. Zero gives nothing.
 	SignupCreditMicros int64
 	SignupCreditSlots  int
+	// Operators are the addresses, in lower case, of the people who run
+	// this server. Signed in, they can reach every project.
+	Operators []string
 }
 
 // Razorpay is this application's access to its payment provider.
@@ -139,6 +142,16 @@ func Load() (Config, error) {
 			errs = append(errs, errors.New(`TWIXT_SIGNUP_CREDIT and TWIXT_SIGNUP_CREDIT_SLOTS go together: the rupees each new account's wallet starts with, such as "50", and how many accounts get it, such as "10". Leave both empty to give nothing`))
 		}
 		cfg.SignupCreditMicros, cfg.SignupCreditSlots = micros, n
+	}
+	if raw := os.Getenv("TWIXT_OPERATORS"); raw != "" {
+		for _, s := range strings.Split(raw, ",") {
+			s = strings.TrimSpace(s)
+			if a, err := mail.ParseAddress(s); err != nil || a.Address != s {
+				errs = append(errs, errors.New("TWIXT_OPERATORS must be email addresses separated by commas: the people who may use the admin screens"))
+				break
+			}
+			cfg.Operators = append(cfg.Operators, strings.ToLower(s))
+		}
 	}
 	cfg.EmailProvider = os.Getenv("TWIXT_EMAIL_PROVIDER")
 	cfg.SESConfigurationSet = os.Getenv("TWIXT_SES_CONFIGURATION_SET")

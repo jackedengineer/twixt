@@ -130,6 +130,7 @@ The API and the worker read the same variables. Give both the same values.
 | `TWIXT_GITHUB_CLIENT_ID`, `TWIXT_GITHUB_CLIENT_SECRET` | From the GitHub OAuth app. Secret. |
 | `TWIXT_RAZORPAY_KEY_ID`, `TWIXT_RAZORPAY_KEY_SECRET`, `TWIXT_RAZORPAY_WEBHOOK_SECRET` | From Razorpay, in live mode. All three or none; none switches adding money off. Secret. See [Payments](#payments). |
 | `TWIXT_SIGNUP_CREDIT`, `TWIXT_SIGNUP_CREDIT_SLOTS` | Optional. The rupees each of the first accounts to sign up starts with, and how many accounts get it. Both or neither. Raising the second number later gives the credit to more new accounts, never to existing ones. |
+| `TWIXT_OPERATORS` | Optional. The addresses, separated by commas, of the people who may use the dashboard's admin screens. They reach every project, so protect those mailboxes with two-factor sign-in. |
 | `TWIXT_EMAIL_PROVIDER` | `ses`, or empty for no live email |
 | `AWS_REGION` | The SES region |
 | `TWIXT_EMAIL_PRICE` | Rupees per email recipient. No default, on purpose. |

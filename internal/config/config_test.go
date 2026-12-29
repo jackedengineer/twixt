@@ -1,6 +1,7 @@
 package config
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -29,7 +30,7 @@ var all = []string{
 	"TWIXT_TRUSTED_PROXIES", "TWIXT_EMAIL_PROVIDER", "TWIXT_EMAIL_PRICE", "TWIXT_VERIFY_EMAIL_PRICE",
 	"TWIXT_VERIFY_FROM", "TWIXT_CODE_SECRET", "TWIXT_SES_CONFIGURATION_SET", "TWIXT_SES_EVENTS_QUEUE_URL",
 	"TWIXT_SECRETS_KEYS", "TWIXT_RAZORPAY_KEY_ID", "TWIXT_RAZORPAY_KEY_SECRET", "TWIXT_RAZORPAY_WEBHOOK_SECRET", "TWIXT_RAZORPAY_API_URL",
-	"TWIXT_SIGNUP_CREDIT", "TWIXT_SIGNUP_CREDIT_SLOTS",
+	"TWIXT_SIGNUP_CREDIT", "TWIXT_SIGNUP_CREDIT_SLOTS", "TWIXT_OPERATORS",
 }
 
 func load(t *testing.T, base map[string]string, change map[string]string) (Config, error) {
@@ -172,6 +173,22 @@ func TestSignupCreditNeedsAnAmountAndACount(t *testing.T) {
 	} {
 		if _, err := load(t, production, bad); err == nil || !strings.Contains(err.Error(), "TWIXT_SIGNUP_CREDIT") {
 			t.Errorf("%v: err = %v", bad, err)
+		}
+	}
+}
+
+func TestOperatorsAreAddresses(t *testing.T) {
+	cfg, err := load(t, production, nil)
+	if err != nil || len(cfg.Operators) != 0 {
+		t.Fatalf("nobody is an operator unless named: %v, err = %v", cfg.Operators, err)
+	}
+	cfg, err = load(t, production, map[string]string{"TWIXT_OPERATORS": "Asha@Example.com, ravi@example.com"})
+	if err != nil || !slices.Equal(cfg.Operators, []string{"asha@example.com", "ravi@example.com"}) {
+		t.Fatalf("operators = %v, err = %v", cfg.Operators, err)
+	}
+	for _, bad := range []string{"asha", "asha@example.com,", "Asha <asha@example.com>", "*"} {
+		if _, err := load(t, production, map[string]string{"TWIXT_OPERATORS": bad}); err == nil {
+			t.Errorf("%q was accepted", bad)
 		}
 	}
 }

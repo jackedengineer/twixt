@@ -30,6 +30,12 @@ info:
     public API uses, with the same tenant scoping. The dashboard can read
     verifications, emails and events and manage webhook endpoints and API
     keys. It cannot send a message.
+
+    **Operators.** The routes under `/dashboard/admin` are for the people
+    who run this Twixt server, named by address in its `TWIXT_OPERATORS`
+    setting. They are the only routes that reach across projects. To anyone
+    else they do not exist: the answer is `route_not_found`. Every change made
+    through them is recorded with who made it.
 servers:
   - url: http://localhost:8080
 security:
@@ -127,6 +133,7 @@ paths:
                 user: { id: usr_4k8m2p6r0t4w8y2b6d0f4h8k, object: user, email: dev@twixt.test, name: Developer }
                 projects:
                   - { id: proj_9s3v7x1z5c9f3h7k1m5p9s3v, object: project, name: Default, organization_id: org_2b6d0f4h8k2m6p0r4t8w2y6b, created_at: "2026-12-24T09:30:00.120Z" }
+                operator: false
                 expires_at: "2027-01-23T09:30:00.120Z"
         "401":
           description: Not signed in (`session_required`).
@@ -330,6 +337,147 @@ paths:
                 paid_at: "2026-12-29T09:31:12.480Z"
         "404":
           description: No such top-up in this project (`top_up_not_found`).
+  /dashboard/admin/summary:
+    get:
+      operationId: adminSummary
+      summary: How many accounts and projects there are
+      responses:
+        "200":
+          description: The totals.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [object, users, projects, signup_credits_given, signup_credit_slots]
+                properties:
+                  object: { type: string, enum: [admin_summary] }
+                  users: { type: integer }
+                  projects: { type: integer }
+                  signup_credits_given: { type: integer, description: Accounts that started with credit so far. }
+                  signup_credit_slots: { type: integer, description: How many accounts this server is set to give it to. }
+              example: { object: admin_summary, users: 14, projects: 15, signup_credits_given: 6, signup_credit_slots: 10 }
+        "404": { $ref: "#/components/responses/NotAnOperator" }
+  /dashboard/admin/projects:
+    get:
+      operationId: adminListProjects
+      summary: Every project, newest first
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 100 }
+          description: Part of a project's name or an owner's address, or a whole project id.
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: starting_after
+          in: query
+          schema: { type: string }
+          description: The id of the last project of the previous page.
+      responses:
+        "200":
+          description: A page of projects.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [object, data, has_more]
+                properties:
+                  object: { type: string, enum: [list] }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AdminProject" }
+                  has_more: { type: boolean }
+        "400":
+          description: A parameter cannot be used (`parameter_invalid`).
+        "404": { $ref: "#/components/responses/NotAnOperator" }
+  /dashboard/admin/projects/{project_id}/credit:
+    post:
+      operationId: adminCreditProject
+      summary: Give a project credit
+      description: |
+        Adds money from Twixt to the project's wallet. It appears in the
+        project's wallet activity with the type `credit` and records
+        `balance.credited`. Sending the same `reference` and amount again
+        adds nothing and answers with the project as it is, so a repeated
+        click or a retry is safe. The same `reference` with another amount
+        is refused.
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [amount, reference]
+              properties:
+                amount: { type: string, description: "Rupees as a decimal string, above 0 and at most 1000, in whole paise." }
+                reference: { type: string, pattern: "^[A-Za-z0-9_-]{8,40}$", description: A new random value for each credit. It identifies the credit. }
+            example: { amount: "50", reference: 5f1c9a2e7b3d4c60 }
+      responses:
+        "200":
+          description: The project, with the credit in its wallet.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminProject" }
+        "400":
+          description: The amount or the reference cannot be used (`parameter_invalid`).
+        "404": { $ref: "#/components/responses/NotAnOperator" }
+  /dashboard/admin/projects/{project_id}/suspend:
+    post:
+      operationId: adminSuspendProject
+      summary: Stop a project's live sending
+      description: The reason is recorded as `manual`. Suspending a suspended project changes nothing.
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+      responses:
+        "200":
+          description: The project, suspended.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminProject" }
+        "404": { $ref: "#/components/responses/NotAnOperator" }
+  /dashboard/admin/projects/{project_id}/resume:
+    post:
+      operationId: adminResumeProject
+      summary: Switch a suspended project's live sending back on
+      description: The sending checks then judge it on what it sends from now on. Resuming a project that is not suspended changes nothing.
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+      responses:
+        "200":
+          description: The project, sending again.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminProject" }
+        "404": { $ref: "#/components/responses/NotAnOperator" }
+  /dashboard/admin/projects/{project_id}/spend_limit:
+    post:
+      operationId: adminSetSpendLimit
+      summary: Set what a project may spend on live messages in a day
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [amount]
+              properties:
+                amount: { type: string, description: "Rupees as a decimal string, from 0 to 10000." }
+            example: { amount: "100" }
+      responses:
+        "200":
+          description: The project, with the new limit.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminProject" }
+        "400":
+          description: The amount cannot be used (`parameter_invalid`).
+        "404": { $ref: "#/components/responses/NotAnOperator" }
   /webhooks/razorpay:
     post:
       operationId: receiveRazorpayWebhook
@@ -365,6 +513,11 @@ components:
       in: cookie
       name: __Host-twixt_session
       description: Named `twixt_session`, without the Secure attribute, in development.
+  responses:
+    NotAnOperator:
+      description: |
+        The signed-in user is not an operator (`route_not_found`), or there is no
+        such project (`project_not_found`).
   parameters:
     ProjectId:
       name: project_id
@@ -379,9 +532,10 @@ components:
   schemas:
     Session:
       type: object
-      required: [object, user, projects, expires_at]
+      required: [object, user, projects, operator, expires_at]
       properties:
         object: { type: string, enum: [session] }
+        operator: { type: boolean, description: Whether the user may use the routes under `/dashboard/admin`. }
         user:
           type: object
           required: [id, object, email, name]
@@ -394,6 +548,49 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Project" }
         expires_at: { type: string, format: date-time }
+    AdminProject:
+      type: object
+      description: A project as an operator sees it.
+      required: [id, object, name, owners, created_at, available, daily_spend_limit, live, suspension, sending]
+      properties:
+        id: { type: string }
+        object: { type: string, enum: [admin_project] }
+        name: { type: string }
+        owners:
+          type: array
+          description: The addresses of the people who can sign in to it.
+          items: { type: string, format: email }
+        created_at: { type: string, format: date-time }
+        available: { $ref: "#/components/schemas/Money" }
+        daily_spend_limit: { $ref: "#/components/schemas/Money" }
+        live: { type: boolean }
+        suspension:
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [reason, suspended_at]
+              properties:
+                reason: { type: string }
+                suspended_at: { type: string, format: date-time }
+        sending:
+          type: object
+          description: Live messages in the last seven days.
+          required: [sent, bounced, complained]
+          properties:
+            sent: { type: integer }
+            bounced: { type: integer, description: Permanent bounces. }
+            complained: { type: integer }
+      example:
+        id: proj_9s3v7x1z5c9f3h7k1m5p9s3v
+        object: admin_project
+        name: Acme
+        owners: [asha@example.com]
+        created_at: "2026-12-29T09:30:00.120Z"
+        available: { amount: "50.00", currency: INR }
+        daily_spend_limit: { amount: "5.00", currency: INR }
+        live: true
+        suspension: null
+        sending: { sent: 42, bounced: 0, complained: 0 }
     Project:
       type: object
       required: [id, object, name, organization_id, created_at]
