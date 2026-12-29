@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -29,7 +30,9 @@ import (
 	"github.com/jackedengineer/twixt/internal/ledger"
 	"github.com/jackedengineer/twixt/internal/money"
 	"github.com/jackedengineer/twixt/internal/oauth"
+	"github.com/jackedengineer/twixt/internal/payment"
 	"github.com/jackedengineer/twixt/internal/ratelimit"
+	"github.com/jackedengineer/twixt/internal/razorpay"
 	"github.com/jackedengineer/twixt/internal/session"
 	"github.com/jackedengineer/twixt/internal/store"
 	"github.com/jackedengineer/twixt/internal/verify"
@@ -88,7 +91,8 @@ const usage = `usage: twixt <command>
   version                                  print this build's version
   admin go-live <project_id>               approve a project for live sending
   admin suspend <project_id>               stop a project's live sending
-  admin top-up <project_id> <rupees> <ref> add money to a project's wallet`
+  admin top-up <project_id> <rupees> <ref> add money to a project's wallet
+  admin refund <top_up_id> <rupees>        return money paid online to the customer`
 
 // admin runs an operator action. These stand in for the go-live review and
 // for payments until those exist; each is safe to repeat.
@@ -120,6 +124,20 @@ func admin(ctx context.Context, log *slog.Logger, cfg config.Config, args []stri
 		}
 		log.Info("project suspended from live sending", "project_id", args[1])
 		return nil
+	case len(args) == 3 && args[0] == "refund":
+		if !cfg.Razorpay.Enabled() {
+			return errors.New("no payment provider is configured")
+		}
+		micros, err := money.ParseRupees(args[2])
+		if err != nil {
+			return err
+		}
+		r, err := paymentService(pool, cfg, log).Refund(ctx, args[1], micros)
+		if err != nil {
+			return err
+		}
+		log.Info("refund queued; the worker sends it to the payment provider", "refund_id", r.ID, "top_up_id", r.TopUpID, "amount", money.FromMicros(micros).Amount)
+		return nil
 	case len(args) == 4 && args[0] == "top-up":
 		micros, err := money.ParseRupees(args[2])
 		if err != nil {
@@ -142,6 +160,16 @@ func admin(ctx context.Context, log *slog.Logger, cfg config.Config, args []stri
 		return nil
 	}
 	return errors.New(usage)
+}
+
+// paymentService returns the service that takes payments, switched off when
+// no provider is configured.
+func paymentService(pool *pgxpool.Pool, cfg config.Config, log *slog.Logger) *payment.Service {
+	var client *razorpay.Client
+	if cfg.Razorpay.Enabled() {
+		client = razorpay.New(cfg.Razorpay.KeyID, cfg.Razorpay.KeySecret, cfg.Razorpay.APIURL)
+	}
+	return payment.New(pool, client, log)
 }
 
 // domainService returns the sending-domain service, registering live
@@ -241,6 +269,7 @@ func newHandler(log *slog.Logger, pool *pgxpool.Pool, cfg config.Config, domains
 		Domains:  domains,
 		Webhooks: webhook.New(pool, webhook.Options{AllowPrivateTargets: cfg.AllowPrivateWebhookTargets, Secrets: cfg.Secrets}),
 		Sessions: session.New(pool), Queries: q,
+		Payments: paymentService(pool, cfg, log), PaymentWebhookSecret: cfg.Razorpay.WebhookSecret,
 		Dashboard: api.DashboardOptions{
 			Origin: cfg.DashboardOrigin, PublicURL: cfg.PublicURL, Providers: providers,
 			// Signing in with no proof of identity is for local development.
@@ -311,7 +340,7 @@ func work(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		}
 		jobs = append(jobs, func(ctx context.Context) error { _, err := events.Poll(ctx, record); return err })
 	}
-	log.Info("worker running", "env", cfg.Env, "email_provider", cfg.EmailProvider, "delivery_reports", cfg.SESEventsQueueURL != "")
+	log.Info("worker running", "env", cfg.Env, "email_provider", cfg.EmailProvider, "delivery_reports", cfg.SESEventsQueueURL != "", "payments", cfg.Razorpay.Enabled())
 	webhooks := webhook.NewWorker(pool, log, webhook.Options{AllowPrivateTargets: cfg.AllowPrivateWebhookTargets, Secrets: cfg.Secrets})
 	// Brings stored signing secrets up to the current key: after sealing
 	// was introduced, and after a key rotation.
@@ -320,7 +349,12 @@ func work(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	} else if n > 0 {
 		log.Info("webhook secrets sealed with the current key", "count", n)
 	}
+	var running sync.WaitGroup
+	if payments := paymentService(pool, cfg, log); payments.Enabled() {
+		running.Go(func() { payments.Run(ctx, time.Second) })
+	}
 	webhooks.Run(ctx, time.Second, jobs...)
+	running.Wait()
 	log.Info("worker stopped")
 	return nil
 }

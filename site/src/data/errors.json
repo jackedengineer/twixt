@@ -81,7 +81,7 @@
     "type": "payment_error",
     "status": 402,
     "meaning": "The wallet balance does not cover this live message. Nothing was stored, sent or charged.",
-    "fix": "Have money added to the wallet, then send the same request again; the same Idempotency-Key can be reused. GET /v1/balance shows what is available."
+    "fix": "Add money to the wallet, on the Wallet page of the dashboard, then send the same request again; the same Idempotency-Key can be reused. GET /v1/balance shows what is available."
   },
   {
     "code": "internal_error",
@@ -124,6 +124,13 @@
     "status": 400,
     "meaning": "The phone number is not a valid number.",
     "fix": "Send the number in E.164 format: a plus sign, the country code, then the number, for example +919876543210."
+  },
+  {
+    "code": "invalid_signature",
+    "type": "invalid_request_error",
+    "status": 400,
+    "meaning": "A payment notification sent to Twixt was not signed with the expected secret. Only Twixt's payment provider calls the address that returns this.",
+    "fix": "Nothing to do in your integration. To check the signature of a webhook that Twixt sends you, see the webhooks guide."
   },
   {
     "code": "ip_rate_limited",
@@ -187,6 +194,13 @@
     "status": 400,
     "meaning": "The request contains a parameter this endpoint does not accept. param names it.",
     "fix": "Remove it or check its spelling against the API reference."
+  },
+  {
+    "code": "payment_provider_unavailable",
+    "type": "api_error",
+    "status": 502,
+    "meaning": "The payment provider did not respond, so the payment could not be started. Nothing was charged. This is returned by the dashboard, not by /v1.",
+    "fix": "Try again in a minute."
   },
   {
     "code": "project_not_found",
@@ -264,6 +278,27 @@
     "status": 404,
     "meaning": "No suppression with this id exists in this project and mode.",
     "fix": "Find it with GET /v1/suppressions?email=the-address. Test and live mode have separate suppressions."
+  },
+  {
+    "code": "top_up_limit_reached",
+    "type": "rate_limit_error",
+    "status": 429,
+    "meaning": "This project started 20 payments in the last hour without finishing them. This is returned by the dashboard, not by /v1.",
+    "fix": "Wait an hour, then try again. Unfinished payments cost nothing."
+  },
+  {
+    "code": "top_up_not_found",
+    "type": "not_found_error",
+    "status": 404,
+    "meaning": "No top-up with this id exists in this project. This is returned by the dashboard, not by /v1.",
+    "fix": "Check that you are looking at the right project."
+  },
+  {
+    "code": "top_ups_unavailable",
+    "type": "permission_error",
+    "status": 403,
+    "meaning": "Money cannot be added to the wallet online yet. This is returned by the dashboard, not by /v1.",
+    "fix": "Ask Twixt to add money to your wallet."
   },
   {
     "code": "verification_not_found",

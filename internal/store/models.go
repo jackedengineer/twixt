@@ -162,6 +162,32 @@ type Suppression struct {
 	VerificationID *string
 }
 
+type TopUp struct {
+	ID                string
+	ProjectID         string
+	CreatedBy         string
+	AmountMicros      int64
+	Status            string
+	ProviderOrderID   string
+	ProviderPaymentID *string
+	CreatedAt         time.Time
+	PaidAt            *time.Time
+	Checks            int32
+	NextCheckAt       *time.Time
+}
+
+type TopUpRefund struct {
+	ID               string
+	TopUpID          string
+	ProjectID        string
+	AmountMicros     int64
+	Status           string
+	ProviderRefundID *string
+	CreatedAt        time.Time
+	Checks           int32
+	NextCheckAt      *time.Time
+}
+
 type User struct {
 	ID        string
 	Email     string

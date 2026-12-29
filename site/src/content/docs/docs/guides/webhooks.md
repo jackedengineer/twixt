@@ -308,6 +308,9 @@ Three things are not available yet: replaying a delivery, rotating a secret, and
 | `email.failed` | The email could not be sent. You were not charged. |
 | `domain.verified` | A sending domain's DNS records were found. |
 | `domain.failed` | A sending domain's records were not found in time, or were removed. |
+| `balance.topped_up` | Money was added to the wallet online. Live mode only. |
+| `balance.refunded` | Money left the wallet to be returned to you. Live mode only. |
+| `balance.refund_reversed` | A refund did not go through, so its money is back in the wallet. Live mode only. |
 
 With several recipients, `email.delivered`, `email.bounced` and `email.complained` are sent once for each. Match the event's `id` to an entry in `data.events` to see which recipient it is about.
 

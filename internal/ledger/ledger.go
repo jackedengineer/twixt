@@ -51,6 +51,10 @@ const (
 	kindReserve = "reserve"
 	kindSettle  = "settle"
 	kindRelease = "release"
+	// A refund returns money to the customer; its reversal puts it back
+	// when the payment provider refuses.
+	kindRefund         = "refund"
+	kindRefundReversal = "refund_reversal"
 
 	pgUniqueViolation = "23505"
 	pgCheckViolation  = "23514"
@@ -93,6 +97,28 @@ func TopUp(ctx context.Context, tx pgx.Tx, projectID string, amountMicros int64,
 		return ErrInvalidAmount
 	}
 	return post(ctx, tx, projectID, kindTopUp, reference, func(a accounts) []entry {
+		return []entry{{a.wallet, amountMicros}, {platformFunding, -amountMicros}}
+	})
+}
+
+// Refund takes money that is being returned to the customer out of the
+// wallet. It returns ErrInsufficientFunds, leaving the caller's transaction
+// usable, when the wallet no longer holds that much.
+func Refund(ctx context.Context, tx pgx.Tx, projectID string, amountMicros int64, reference string) error {
+	if amountMicros <= 0 {
+		return ErrInvalidAmount
+	}
+	return post(ctx, tx, projectID, kindRefund, reference, func(a accounts) []entry {
+		return []entry{{a.wallet, -amountMicros}, {platformFunding, amountMicros}}
+	})
+}
+
+// ReverseRefund puts back the money of a refund that did not go through.
+func ReverseRefund(ctx context.Context, tx pgx.Tx, projectID string, amountMicros int64, reference string) error {
+	if amountMicros <= 0 {
+		return ErrInvalidAmount
+	}
+	return post(ctx, tx, projectID, kindRefundReversal, reference, func(a accounts) []entry {
 		return []entry{{a.wallet, amountMicros}, {platformFunding, -amountMicros}}
 	})
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/jackedengineer/twixt/internal/httpx"
 	"github.com/jackedengineer/twixt/internal/idempotency"
 	"github.com/jackedengineer/twixt/internal/oauth"
+	"github.com/jackedengineer/twixt/internal/payment"
 	"github.com/jackedengineer/twixt/internal/session"
 	"github.com/jackedengineer/twixt/internal/store"
 	"github.com/jackedengineer/twixt/internal/verify"
@@ -41,6 +42,12 @@ type Deps struct {
 	Webhooks *webhook.Service
 	// Sessions signs people in to the dashboard. Nil disables its routes.
 	Sessions *session.Service
+	// Payments adds money to wallets. Nil, or one with no provider,
+	// switches that off.
+	Payments *payment.Service
+	// PaymentWebhookSecret checks webhooks from the payment provider.
+	// Empty means they are not accepted.
+	PaymentWebhookSecret string
 	// Queries is direct database access for the balance and for
 	// dashboard-only resources.
 	Queries *store.Queries
@@ -77,6 +84,11 @@ func NewRouter(d Deps) http.Handler {
 		}
 		httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
+
+	if d.PaymentWebhookSecret != "" {
+		// Its signature is its authentication.
+		r.Post("/webhooks/razorpay", razorpayWebhook(d.Payments, d.PaymentWebhookSecret, d.Log))
+	}
 
 	r.Route("/v1", func(r chi.Router) {
 		r.Use(limitBadKeys(d.Limits.BadKeys, d.Limits.TrustedProxies))
@@ -121,6 +133,10 @@ func NewRouter(d Deps) http.Handler {
 					r.Get("/api_keys", dash.listAPIKeys)
 					r.Post("/api_keys", dash.createAPIKey)
 					r.Post("/api_keys/{id}/revoke", dash.revokeAPIKey)
+					top := topUps{svc: d.Payments, log: d.Log}
+					r.Get("/top_ups/options", top.options)
+					r.Post("/top_ups", top.create)
+					r.Post("/top_ups/{id}/check", top.check)
 				})
 			})
 		})

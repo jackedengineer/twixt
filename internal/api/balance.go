@@ -4,10 +4,10 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/jackedengineer/twixt/internal/billing"
 	"github.com/jackedengineer/twixt/internal/httpx"
 	"github.com/jackedengineer/twixt/internal/ledger"
 	"github.com/jackedengineer/twixt/internal/money"
@@ -55,16 +55,7 @@ func (h balance) get(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-type balanceTransactionJSON struct {
-	ID        string       `json:"id"`
-	Object    string       `json:"object"`
-	Type      string       `json:"type"`
-	Amount    money.Amount `json:"amount"`
-	Reference string       `json:"reference"`
-	CreatedAt time.Time    `json:"created_at"`
-}
-
-// transactions lists money added to the wallet and charged from it. Like
+// transactions lists money added to, charged from and refunded from the wallet. Like
 // the balance, it is the project's, whichever mode the key is for.
 func (h balance) transactions(w http.ResponseWriter, r *http.Request) {
 	limit, ok := pageLimit(w, r)
@@ -94,13 +85,9 @@ func (h balance) transactions(w http.ResponseWriter, r *http.Request) {
 	if hasMore {
 		rows = rows[:limit]
 	}
-	data := make([]balanceTransactionJSON, len(rows))
+	data := make([]billing.Transaction, len(rows))
 	for i, t := range rows {
-		typ := "top_up"
-		if t.Kind == "settle" {
-			typ = "charge"
-		}
-		data[i] = balanceTransactionJSON{ID: t.ID, Object: "balance_transaction", Type: typ, Amount: money.FromMicros(t.AmountMicros), Reference: t.Reference, CreatedAt: t.CreatedAt}
+		data[i] = billing.TransactionOf(store.GetWalletTransactionRow(t))
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"object": "list", "data": data, "has_more": hasMore})
 }

@@ -28,7 +28,7 @@ var all = []string{
 	"TWIXT_GOOGLE_CLIENT_ID", "TWIXT_GOOGLE_CLIENT_SECRET", "TWIXT_GITHUB_CLIENT_ID", "TWIXT_GITHUB_CLIENT_SECRET",
 	"TWIXT_TRUSTED_PROXIES", "TWIXT_EMAIL_PROVIDER", "TWIXT_EMAIL_PRICE", "TWIXT_VERIFY_EMAIL_PRICE",
 	"TWIXT_VERIFY_FROM", "TWIXT_CODE_SECRET", "TWIXT_SES_CONFIGURATION_SET", "TWIXT_SES_EVENTS_QUEUE_URL",
-	"TWIXT_SECRETS_KEYS",
+	"TWIXT_SECRETS_KEYS", "TWIXT_RAZORPAY_KEY_ID", "TWIXT_RAZORPAY_KEY_SECRET", "TWIXT_RAZORPAY_WEBHOOK_SECRET", "TWIXT_RAZORPAY_API_URL",
 }
 
 func load(t *testing.T, base map[string]string, change map[string]string) (Config, error) {
@@ -117,5 +117,38 @@ func TestEncryptedDatabaseURLs(t *testing.T) {
 		if got := encrypted(url); got != want {
 			t.Errorf("encrypted(%q) = %v, want %v", url, got, want)
 		}
+	}
+}
+
+func TestPaymentKeysMustMatchTheEnvironment(t *testing.T) {
+	razorpay := func(keyID string, more ...string) map[string]string {
+		m := map[string]string{"TWIXT_RAZORPAY_KEY_ID": keyID, "TWIXT_RAZORPAY_KEY_SECRET": "s", "TWIXT_RAZORPAY_WEBHOOK_SECRET": "w"}
+		for i := 0; i+1 < len(more); i += 2 {
+			m[more[i]] = more[i+1]
+		}
+		return m
+	}
+	development := map[string]string{"DATABASE_URL": "postgres://localhost/twixt"}
+	for name, tc := range map[string]struct {
+		base, change map[string]string
+		want         string // part of the error, or empty if it must load
+	}{
+		"live key in production":        {production, razorpay("rzp_live_x"), ""},
+		"test key in production":        {production, razorpay("rzp_test_x"), "rzp_live_"},
+		"test key in development":       {development, razorpay("rzp_test_x", "TWIXT_RAZORPAY_API_URL", "http://localhost:1"), ""},
+		"live key in development":       {development, razorpay("rzp_live_x"), "rzp_test_"},
+		"no webhook secret":             {production, razorpay("rzp_live_x", "TWIXT_RAZORPAY_WEBHOOK_SECRET", ""), "set together"},
+		"only a secret":                 {production, map[string]string{"TWIXT_RAZORPAY_KEY_SECRET": "s"}, "set together"},
+		"another address in production": {production, razorpay("rzp_live_x", "TWIXT_RAZORPAY_API_URL", "http://localhost:1"), "TWIXT_RAZORPAY_API_URL"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg, err := load(t, tc.base, tc.change)
+			switch {
+			case tc.want == "" && (err != nil || !cfg.Razorpay.Enabled()):
+				t.Fatalf("enabled = %v, err = %v", cfg.Razorpay.Enabled(), err)
+			case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)):
+				t.Fatalf("err = %v, want it to mention %q", err, tc.want)
+			}
+		})
 	}
 }

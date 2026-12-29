@@ -12,11 +12,21 @@ import (
 type Querier interface {
 	AddOrganizationMember(ctx context.Context, arg AddOrganizationMemberParams) error
 	AddUserIdentity(ctx context.Context, arg AddUserIdentityParams) error
+	// Orders of other applications on the same provider account match nothing.
+	CheckTopUpNow(ctx context.Context, providerOrderID string) error
+	// The provider echoes our refund id, so this matches even when its webhook
+	// arrives before we have stored the provider's id. It counts a finished
+	// refund too: it is still one of ours.
+	CheckTopUpRefundNow(ctx context.Context, arg CheckTopUpRefundNowParams) (int64, error)
 	// Live domains due a look: pending ones every minute, verified ones daily
 	// in case their records were removed. Moving checked_at on is the claim.
 	ClaimDomainsToCheck(ctx context.Context, batch int32) ([]Domain, error)
 	// Takes a batch of emails that are due and hides them from other workers.
 	ClaimDueEmails(ctx context.Context, arg ClaimDueEmailsParams) ([]Email, error)
+	ClaimDueTopUpRefunds(ctx context.Context, arg ClaimDueTopUpRefundsParams) ([]TopUpRefund, error)
+	// Moving next_check_at forward hides the row from other workers. If this
+	// worker dies, the row is due again when the lease lapses.
+	ClaimDueTopUps(ctx context.Context, arg ClaimDueTopUpsParams) ([]TopUp, error)
 	// Takes a batch of attempts that are due and hides them from other workers.
 	ClaimDueVerificationAttempts(ctx context.Context, arg ClaimDueVerificationAttemptsParams) ([]VerificationAttempt, error)
 	// Claims deliveries by pushing their next attempt into the future. If the
@@ -41,6 +51,7 @@ type Querier interface {
 	// Messages actually sent to either address in the last hour, across every
 	// verification in the project.
 	CountRecentSendsToRecipient(ctx context.Context, arg CountRecentSendsToRecipientParams) (int64, error)
+	CountRecentUnpaidTopUps(ctx context.Context, projectID string) (int64, error)
 	// Verifications one address started in the last hour, in this project and
 	// mode.
 	CountRecentVerificationsFromIP(ctx context.Context, arg CountRecentVerificationsFromIPParams) (int64, error)
@@ -68,6 +79,8 @@ type Querier interface {
 	CreateSession(ctx context.Context, arg CreateSessionParams) error
 	// Returns no row when the address is already suppressed.
 	CreateSuppression(ctx context.Context, arg CreateSuppressionParams) (Suppression, error)
+	CreateTopUp(ctx context.Context, arg CreateTopUpParams) (TopUp, error)
+	CreateTopUpRefund(ctx context.Context, arg CreateTopUpRefundParams) (TopUpRefund, error)
 	// Returns no row when the recipient already has a pending verification.
 	CreateVerification(ctx context.Context, arg CreateVerificationParams) (Verification, error)
 	// As for emails, a due time is never later than the database's clock.
@@ -93,6 +106,8 @@ type Querier interface {
 	// Run at the start of every operation, so no code path has to remember
 	// that a pending verification may have run out of time.
 	ExpireDueVerifications(ctx context.Context, arg ExpireDueVerificationsParams) ([]Verification, error)
+	ExpireTopUp(ctx context.Context, arg ExpireTopUpParams) error
+	FinishTopUpRefund(ctx context.Context, arg FinishTopUpRefundParams) error
 	GetAPIKeyByHash(ctx context.Context, keyHash []byte) (GetAPIKeyByHashRow, error)
 	GetDomain(ctx context.Context, arg GetDomainParams) (Domain, error)
 	GetEmail(ctx context.Context, arg GetEmailParams) (Email, error)
@@ -109,9 +124,14 @@ type Querier interface {
 	// For the delivery worker: whose code this is, to say so in the email.
 	GetProjectNameForWorker(ctx context.Context, id string) (string, error)
 	GetProjectSending(ctx context.Context, id string) (GetProjectSendingRow, error)
+	GetProjectTopUp(ctx context.Context, arg GetProjectTopUpParams) (TopUp, error)
 	GetSessionByHash(ctx context.Context, tokenHash []byte) (GetSessionByHashRow, error)
 	GetSuppression(ctx context.Context, arg GetSuppressionParams) (Suppression, error)
 	GetSuppressionByAddress(ctx context.Context, arg GetSuppressionByAddressParams) (Suppression, error)
+	// For the operator's command and the worker, which act for every project.
+	GetTopUp(ctx context.Context, id string) (TopUp, error)
+	GetTopUpByPayment(ctx context.Context, providerPaymentID *string) (TopUp, error)
+	GetTopUpRefund(ctx context.Context, id string) (TopUpRefund, error)
 	GetUserByIdentity(ctx context.Context, arg GetUserByIdentityParams) (User, error)
 	GetVerification(ctx context.Context, arg GetVerificationParams) (Verification, error)
 	GetVerificationForUpdate(ctx context.Context, arg GetVerificationForUpdateParams) (Verification, error)
@@ -119,6 +139,7 @@ type Querier interface {
 	// verification only through an attempt it has claimed.
 	GetVerificationForWorker(ctx context.Context, id string) (Verification, error)
 	GetWalletActivityCursor(ctx context.Context, arg GetWalletActivityCursorParams) (time.Time, error)
+	GetWalletTransaction(ctx context.Context, arg GetWalletTransactionParams) (GetWalletTransactionRow, error)
 	GetWebhookDeliveryTarget(ctx context.Context, id string) (GetWebhookDeliveryTargetRow, error)
 	GetWebhookEndpoint(ctx context.Context, arg GetWebhookEndpointParams) (WebhookEndpoint, error)
 	HasVerifiedLiveDomain(ctx context.Context, arg HasVerifiedLiveDomainParams) (bool, error)
@@ -133,7 +154,7 @@ type Querier interface {
 	ListSuppressions(ctx context.Context, arg ListSuppressionsParams) ([]Suppression, error)
 	ListVerificationAttempts(ctx context.Context, verificationIds []string) ([]VerificationAttempt, error)
 	ListVerifications(ctx context.Context, arg ListVerificationsParams) ([]Verification, error)
-	// Money in (top-ups) and money out (settled charges), newest first. Holds
+	// Money in (top-ups) and money out (settled charges, refunds), newest first. Holds
 	// and their release are not activity: nothing has left the wallet for good.
 	ListWalletActivity(ctx context.Context, arg ListWalletActivityParams) ([]ListWalletActivityRow, error)
 	ListWebhookDeliveriesForEvents(ctx context.Context, eventIds []string) ([]WebhookDelivery, error)
@@ -153,6 +174,8 @@ type Querier interface {
 	// Locks the project row so two live sends cannot both pass the daily spend
 	// check with the same remaining allowance.
 	LockProjectForSending(ctx context.Context, id string) (LockProjectForSendingRow, error)
+	LockTopUp(ctx context.Context, id string) (TopUp, error)
+	LockTopUpRefund(ctx context.Context, id string) (TopUpRefund, error)
 	LockVerificationForWorker(ctx context.Context, id string) (Verification, error)
 	// Makes requests from one address take turns until the transaction ends,
 	// so two at once cannot both pass a count that only one should.
@@ -163,6 +186,7 @@ type Querier interface {
 	MarkEmailFailed(ctx context.Context, id string) (Email, error)
 	MarkEmailSent(ctx context.Context, arg MarkEmailSentParams) (Email, error)
 	MarkEventDispatched(ctx context.Context, id string) error
+	MarkTopUpPaid(ctx context.Context, arg MarkTopUpPaidParams) (TopUp, error)
 	MarkVerificationAttemptSent(ctx context.Context, arg MarkVerificationAttemptSentParams) (int64, error)
 	MarkVerificationVerified(ctx context.Context, arg MarkVerificationVerifiedParams) (Verification, error)
 	RecordFailedVerificationCheck(ctx context.Context, arg RecordFailedVerificationCheckParams) (Verification, error)
@@ -172,6 +196,10 @@ type Querier interface {
 	// Scoped by membership in the same statement, as above.
 	RenameProjectForUser(ctx context.Context, arg RenameProjectForUserParams) (Project, error)
 	RescheduleEmail(ctx context.Context, arg RescheduleEmailParams) error
+	// Only if nothing brought the check forward since it was claimed: a webhook
+	// that arrived meanwhile must not be forgotten.
+	RescheduleTopUp(ctx context.Context, arg RescheduleTopUpParams) error
+	RescheduleTopUpRefund(ctx context.Context, arg RescheduleTopUpRefundParams) error
 	RescheduleVerificationAttempt(ctx context.Context, arg RescheduleVerificationAttemptParams) error
 	RescheduleWebhookDelivery(ctx context.Context, arg RescheduleWebhookDeliveryParams) error
 	// Starts a failed domain again. Fails with a unique violation when another
@@ -185,12 +213,14 @@ type Querier interface {
 	// longer in the status the caller saw, so one change is recorded once.
 	SetDomainStatus(ctx context.Context, arg SetDomainStatusParams) (Domain, error)
 	SetEmailStatus(ctx context.Context, arg SetEmailStatusParams) (Email, error)
+	SetTopUpRefundProviderID(ctx context.Context, arg SetTopUpRefundProviderIDParams) error
 	SetUserNameIfEmpty(ctx context.Context, arg SetUserNameIfEmptyParams) error
 	// What became of a message after it was sent. The cost stands: it was sent.
 	SetVerificationAttemptOutcome(ctx context.Context, arg SetVerificationAttemptOutcomeParams) error
 	// Replaces a stored secret only if it is still the one that was read.
 	SetWebhookSecret(ctx context.Context, arg SetWebhookSecretParams) error
 	SumLedgerEntries(ctx context.Context) (int64, error)
+	SumTopUpRefunds(ctx context.Context, topUpID string) (int64, error)
 	// Which of these addresses the project must not email.
 	SuppressedAmong(ctx context.Context, arg SuppressedAmongParams) ([]string, error)
 	// Records use at most once a minute per key so authentication does not turn

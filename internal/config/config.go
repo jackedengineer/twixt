@@ -73,7 +73,22 @@ type Config struct {
 	// Google and GitHub are this application's registrations with each
 	// provider. A provider with no client ID is switched off.
 	Google, GitHub OAuthClient
+	// Razorpay takes payments into wallets.
+	Razorpay Razorpay
 }
+
+// Razorpay is this application's access to its payment provider.
+type Razorpay struct {
+	KeyID string
+	// KeySecret and WebhookSecret must never be logged.
+	KeySecret, WebhookSecret string
+	// APIURL replaces the provider's address, for tests on a developer's
+	// machine. Empty everywhere else.
+	APIURL string
+}
+
+// Enabled reports whether customers can add money.
+func (r Razorpay) Enabled() bool { return r.KeyID != "" }
 
 // OAuthClient is an application's registration with an identity provider.
 type OAuthClient struct {
@@ -169,6 +184,11 @@ func Load() (Config, error) {
 			errs = append(errs, fmt.Errorf("TWIXT_%s_CLIENT_ID and TWIXT_%s_CLIENT_SECRET must be set together", name, name))
 		}
 	}
+	cfg.Razorpay = Razorpay{
+		KeyID: os.Getenv("TWIXT_RAZORPAY_KEY_ID"), KeySecret: os.Getenv("TWIXT_RAZORPAY_KEY_SECRET"),
+		WebhookSecret: os.Getenv("TWIXT_RAZORPAY_WEBHOOK_SECRET"), APIURL: os.Getenv("TWIXT_RAZORPAY_API_URL"),
+	}
+	errs = append(errs, cfg.Razorpay.validate(cfg.Env)...)
 	keys := os.Getenv("TWIXT_SECRETS_KEYS")
 	if keys == "" && cfg.Env == Development {
 		// A fixed key so a developer's machine needs no setup. It is in a
@@ -186,6 +206,32 @@ func Load() (Config, error) {
 		errs = append(errs, errors.New("DATABASE_URL must not allow an unencrypted connection in production: add sslmode=require, or verify-full with the database's certificate authority"))
 	}
 	return cfg, errors.Join(errs...)
+}
+
+func (r Razorpay) validate(env Env) (errs []error) {
+	set := 0
+	for _, v := range []string{r.KeyID, r.KeySecret, r.WebhookSecret} {
+		if v != "" {
+			set++
+		}
+	}
+	if set != 0 && set != 3 {
+		errs = append(errs, errors.New("TWIXT_RAZORPAY_KEY_ID, TWIXT_RAZORPAY_KEY_SECRET and TWIXT_RAZORPAY_WEBHOOK_SECRET must be set together"))
+	}
+	// A test payment moves no money, so in production it would fill a
+	// wallet for free. A live key on a developer's machine would take
+	// real money into a database that is thrown away.
+	want := "rzp_test_"
+	if env == Production {
+		want = "rzp_live_"
+	}
+	if r.KeyID != "" && !strings.HasPrefix(r.KeyID, want) {
+		errs = append(errs, fmt.Errorf("TWIXT_RAZORPAY_KEY_ID must start with %s when TWIXT_ENV=%s", want, env))
+	}
+	if r.APIURL != "" && env != Development {
+		errs = append(errs, errors.New("TWIXT_RAZORPAY_API_URL is only allowed when TWIXT_ENV=development"))
+	}
+	return errs
 }
 
 // encrypted reports whether every connection made with url uses TLS. The
