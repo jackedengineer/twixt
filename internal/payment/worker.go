@@ -26,8 +26,10 @@ func nextTopUpCheck(n int32) time.Duration {
 	return backoff(n, 2*time.Minute, 5*time.Minute, 15*time.Minute, time.Hour, 6*time.Hour)
 }
 
+// nextRefundCheck is the same for a refund, which is first looked at the
+// moment it is made, so n starts at 1.
 func nextRefundCheck(n int32) time.Duration {
-	return backoff(n, time.Minute, 5*time.Minute, 30*time.Minute, 2*time.Hour, 6*time.Hour)
+	return backoff(n-1, time.Minute, 5*time.Minute, 30*time.Minute, 2*time.Hour, 6*time.Hour)
 }
 
 func backoff(n int32, delays ...time.Duration) time.Duration {
