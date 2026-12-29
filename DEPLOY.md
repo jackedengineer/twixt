@@ -278,6 +278,10 @@ the project and the counts behind it. Read what the project sent before
 resuming it: `resume` gives it a clean record. Raise a project's daily
 limit with `spend-limit` once you know what it sends.
 
+The people in `TWIXT_OPERATORS` can do all of this except refunds from the
+dashboard's Admin screen, and give credit there. What they change is kept in
+the `operator_actions` table, with who did it.
+
 ### Payments
 
 Razorpay takes the money customers add in the dashboard. Its account may be

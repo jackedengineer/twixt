@@ -35,8 +35,8 @@ const tones = {
 } as const;
 
 const toneOf: Record<string, keyof typeof tones> = {
-  verified: "ok", delivered: "ok", succeeded: "ok", sent: "ok", active: "ok", enabled: "ok",
-  failed: "fail", bounced: "fail", complained: "fail", blocked: "fail", undelivered: "fail",
+  verified: "ok", delivered: "ok", succeeded: "ok", sent: "ok", active: "ok", enabled: "ok", live: "ok",
+  failed: "fail", bounced: "fail", complained: "fail", blocked: "fail", undelivered: "fail", suspended: "fail",
   pending: "pending", queued: "pending",
   expired: "neutral", canceled: "off", skipped: "off", revoked: "off", disabled: "off",
 };

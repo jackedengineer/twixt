@@ -1,6 +1,7 @@
 import { Navigate, createBrowserRouter, useRouteError } from "react-router";
 import { Button } from "./components/ui";
 import { useSession } from "./lib/session";
+import { Admin } from "./routes/admin";
 import { ApiKeys } from "./routes/api-keys";
 import { EmailDetail } from "./routes/email-detail";
 import { Layout } from "./routes/layout";
@@ -56,6 +57,7 @@ export const router = createBrowserRouter([
     children: [
       { path: "/", element: <Home /> },
       { path: "/sign-in", element: <SignIn /> },
+      { path: "/admin", element: <Admin /> },
       {
         path: "/p/:projectId/:mode",
         element: <Layout />,
