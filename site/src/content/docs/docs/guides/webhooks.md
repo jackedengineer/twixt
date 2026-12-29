@@ -311,6 +311,9 @@ Three things are not available yet: replaying a delivery, rotating a secret, and
 | `balance.topped_up` | Money was added to the wallet online. Live mode only. |
 | `balance.refunded` | Money left the wallet to be returned to you. Live mode only. |
 | `balance.refund_reversed` | A refund did not go through, so its money is back in the wallet. Live mode only. |
+| `balance.credited` | Twixt added credit to the wallet. Live mode only. |
+| `project.suspended` | Live sending was stopped for the project. `data` is the balance, whose `suspension` says why. Live mode only. |
+| `project.resumed` | Live sending was switched back on. Live mode only. |
 
 With several recipients, `email.delivered`, `email.bounced` and `email.complained` are sent once for each. Match the event's `id` to an entry in `data.events` to see which recipient it is about.
 

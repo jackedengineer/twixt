@@ -183,13 +183,15 @@ as its callback URL, and put the client ID and secret in `.env` (see
 
 To rehearse live sending locally, including the money, without sending
 anything, set `TWIXT_EMAIL_PROVIDER=dev`, `TWIXT_EMAIL_PRICE=0.05` and
-`TWIXT_VERIFY_EMAIL_PRICE=0.05` in `.env`, then approve the project and
-fund its wallet:
+`TWIXT_VERIFY_EMAIL_PRICE=0.05` in `.env`, then fund the project's wallet:
 
 ```bash
-go run ./cmd/twixt admin go-live <project_id>
 go run ./cmd/twixt admin top-up <project_id> 100 first-payment
 ```
+
+A new project may send live at once, within a small daily spend limit.
+Setting `TWIXT_SIGNUP_CREDIT` and `TWIXT_SIGNUP_CREDIT_SLOTS` starts the
+first accounts to sign up with money in the wallet.
 
 Create a live key in the dashboard, add the domain you will send from
 with `POST /v1/domains` and verify it (with the `dev` provider every
@@ -226,7 +228,8 @@ rehearse checking a code.
 | [`site`](site) | The public site: landing page, guides and API reference |
 | [`internal/auth`](internal/auth) | API-key authentication |
 | [`internal/apikey`](internal/apikey) | Key format, generation and hashing |
-| [`internal/billing`](internal/billing) | The checks before a live message may spend: approval, daily limit, wallet hold |
+| [`internal/billing`](internal/billing) | The checks before a live message may spend (suspension, daily limit, wallet hold), and suspending a project |
+| [`internal/guard`](internal/guard) | The sending checks: suspends a project whose email bounces, is marked as spam, or carries codes nobody enters |
 | [`internal/domain`](internal/domain) | Sending domains: registering, verifying and releasing them |
 | [`internal/email`](internal/email) | Transactional email: send, validate, events, and the worker that delivers live email |
 | [`internal/email/ses`](internal/email/ses) | Amazon SES: sending, registering domains, and reading delivery reports from a queue |

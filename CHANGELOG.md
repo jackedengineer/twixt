@@ -7,11 +7,30 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 
 ## [Unreleased]
 
+### Changed
+
+- A project no longer needs approval to send live. It can send email and
+  emailed codes from the moment it is created, as soon as its wallet has
+  money. A new project may spend ₹5 a day; write to Twixt to have that
+  raised. `project_not_live` is no longer returned.
+- `twixt admin go-live` is replaced by `twixt admin resume`, and
+  `twixt admin spend-limit <project_id> <rupees>` sets a project's daily
+  limit.
+
 ### Added
 
-- Add money to the wallet in the dashboard, by UPI, card or net banking,
-  once a project is approved for live sending. It is credited once Razorpay
-  confirms the payment, even if you close the page.
+- Twixt suspends a project whose live email keeps reaching addresses that
+  do not exist, is marked as spam, or carries codes almost nobody enters.
+  Its live requests are refused with the new error `project_suspended`,
+  `GET /v1/balance` has a `suspension` field that says why, and the new
+  events `project.suspended` and `project.resumed` are sent to live
+  endpoints. See "Suspension" in the going-live guide.
+- Credit from Twixt, such as for a new account, appears in wallet
+  transactions with the new type `credit` and sends the new event
+  `balance.credited`.
+- Add money to the wallet in the dashboard, by UPI, card or net banking.
+  It is credited once Razorpay confirms the payment, even if you close the
+  page.
 - `twixt admin refund <top_up_id> <rupees>` returns unspent money to the way
   it was paid.
 - Wallet transactions have the types `refund` and `refund_reversal`, and
@@ -30,7 +49,7 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 - The API reference groups endpoints by resource.
 - `twixt admin suspend <project_id>` stops a project's live sending at
   once, without a deploy. Its live requests are refused with
-  `project_not_live` until it is approved again; test mode is unaffected.
+  `project_suspended` until it is resumed; test mode is unaffected.
 - A complete single-server deployment in `deploy/`: a CloudFormation
   template for the AWS side, a deploy script that migrates and then
   replaces the API one container at a time so no request is dropped,

@@ -129,6 +129,7 @@ The API and the worker read the same variables. Give both the same values.
 | `TWIXT_GOOGLE_CLIENT_ID`, `TWIXT_GOOGLE_CLIENT_SECRET` | From the Google OAuth app. Secret. |
 | `TWIXT_GITHUB_CLIENT_ID`, `TWIXT_GITHUB_CLIENT_SECRET` | From the GitHub OAuth app. Secret. |
 | `TWIXT_RAZORPAY_KEY_ID`, `TWIXT_RAZORPAY_KEY_SECRET`, `TWIXT_RAZORPAY_WEBHOOK_SECRET` | From Razorpay, in live mode. All three or none; none switches adding money off. Secret. See [Payments](#payments). |
+| `TWIXT_SIGNUP_CREDIT`, `TWIXT_SIGNUP_CREDIT_SLOTS` | Optional. The rupees each of the first accounts to sign up starts with, and how many accounts get it. Both or neither. Raising the second number later gives the credit to more new accounts, never to existing ones. |
 | `TWIXT_EMAIL_PROVIDER` | `ses`, or empty for no live email |
 | `AWS_REGION` | The SES region |
 | `TWIXT_EMAIL_PRICE` | Rupees per email recipient. No default, on purpose. |
@@ -217,7 +218,7 @@ Must print `200`. Then, by hand:
    security problem.
 
 For a release that touches live sending, also send one live email to an
-address you own from an approved, funded project and watch it reach
+address you own from a funded project and watch it reach
 `delivered`.
 
 ## Rolling back
@@ -248,19 +249,33 @@ Run these from the image, with the production settings.
 
 | Task | Command |
 |---|---|
-| Approve a project for live sending | `twixt admin go-live <project_id>` |
 | Stop a project's live sending | `twixt admin suspend <project_id>` |
+| Switch a suspended project's live sending back on | `twixt admin resume <project_id>` |
+| Set what a project may spend on live messages in a day | `twixt admin spend-limit <project_id> <rupees>` |
 | Add money to a wallet | `twixt admin top-up <project_id> <rupees> <reference>` |
 | Return money paid online | `twixt admin refund <top_up_id> <rupees>` |
 
-All but `refund` are safe to repeat: approving or suspending twice does nothing, and a
+All but `refund` are safe to repeat: suspending or resuming twice does nothing, and a
 top-up with a reference already used is not applied again. Use the payment's own
 reference so that a wallet credit can be traced to the money received.
 
-A suspended project's live requests are refused with `project_not_live`,
+A suspended project's live requests are refused with `project_suspended`,
 at once and with no deploy. Its test mode, its wallet and its data are
-untouched, and email it had already queued is still sent. `go-live`
+untouched, and email it had already queued is still sent. `resume`
 restores it.
+
+### Projects that send badly
+
+Nobody reviews a project before it sends live. Instead a new project may
+spend five rupees a day, and the worker checks every project's recent live
+sending twice a minute and suspends one whose email keeps bouncing, is
+marked as spam, or carries codes almost nobody enters. The limits are
+`DefaultRules` in [`internal/guard`](internal/guard/guard.go).
+
+Each suspension logs an error with the message `sending needs attention`,
+the project and the counts behind it. Read what the project sent before
+resuming it: `resume` gives it a clean record. Raise a project's daily
+limit with `spend-limit` once you know what it sends.
 
 ### Payments
 
