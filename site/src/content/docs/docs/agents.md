@@ -56,7 +56,7 @@ SMS and WhatsApp work in test mode only for now. Tell me this before suggesting 
 5. **Follow `suggestion`.** Every error says what to do next. Branch on `code`; do not match on `message`.
 6. **Use idempotency keys.** Use one key for each operation, reused only for retries. An error does not use up the key, so after fixing the cause retry with the same one. See [Idempotency](/docs/reference/limits/#idempotency).
 7. **Verify webhook signatures** against the raw body, before parsing it. Copy a function from [Webhooks](/docs/guides/webhooks/#verify-the-signature).
-8. **Do not promise live SMS or WhatsApp.** They do not exist yet. Going live also needs a person at Twixt to approve the project and fund the wallet. See [Going live](/docs/guides/going-live/).
+8. **Do not promise live SMS or WhatsApp.** They do not exist yet. A project can send live email and emailed codes as soon as its wallet has money, within a small daily spend limit. Read `GET /v1/balance` before promising live sending: `live` must be `true` and `available` above zero. See [Going live](/docs/guides/going-live/).
 
 ## Test values
 

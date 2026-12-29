@@ -16,7 +16,7 @@ The key decides the mode. The endpoints, fields and base URL are the same.
 | Verification channels | SMS, WhatsApp and email | Email only, for now |
 | Codes | Fixed, see below | Random, never returned by the API |
 | Sending an email from | Any address | A verified domain |
-| Needs approval | No | [Yes](/docs/guides/going-live/) |
+| Needs money in the wallet | No | [Yes](/docs/guides/going-live/) |
 
 Verifications, emails, domains, suppressions, webhook endpoints, events and idempotency keys are separate in each mode. A live key cannot read what a test key created. The wallet is one for the whole project, and test mode never touches it.
 
