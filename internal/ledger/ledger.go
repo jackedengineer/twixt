@@ -55,6 +55,9 @@ const (
 	// when the payment provider refuses.
 	kindRefund         = "refund"
 	kindRefundReversal = "refund_reversal"
+	// A credit is money Twixt gives. It is kept apart from a top-up, which
+	// a customer paid for and can have refunded.
+	kindCredit = "credit"
 
 	pgUniqueViolation = "23505"
 	pgCheckViolation  = "23514"
@@ -97,6 +100,16 @@ func TopUp(ctx context.Context, tx pgx.Tx, projectID string, amountMicros int64,
 		return ErrInvalidAmount
 	}
 	return post(ctx, tx, projectID, kindTopUp, reference, func(a accounts) []entry {
+		return []entry{{a.wallet, amountMicros}, {platformFunding, -amountMicros}}
+	})
+}
+
+// Credit adds money Twixt is giving to the wallet. The reference says why.
+func Credit(ctx context.Context, tx pgx.Tx, projectID string, amountMicros int64, reference string) error {
+	if amountMicros <= 0 {
+		return ErrInvalidAmount
+	}
+	return post(ctx, tx, projectID, kindCredit, reference, func(a accounts) []entry {
 		return []entry{{a.wallet, amountMicros}, {platformFunding, -amountMicros}}
 	})
 }

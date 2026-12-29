@@ -15,7 +15,7 @@ import (
 
 // Hold checks that the project may send a live message costing cost, and
 // reserves that amount from its wallet under reference. It returns
-// fault.ErrProjectNotLive, fault.ErrSpendCapReached or
+// fault.ErrProjectSuspended, fault.ErrSpendCapReached or
 // fault.ErrInsufficientBalance when it may not.
 //
 // Everything happens in tx, so a request that fails afterwards leaves no
@@ -29,8 +29,8 @@ func Hold(ctx context.Context, tx pgx.Tx, projectID string, cost int64, referenc
 	if err != nil {
 		return fmt.Errorf("billing: lock project: %w", err)
 	}
-	if proj.LiveEnabledAt == nil {
-		return fault.ErrProjectNotLive
+	if proj.SuspendedAt != nil {
+		return fault.ErrProjectSuspended
 	}
 	spent, err := q.LiveSpendToday(ctx, projectID)
 	if err != nil {

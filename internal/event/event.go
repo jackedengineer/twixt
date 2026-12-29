@@ -40,6 +40,10 @@ const (
 	BalanceToppedUp       = "balance.topped_up"
 	BalanceRefunded       = "balance.refunded"
 	BalanceRefundReversed = "balance.refund_reversed"
+	BalanceCredited       = "balance.credited"
+
+	ProjectSuspended = "project.suspended"
+	ProjectResumed   = "project.resumed"
 )
 
 // Types lists every event type a webhook endpoint can subscribe to.
@@ -49,7 +53,8 @@ var Types = []string{
 	VerificationBounced, VerificationComplained,
 	EmailSent, EmailDelivered, EmailBounced, EmailComplained, EmailFailed,
 	DomainVerified, DomainFailed,
-	BalanceToppedUp, BalanceRefunded, BalanceRefundReversed,
+	BalanceToppedUp, BalanceRefunded, BalanceRefundReversed, BalanceCredited,
+	ProjectSuspended, ProjectResumed,
 }
 
 // New describes an event to record.

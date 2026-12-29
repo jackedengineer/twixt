@@ -75,6 +75,10 @@ type Config struct {
 	Google, GitHub OAuthClient
 	// Razorpay takes payments into wallets.
 	Razorpay Razorpay
+	// SignupCreditMicros is put in the wallet of each of the first
+	// SignupCreditSlots accounts to sign up. Zero gives nothing.
+	SignupCreditMicros int64
+	SignupCreditSlots  int
 }
 
 // Razorpay is this application's access to its payment provider.
@@ -127,6 +131,14 @@ func Load() (Config, error) {
 			errs = append(errs, errors.New("TWIXT_TRUSTED_PROXIES must be the number of your own reverse proxies in front of the API, such as 1 behind a load balancer"))
 		}
 		cfg.TrustedProxies = n
+	}
+	if credit, slots := os.Getenv("TWIXT_SIGNUP_CREDIT"), os.Getenv("TWIXT_SIGNUP_CREDIT_SLOTS"); credit != "" || slots != "" {
+		micros, merr := money.ParseRupees(credit)
+		n, nerr := strconv.Atoi(slots)
+		if merr != nil || nerr != nil || micros <= 0 || n <= 0 || n > 10000 {
+			errs = append(errs, errors.New(`TWIXT_SIGNUP_CREDIT and TWIXT_SIGNUP_CREDIT_SLOTS go together: the rupees each new account's wallet starts with, such as "50", and how many accounts get it, such as "10". Leave both empty to give nothing`))
+		}
+		cfg.SignupCreditMicros, cfg.SignupCreditSlots = micros, n
 	}
 	cfg.EmailProvider = os.Getenv("TWIXT_EMAIL_PROVIDER")
 	cfg.SESConfigurationSet = os.Getenv("TWIXT_SES_CONFIGURATION_SET")

@@ -268,7 +268,7 @@ func TestDevSignInIsOffUnlessEnabled(t *testing.T) {
 	q := store.New(c.pool)
 	srv := httptest.NewServer(api.NewRouter(api.Deps{
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), DB: c.pool, Keys: q, Idem: q,
-		Sessions: session.New(c.pool), Queries: q, Dashboard: api.DashboardOptions{Origin: dashboardOrigin},
+		Sessions: session.New(c.pool, session.Options{}), Queries: q, Dashboard: api.DashboardOptions{Origin: dashboardOrigin},
 	}))
 	defer srv.Close()
 	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/dashboard/session/dev", strings.NewReader(`{}`))

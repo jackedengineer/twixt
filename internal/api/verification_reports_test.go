@@ -303,7 +303,6 @@ func TestACodeStillWaitingWhenItsAddressIsSuppressedIsNotSent(t *testing.T) {
 func TestOneProjectsSuppressionDoesNotStopAnothersCodes(t *testing.T) {
 	a := liveClient(t, 1)
 	b := a.another(apikey.Live)
-	b.exec("UPDATE projects SET live_enabled_at = now() WHERE id = $1", b.proj.id)
 	b.topUp(ledger.MicrosPerRupee)
 	addr := someone()
 	verA, attA, _ := a.sentCode(addr)

@@ -19,7 +19,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/jackedengineer/twixt/internal/billing"
+	"github.com/jackedengineer/twixt/internal/event"
 	"github.com/jackedengineer/twixt/internal/id"
+	"github.com/jackedengineer/twixt/internal/ledger"
 	"github.com/jackedengineer/twixt/internal/project"
 	"github.com/jackedengineer/twixt/internal/store"
 )
@@ -46,11 +49,26 @@ type Session struct {
 	ExpiresAt time.Time
 }
 
+// Options configure a Service.
+type Options struct {
+	// SignupCreditMicros is put in the wallet of the first project of each
+	// of the first SignupCreditSlots accounts to sign up. Zero of either
+	// gives nothing.
+	SignupCreditMicros int64
+	SignupCreditSlots  int
+}
+
+// signupCredit is the ledger reference of the credit. A project has one.
+const signupCredit = "signup_credit"
+
 // Service manages users and their sessions.
-type Service struct{ pool *pgxpool.Pool }
+type Service struct {
+	pool *pgxpool.Pool
+	opts Options
+}
 
 // New returns a Service backed by pool.
-func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
+func New(pool *pgxpool.Pool, opts Options) *Service { return &Service{pool: pool, opts: opts} }
 
 // SignIn starts a session for the user with this email, creating the user,
 // and a first organization and project, if they are new. It returns the
@@ -135,8 +153,12 @@ func (s *Service) signIn(ctx context.Context, provider, subject, email, name str
 		if err := q.AddOrganizationMember(ctx, store.AddOrganizationMemberParams{OrganizationID: org.ID, UserID: user.ID}); err != nil {
 			return "", Session{}, fmt.Errorf("session: add member: %w", err)
 		}
-		if _, err := q.CreateProject(ctx, store.CreateProjectParams{ID: id.New("proj"), OrganizationID: org.ID, Name: project.DefaultName}); err != nil {
+		proj, err := q.CreateProject(ctx, store.CreateProjectParams{ID: id.New("proj"), OrganizationID: org.ID, Name: project.DefaultName})
+		if err != nil {
 			return "", Session{}, fmt.Errorf("session: create project: %w", err)
+		}
+		if err := s.creditSignup(ctx, tx, user.ID, proj.ID); err != nil {
+			return "", Session{}, err
 		}
 	}
 	sess = Session{ID: id.New("ses"), UserID: user.ID, Email: user.Email, Name: user.Name, ExpiresAt: time.Now().Add(Lifetime)}
@@ -144,6 +166,32 @@ func (s *Service) signIn(ctx context.Context, provider, subject, email, name str
 		return "", Session{}, fmt.Errorf("session: create: %w", err)
 	}
 	return token, sess, tx.Commit(ctx)
+}
+
+// creditSignup gives a new account's first project the sign-up credit,
+// while there are any left. It is part of the sign-up's transaction: the
+// account and its credit exist together or not at all.
+func (s *Service) creditSignup(ctx context.Context, tx pgx.Tx, userID, projectID string) error {
+	if s.opts.SignupCreditMicros <= 0 || s.opts.SignupCreditSlots <= 0 {
+		return nil
+	}
+	q := store.New(tx)
+	if err := q.LockSignupCredits(ctx); err != nil {
+		return fmt.Errorf("session: lock sign-up credits: %w", err)
+	}
+	_, err := q.ClaimSignupCredit(ctx, store.ClaimSignupCreditParams{
+		ProjectID: projectID, UserID: userID, AmountMicros: s.opts.SignupCreditMicros, Slots: int64(s.opts.SignupCreditSlots),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil // all given
+	}
+	if err != nil {
+		return fmt.Errorf("session: claim sign-up credit: %w", err)
+	}
+	if err := ledger.Credit(ctx, tx, projectID, s.opts.SignupCreditMicros, signupCredit); err != nil {
+		return fmt.Errorf("session: credit wallet: %w", err)
+	}
+	return billing.Announce(ctx, q, projectID, event.BalanceCredited, "credit", signupCredit)
 }
 
 // Lookup returns the session a cookie token belongs to.

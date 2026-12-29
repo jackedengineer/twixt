@@ -83,7 +83,7 @@ func (q *Queries) DeleteSessionByHash(ctx context.Context, tokenHash []byte) err
 }
 
 const getProjectForUser = `-- name: GetProjectForUser :one
-SELECT p.id, p.organization_id, p.name, p.created_at, p.allowed_countries, p.live_enabled_at, p.daily_spend_cap_micros FROM projects p
+SELECT p.id, p.organization_id, p.name, p.created_at, p.allowed_countries, p.live_enabled_at, p.daily_spend_cap_micros, p.suspended_at, p.suspended_reason FROM projects p
 JOIN organization_members m ON m.organization_id = p.organization_id
 WHERE p.id = $1 AND m.user_id = $2
 `
@@ -106,6 +106,8 @@ func (q *Queries) GetProjectForUser(ctx context.Context, arg GetProjectForUserPa
 		&i.AllowedCountries,
 		&i.LiveEnabledAt,
 		&i.DailySpendCapMicros,
+		&i.SuspendedAt,
+		&i.SuspendedReason,
 	)
 	return i, err
 }
@@ -162,7 +164,7 @@ func (q *Queries) GetUserByIdentity(ctx context.Context, arg GetUserByIdentityPa
 }
 
 const listProjectsForUser = `-- name: ListProjectsForUser :many
-SELECT p.id, p.organization_id, p.name, p.created_at, p.allowed_countries, p.live_enabled_at, p.daily_spend_cap_micros FROM projects p
+SELECT p.id, p.organization_id, p.name, p.created_at, p.allowed_countries, p.live_enabled_at, p.daily_spend_cap_micros, p.suspended_at, p.suspended_reason FROM projects p
 JOIN organization_members m ON m.organization_id = p.organization_id
 WHERE m.user_id = $1
 ORDER BY p.created_at, p.id
@@ -185,6 +187,8 @@ func (q *Queries) ListProjectsForUser(ctx context.Context, userID string) ([]Pro
 			&i.AllowedCountries,
 			&i.LiveEnabledAt,
 			&i.DailySpendCapMicros,
+			&i.SuspendedAt,
+			&i.SuspendedReason,
 		); err != nil {
 			return nil, err
 		}
@@ -200,7 +204,7 @@ const renameProjectForUser = `-- name: RenameProjectForUser :one
 UPDATE projects p SET name = $1
 FROM organization_members m
 WHERE p.id = $2 AND m.organization_id = p.organization_id AND m.user_id = $3
-RETURNING p.id, p.organization_id, p.name, p.created_at, p.allowed_countries, p.live_enabled_at, p.daily_spend_cap_micros
+RETURNING p.id, p.organization_id, p.name, p.created_at, p.allowed_countries, p.live_enabled_at, p.daily_spend_cap_micros, p.suspended_at, p.suspended_reason
 `
 
 type RenameProjectForUserParams struct {
@@ -221,6 +225,8 @@ func (q *Queries) RenameProjectForUser(ctx context.Context, arg RenameProjectFor
 		&i.AllowedCountries,
 		&i.LiveEnabledAt,
 		&i.DailySpendCapMicros,
+		&i.SuspendedAt,
+		&i.SuspendedReason,
 	)
 	return i, err
 }

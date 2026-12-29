@@ -29,6 +29,7 @@ var all = []string{
 	"TWIXT_TRUSTED_PROXIES", "TWIXT_EMAIL_PROVIDER", "TWIXT_EMAIL_PRICE", "TWIXT_VERIFY_EMAIL_PRICE",
 	"TWIXT_VERIFY_FROM", "TWIXT_CODE_SECRET", "TWIXT_SES_CONFIGURATION_SET", "TWIXT_SES_EVENTS_QUEUE_URL",
 	"TWIXT_SECRETS_KEYS", "TWIXT_RAZORPAY_KEY_ID", "TWIXT_RAZORPAY_KEY_SECRET", "TWIXT_RAZORPAY_WEBHOOK_SECRET", "TWIXT_RAZORPAY_API_URL",
+	"TWIXT_SIGNUP_CREDIT", "TWIXT_SIGNUP_CREDIT_SLOTS",
 }
 
 func load(t *testing.T, base map[string]string, change map[string]string) (Config, error) {
@@ -150,5 +151,27 @@ func TestPaymentKeysMustMatchTheEnvironment(t *testing.T) {
 				t.Fatalf("err = %v, want it to mention %q", err, tc.want)
 			}
 		})
+	}
+}
+
+func TestSignupCreditNeedsAnAmountAndACount(t *testing.T) {
+	cfg, err := load(t, production, nil)
+	if err != nil || cfg.SignupCreditMicros != 0 || cfg.SignupCreditSlots != 0 {
+		t.Fatalf("with neither set: %d for %d, err = %v", cfg.SignupCreditMicros, cfg.SignupCreditSlots, err)
+	}
+	cfg, err = load(t, production, map[string]string{"TWIXT_SIGNUP_CREDIT": "50", "TWIXT_SIGNUP_CREDIT_SLOTS": "10"})
+	if err != nil || cfg.SignupCreditMicros != 50_000_000 || cfg.SignupCreditSlots != 10 {
+		t.Fatalf("with both set: %d for %d, err = %v", cfg.SignupCreditMicros, cfg.SignupCreditSlots, err)
+	}
+	for _, bad := range []map[string]string{
+		{"TWIXT_SIGNUP_CREDIT": "50"},
+		{"TWIXT_SIGNUP_CREDIT_SLOTS": "10"},
+		{"TWIXT_SIGNUP_CREDIT": "0", "TWIXT_SIGNUP_CREDIT_SLOTS": "10"},
+		{"TWIXT_SIGNUP_CREDIT": "50", "TWIXT_SIGNUP_CREDIT_SLOTS": "-1"},
+		{"TWIXT_SIGNUP_CREDIT": "fifty", "TWIXT_SIGNUP_CREDIT_SLOTS": "10"},
+	} {
+		if _, err := load(t, production, bad); err == nil || !strings.Contains(err.Error(), "TWIXT_SIGNUP_CREDIT") {
+			t.Errorf("%v: err = %v", bad, err)
+		}
 	}
 }

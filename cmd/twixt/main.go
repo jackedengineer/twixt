@@ -22,10 +22,12 @@ import (
 	"github.com/jackedengineer/twixt/db"
 	"github.com/jackedengineer/twixt/internal/api"
 	"github.com/jackedengineer/twixt/internal/apikey"
+	"github.com/jackedengineer/twixt/internal/billing"
 	"github.com/jackedengineer/twixt/internal/config"
 	"github.com/jackedengineer/twixt/internal/domain"
 	"github.com/jackedengineer/twixt/internal/email"
 	"github.com/jackedengineer/twixt/internal/email/ses"
+	"github.com/jackedengineer/twixt/internal/guard"
 	"github.com/jackedengineer/twixt/internal/id"
 	"github.com/jackedengineer/twixt/internal/ledger"
 	"github.com/jackedengineer/twixt/internal/money"
@@ -89,13 +91,13 @@ const usage = `usage: twixt <command>
   migrate                                  apply database migrations
   seed                                     create a development project
   version                                  print this build's version
-  admin go-live <project_id>               approve a project for live sending
   admin suspend <project_id>               stop a project's live sending
+  admin resume <project_id>                switch a suspended project's live sending back on
+  admin spend-limit <project_id> <rupees>  set what a project may spend on live messages in a day
   admin top-up <project_id> <rupees> <ref> add money to a project's wallet
   admin refund <top_up_id> <rupees>        return money paid online to the customer`
 
-// admin runs an operator action. These stand in for the go-live review and
-// for payments until those exist; each is safe to repeat.
+// admin runs an operator action. Each but refund is safe to repeat.
 func admin(ctx context.Context, log *slog.Logger, cfg config.Config, args []string) error {
 	pool, err := db.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -104,25 +106,39 @@ func admin(ctx context.Context, log *slog.Logger, cfg config.Config, args []stri
 	defer pool.Close()
 
 	switch {
-	case len(args) == 2 && args[0] == "go-live":
-		n, err := store.New(pool).EnableProjectLive(ctx, args[1])
+	case len(args) == 2 && (args[0] == "suspend" || args[0] == "resume"):
+		// Fails for a project that does not exist, so a mistyped id is not
+		// mistaken for one that was already in that state.
+		if _, err := store.New(pool).GetProjectSending(ctx, args[1]); err != nil {
+			return fmt.Errorf("no project %q", args[1])
+		}
+		if args[0] == "suspend" {
+			did, err := billing.Suspend(ctx, pool, args[1], billing.SuspendedManual)
+			if err != nil {
+				return err
+			}
+			log.Info("project suspended from live sending", "project_id", args[1], "changed", did)
+			return nil
+		}
+		did, err := billing.Resume(ctx, pool, args[1])
 		if err != nil {
 			return err
 		}
-		if n == 0 {
-			return fmt.Errorf("no project %q", args[1])
-		}
-		log.Info("project approved for live sending", "project_id", args[1])
+		log.Info("project's live sending resumed", "project_id", args[1], "changed", did)
 		return nil
-	case len(args) == 2 && args[0] == "suspend":
-		n, err := store.New(pool).DisableProjectLive(ctx, args[1])
+	case len(args) == 3 && args[0] == "spend-limit":
+		micros, err := money.ParseRupees(args[2])
+		if err != nil {
+			return err
+		}
+		n, err := store.New(pool).SetProjectSpendCap(ctx, store.SetProjectSpendCapParams{ID: args[1], CapMicros: micros})
 		if err != nil {
 			return err
 		}
 		if n == 0 {
 			return fmt.Errorf("no project %q", args[1])
 		}
-		log.Info("project suspended from live sending", "project_id", args[1])
+		log.Info("daily spend limit set", "project_id", args[1], "amount", money.FromMicros(micros).Amount)
 		return nil
 	case len(args) == 3 && args[0] == "refund":
 		if !cfg.Razorpay.Enabled() {
@@ -268,7 +284,7 @@ func newHandler(log *slog.Logger, pool *pgxpool.Pool, cfg config.Config, domains
 		Email:    email.New(pool, email.Options{Live: cfg.EmailProvider != "", PriceMicros: cfg.EmailPriceMicros}),
 		Domains:  domains,
 		Webhooks: webhook.New(pool, webhook.Options{AllowPrivateTargets: cfg.AllowPrivateWebhookTargets, Secrets: cfg.Secrets}),
-		Sessions: session.New(pool), Queries: q,
+		Sessions: session.New(pool, session.Options{SignupCreditMicros: cfg.SignupCreditMicros, SignupCreditSlots: cfg.SignupCreditSlots}), Queries: q,
 		Payments: paymentService(pool, cfg, log), PaymentWebhookSecret: cfg.Razorpay.WebhookSecret,
 		Dashboard: api.DashboardOptions{
 			Origin: cfg.DashboardOrigin, PublicURL: cfg.PublicURL, Providers: providers,
@@ -313,7 +329,12 @@ func work(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		_, err := domains.CheckDue(ctx)
 		return err
 	}
-	jobs := []func(context.Context) error{expire, checkDomains}
+	sending := guard.New(pool, log, guard.DefaultRules)
+	checkSending := func(ctx context.Context) error {
+		_, err := sending.RunOnce(ctx)
+		return err
+	}
+	jobs := []func(context.Context) error{expire, checkDomains, checkSending}
 	sender, err := emailSender(ctx, cfg)
 	if err != nil {
 		return err

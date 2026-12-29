@@ -164,7 +164,6 @@ func (g *gateway) set(change func()) {
 func payer(t *testing.T, c *client) *browser {
 	t.Helper()
 	b := signIn(t, c)
-	b.sql("UPDATE projects SET live_enabled_at = now() WHERE id = $1", b.project)
 	return b
 }
 
@@ -383,8 +382,8 @@ func TestStartingATopUpIsRefusedClearly(t *testing.T) {
 	}
 	b.do(http.MethodPost, path, obj{"amount": "100"}).want(t, http.StatusTooManyRequests, "error.code", "top_up_limit_reached")
 
-	b.sql("UPDATE projects SET live_enabled_at = NULL WHERE id = $1", b.project)
-	b.do(http.MethodPost, path, obj{"amount": "100"}).want(t, http.StatusForbidden, "error.code", "project_not_live")
+	b.sql("UPDATE projects SET suspended_at = now(), suspended_reason = 'payment' WHERE id = $1", b.project)
+	b.do(http.MethodPost, path, obj{"amount": "100"}).want(t, http.StatusForbidden, "error.code", "project_suspended")
 
 	payments = nil
 	off := payer(t, newClient(t))
@@ -472,7 +471,6 @@ func TestARefundLeavesTheWalletAtOnce(t *testing.T) {
 	if err := b.refund(topUp, 301); !errors.Is(err, payment.ErrAmount) {
 		t.Fatalf("over-refund: %v", err)
 	}
-	b.sql("UPDATE projects SET live_enabled_at = now() WHERE id = $1", b.project)
 	other, _ := b.paidTopUp(g, "100")
 	if err := b.refund(topUp, 300); err != nil {
 		t.Fatal(err)

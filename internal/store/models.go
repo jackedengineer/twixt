@@ -141,6 +141,8 @@ type Project struct {
 	AllowedCountries    []string
 	LiveEnabledAt       *time.Time
 	DailySpendCapMicros int64
+	SuspendedAt         *time.Time
+	SuspendedReason     *string
 }
 
 type Session struct {
@@ -149,6 +151,14 @@ type Session struct {
 	UserID    string
 	CreatedAt time.Time
 	ExpiresAt time.Time
+}
+
+type SignupCredit struct {
+	Slot         int32
+	ProjectID    string
+	UserID       string
+	AmountMicros int64
+	CreatedAt    time.Time
 }
 
 type Suppression struct {

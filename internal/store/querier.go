@@ -38,6 +38,9 @@ type Querier interface {
 	// expired, or an identical request was abandoned mid-flight (its process
 	// died; handlers are transactional, so nothing was applied).
 	ClaimIdempotencyKey(ctx context.Context, arg ClaimIdempotencyKeyParams) (time.Time, error)
+	// Takes the next credit if fewer than @slots have been given. No row means
+	// they are gone. Call LockSignupCredits first.
+	ClaimSignupCredit(ctx context.Context, arg ClaimSignupCreditParams) (int32, error)
 	// SKIP LOCKED lets several workers dispatch at once without blocking or
 	// double-handling.
 	ClaimUndispatchedEvents(ctx context.Context, limit int32) ([]Event, error)
@@ -93,11 +96,7 @@ type Querier interface {
 	DeleteSessionByHash(ctx context.Context, tokenHash []byte) error
 	DeleteSuppression(ctx context.Context, arg DeleteSuppressionParams) (int64, error)
 	DeleteWebhookEndpoint(ctx context.Context, arg DeleteWebhookEndpointParams) (int64, error)
-	// Suspends live sending. Work already queued is still sent: its cost was
-	// held when it was accepted.
-	DisableProjectLive(ctx context.Context, id string) (int64, error)
 	DisableWebhookEndpoint(ctx context.Context, arg DisableWebhookEndpointParams) error
-	EnableProjectLive(ctx context.Context, id string) (int64, error)
 	EndVerification(ctx context.Context, arg EndVerificationParams) (Verification, error)
 	EnsureProjectLedgerAccounts(ctx context.Context, arg EnsureProjectLedgerAccountsParams) error
 	// The worker's sweep across every tenant, so a verification nobody looks at
@@ -154,7 +153,7 @@ type Querier interface {
 	ListSuppressions(ctx context.Context, arg ListSuppressionsParams) ([]Suppression, error)
 	ListVerificationAttempts(ctx context.Context, verificationIds []string) ([]VerificationAttempt, error)
 	ListVerifications(ctx context.Context, arg ListVerificationsParams) ([]Verification, error)
-	// Money in (top-ups) and money out (settled charges, refunds), newest first. Holds
+	// Money in (top-ups, credits) and money out (settled charges, refunds), newest first. Holds
 	// and their release are not activity: nothing has left the wallet for good.
 	ListWalletActivity(ctx context.Context, arg ListWalletActivityParams) ([]ListWalletActivityRow, error)
 	ListWebhookDeliveriesForEvents(ctx context.Context, eventIds []string) ([]WebhookDelivery, error)
@@ -163,6 +162,11 @@ type Querier interface {
 	// existed, or sealed with a key that is being rotated out. Every tenant's,
 	// because this is maintenance by the worker, not a customer's request.
 	ListWebhookSecretsToSeal(ctx context.Context, currentPrefix string) ([]ListWebhookSecretsToSealRow, error)
+	// What each project that may send live has to show for its recent live
+	// messages. Deliveries are counted from the later of @since and the moment
+	// its live sending was last switched on; codes, which need time to be
+	// used, between @codes_since and @codes_before.
+	LiveSendingRecords(ctx context.Context, arg LiveSendingRecordsParams) ([]LiveSendingRecordsRow, error)
 	// What the project has spent or is holding for live messages since
 	// midnight India time. Failed emails and unsent verification messages cost
 	// nothing.
@@ -174,6 +178,8 @@ type Querier interface {
 	// Locks the project row so two live sends cannot both pass the daily spend
 	// check with the same remaining allowance.
 	LockProjectForSending(ctx context.Context, id string) (LockProjectForSendingRow, error)
+	// Makes sign-ups take turns at the remaining credits.
+	LockSignupCredits(ctx context.Context) error
 	LockTopUp(ctx context.Context, id string) (TopUp, error)
 	LockTopUpRefund(ctx context.Context, id string) (TopUpRefund, error)
 	LockVerificationForWorker(ctx context.Context, id string) (Verification, error)
@@ -205,6 +211,8 @@ type Querier interface {
 	// Starts a failed domain again. Fails with a unique violation when another
 	// project has claimed the name since.
 	RestartDomain(ctx context.Context, id string) (Domain, error)
+	// Switches live sending back on, and starts the project's record afresh.
+	ResumeProject(ctx context.Context, id string) (int64, error)
 	RevokeAPIKey(ctx context.Context, arg RevokeAPIKeyParams) (int64, error)
 	// Revoking twice keeps the first revocation time.
 	RevokeProjectAPIKey(ctx context.Context, arg RevokeProjectAPIKeyParams) (RevokeProjectAPIKeyRow, error)
@@ -213,6 +221,7 @@ type Querier interface {
 	// longer in the status the caller saw, so one change is recorded once.
 	SetDomainStatus(ctx context.Context, arg SetDomainStatusParams) (Domain, error)
 	SetEmailStatus(ctx context.Context, arg SetEmailStatusParams) (Email, error)
+	SetProjectSpendCap(ctx context.Context, arg SetProjectSpendCapParams) (int64, error)
 	SetTopUpRefundProviderID(ctx context.Context, arg SetTopUpRefundProviderIDParams) error
 	SetUserNameIfEmpty(ctx context.Context, arg SetUserNameIfEmptyParams) error
 	// What became of a message after it was sent. The cost stands: it was sent.
@@ -223,6 +232,9 @@ type Querier interface {
 	SumTopUpRefunds(ctx context.Context, topUpID string) (int64, error)
 	// Which of these addresses the project must not email.
 	SuppressedAmong(ctx context.Context, arg SuppressedAmongParams) ([]string, error)
+	// Stops live sending. Work already queued is still sent: its cost was held
+	// when it was accepted. A project already suspended keeps its first reason.
+	SuspendProject(ctx context.Context, arg SuspendProjectParams) (int64, error)
 	// Records use at most once a minute per key so authentication does not turn
 	// every request into a write.
 	TouchAPIKey(ctx context.Context, id string) error

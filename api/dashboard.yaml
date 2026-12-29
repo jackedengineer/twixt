@@ -267,7 +267,7 @@ paths:
         wallet until the provider confirms the payment to Twixt; what the
         browser reports is never enough.
 
-        The project must be approved for live sending. The wallet belongs to
+        A project whose live sending is suspended cannot add money. The wallet belongs to
         the whole project, so the mode in the path makes no difference.
       requestBody:
         required: true
@@ -297,7 +297,7 @@ paths:
         "400":
           description: The amount cannot be used (`parameter_invalid`).
         "403":
-          description: The project is not approved (`project_not_live`), or payments are switched off (`top_ups_unavailable`).
+          description: The project's live sending is suspended (`project_suspended`), or payments are switched off (`top_ups_unavailable`).
         "429":
           description: Too many payments were started and not finished in the last hour (`top_up_limit_reached`).
         "502":

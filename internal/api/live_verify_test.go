@@ -51,10 +51,8 @@ func codeIn(t *testing.T, m email.Message) string {
 	return code
 }
 
-func TestALiveVerificationNeedsApprovalAndMoney(t *testing.T) {
+func TestALiveVerificationNeedsMoney(t *testing.T) {
 	c := newClient(t).another(apikey.Live)
-	c.create(emailTo(someone())).want(t, http.StatusForbidden, "error.code", "project_not_live")
-	c.exec("UPDATE projects SET live_enabled_at = now() WHERE id = $1", c.proj.id)
 	c.create(emailTo(someone())).want(t, http.StatusPaymentRequired, "error.code", "insufficient_balance")
 	if n := len(c.do(http.MethodGet, "/v1/verifications", nil).body["data"].([]any)); n != 0 {
 		t.Fatalf("%d verifications were stored from refused requests", n)
@@ -247,7 +245,6 @@ func TestTheDailySpendLimitCoversVerificationsAndEmailTogether(t *testing.T) {
 func TestOneProjectsCodeDoesNotOpenAnothersVerification(t *testing.T) {
 	a := liveClient(t, 1)
 	b := a.another(apikey.Live)
-	b.exec("UPDATE projects SET live_enabled_at = now() WHERE id = $1", b.proj.id)
 	b.topUp(ledger.MicrosPerRupee)
 	addr := someone()
 	ra, rb := a.create(emailTo(addr)), b.create(emailTo(addr))

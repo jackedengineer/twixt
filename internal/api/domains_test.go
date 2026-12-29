@@ -255,7 +255,6 @@ func TestTheWorkerVerifiesDomainsWithoutBeingAsked(t *testing.T) {
 
 func TestLiveEmailNeedsAVerifiedDomain(t *testing.T) {
 	c := newClient(t).another(apikey.Live)
-	c.exec("UPDATE projects SET live_enabled_at = now() WHERE id = $1", c.proj.id)
 	c.topUp(1_000_000)
 	name := uniqueDomain()
 	from := func(addr string) obj { return welcome(obj{"from": addr}) }
@@ -274,7 +273,6 @@ func TestLiveEmailNeedsAVerifiedDomain(t *testing.T) {
 
 	// Another project's verified domain is no use.
 	other := c.another(apikey.Live)
-	other.exec("UPDATE projects SET live_enabled_at = now() WHERE id = $1", other.proj.id)
 	other.topUp(1_000_000)
 	other.send(from("login@"+name)).want(t, http.StatusBadRequest, "error.code", "domain_not_verified")
 
