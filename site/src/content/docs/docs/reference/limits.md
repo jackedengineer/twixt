@@ -158,6 +158,8 @@ An ID is a prefix that names the kind of object, an underscore, and random lette
 | `whe_` | Webhook endpoint |
 | `whd_` | Webhook delivery |
 | `ltxn_` | Wallet transaction |
+| `tup_` | Money added to the wallet online |
+| `rfd_` | Refund of money added online |
 | `proj_` | Project |
 | `org_` | Organization |
 | `key_` | API key |

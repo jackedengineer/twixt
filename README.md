@@ -141,6 +141,7 @@ The full contract is in [`api/openapi.yaml`](api/openapi.yaml).
 | ✅ | Sending domains: DNS records to publish, verified automatically; live email must come from one |
 | ✅ | Delivery, bounce and complaint reports for live email, per recipient, and for emailed codes |
 | ✅ | Suppression list: hard bounces and complaints are added automatically and refused afterwards |
+| ✅ | Adding money in the dashboard through Razorpay, credited once and only when Razorpay confirms it; refunds |
 | ✅ | Signed webhooks, retried for three days, with delivery status per event |
 | ⏳ | Webhook replay, secret rotation and failure alerts |
 | 🚧 | Dashboard: quickstart, messages with timelines, API keys, domains, suppressions, webhooks, wallet |
@@ -235,7 +236,9 @@ rehearse checking a code.
 | [`internal/ratelimit`](internal/ratelimit) | Token-bucket rate limits, held in memory |
 | [`internal/sealed`](internal/sealed) | Encryption for the few secrets that must be read back |
 | [`internal/ipaddr`](internal/ipaddr) | How an IP address is counted by limits |
-| [`internal/ledger`](internal/ledger) | Wallet money movements: top up, reserve, settle, release |
+| [`internal/ledger`](internal/ledger) | Wallet money movements: top up, reserve, settle, release, refund |
+| [`internal/payment`](internal/payment) | Adding money through the payment provider, and refunding it |
+| [`internal/razorpay`](internal/razorpay) | The few Razorpay API calls Twixt makes, and its webhook signatures |
 | [`internal/verify`](internal/verify) | Verifications: create, check, resend, cancel, limits |
 | [`internal/webhook`](internal/webhook) | Webhook endpoints, signing, delivery and retries |
 | [`internal/session`](internal/session) | Dashboard sign-in: users and browser sessions |
