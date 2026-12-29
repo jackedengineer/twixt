@@ -101,8 +101,8 @@ func (s *Service) Start(ctx context.Context, projectID, userID string, micros in
 	if err != nil {
 		return store.TopUp{}, fmt.Errorf("payment: read project: %w", err)
 	}
-	if proj.LiveEnabledAt == nil {
-		return store.TopUp{}, fault.ErrProjectNotLive
+	if proj.SuspendedAt != nil {
+		return store.TopUp{}, fault.ErrProjectSuspended
 	}
 	n, err := q.CountRecentUnpaidTopUps(ctx, projectID)
 	if err != nil {
@@ -363,7 +363,7 @@ func (s *Service) suspend(ctx context.Context, paymentID, problem, subject strin
 	if err != nil {
 		return fmt.Errorf("payment: find payment: %w", err)
 	}
-	if _, err := q.DisableProjectLive(ctx, t.ProjectID); err != nil {
+	if _, err := billing.Suspend(ctx, s.pool, t.ProjectID, billing.SuspendedPayment); err != nil {
 		return fmt.Errorf("payment: suspend project: %w", err)
 	}
 	s.log.ErrorContext(ctx, attention, "problem", problem+"; live sending is suspended", "project_id", t.ProjectID, "top_up_id", t.ID, "payment_id", paymentID, "subject", subject)

@@ -132,7 +132,7 @@ func (q *Queries) GetProjectLedgerAccounts(ctx context.Context, projectID *strin
 
 const getWalletActivityCursor = `-- name: GetWalletActivityCursor :one
 SELECT created_at FROM ledger_transactions
-WHERE id = $1 AND project_id = $2 AND kind IN ('top_up', 'settle', 'refund', 'refund_reversal')
+WHERE id = $1 AND project_id = $2 AND kind IN ('top_up', 'credit', 'settle', 'refund', 'refund_reversal')
 `
 
 type GetWalletActivityCursorParams struct {
@@ -185,7 +185,7 @@ const listWalletActivity = `-- name: ListWalletActivity :many
 SELECT t.id, t.kind, t.reference, t.created_at,
        (SELECT max(e.amount_micros) FROM ledger_entries e WHERE e.transaction_id = t.id)::bigint AS amount_micros
 FROM ledger_transactions t
-WHERE t.project_id = $1 AND t.kind IN ('top_up', 'settle', 'refund', 'refund_reversal')
+WHERE t.project_id = $1 AND t.kind IN ('top_up', 'credit', 'settle', 'refund', 'refund_reversal')
   AND ($2::timestamptz IS NULL
        OR (t.created_at, t.id) < ($2::timestamptz, $3::text))
 ORDER BY t.created_at DESC, t.id DESC
@@ -207,7 +207,7 @@ type ListWalletActivityRow struct {
 	AmountMicros int64
 }
 
-// Money in (top-ups) and money out (settled charges, refunds), newest first. Holds
+// Money in (top-ups, credits) and money out (settled charges, refunds), newest first. Holds
 // and their release are not activity: nothing has left the wallet for good.
 func (q *Queries) ListWalletActivity(ctx context.Context, arg ListWalletActivityParams) ([]ListWalletActivityRow, error) {
 	rows, err := q.db.Query(ctx, listWalletActivity,

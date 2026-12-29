@@ -11,15 +11,82 @@ RETURNING *;
 -- name: LockProjectForSending :one
 -- Locks the project row so two live sends cannot both pass the daily spend
 -- check with the same remaining allowance.
-SELECT live_enabled_at, daily_spend_cap_micros FROM projects WHERE id = $1 FOR UPDATE;
+SELECT live_enabled_at, daily_spend_cap_micros, suspended_at, suspended_reason FROM projects WHERE id = $1 FOR UPDATE;
 
 -- name: GetProjectSending :one
-SELECT live_enabled_at, daily_spend_cap_micros FROM projects WHERE id = $1;
+SELECT live_enabled_at, daily_spend_cap_micros, suspended_at, suspended_reason FROM projects WHERE id = $1;
 
--- name: EnableProjectLive :execrows
-UPDATE projects SET live_enabled_at = coalesce(live_enabled_at, now()) WHERE id = $1;
+-- name: SuspendProject :execrows
+-- Stops live sending. Work already queued is still sent: its cost was held
+-- when it was accepted. A project already suspended keeps its first reason.
+UPDATE projects SET suspended_at = now(), suspended_reason = @reason
+WHERE id = @id AND suspended_at IS NULL;
 
--- name: DisableProjectLive :execrows
--- Suspends live sending. Work already queued is still sent: its cost was
--- held when it was accepted.
-UPDATE projects SET live_enabled_at = NULL WHERE id = $1;
+-- name: ResumeProject :execrows
+-- Switches live sending back on, and starts the project's record afresh.
+UPDATE projects SET suspended_at = NULL, suspended_reason = NULL, live_enabled_at = now()
+WHERE id = $1 AND suspended_at IS NOT NULL;
+
+-- name: SetProjectSpendCap :execrows
+UPDATE projects SET daily_spend_cap_micros = @cap_micros WHERE id = @id;
+
+-- name: LockSignupCredits :exec
+-- Makes sign-ups take turns at the remaining credits.
+SELECT pg_advisory_xact_lock(hashtextextended('signup_credits', 0));
+
+-- name: ClaimSignupCredit :one
+-- Takes the next credit if fewer than @slots have been given. No row means
+-- they are gone. Call LockSignupCredits first.
+INSERT INTO signup_credits (slot, project_id, user_id, amount_micros)
+SELECT count(*) + 1, @project_id::text, @user_id::text, @amount_micros::bigint FROM signup_credits
+HAVING count(*) < @slots::bigint
+RETURNING slot;
+
+-- name: LiveSendingRecords :many
+-- What each project that may send live has to show for its recent live
+-- messages. Deliveries are counted from the later of @since and the moment
+-- its live sending was last switched on; codes, which need time to be
+-- used, between @codes_since and @codes_before.
+SELECT r.project_id,
+       sum(r.sent)::bigint AS sent, sum(r.bounced)::bigint AS bounced, sum(r.complained)::bigint AS complained,
+       sum(r.codes)::bigint AS codes, sum(r.codes_used)::bigint AS codes_used
+FROM (
+    SELECT v.project_id,
+           count(*) FILTER (WHERE a.status IN ('sent', 'delivered', 'undelivered')) AS sent,
+           count(*) FILTER (WHERE a.status = 'undelivered' AND a.reason = 'bounced') AS bounced,
+           count(*) FILTER (WHERE a.reason = 'complained') AS complained,
+           0::bigint AS codes, 0::bigint AS codes_used
+    FROM verifications v
+    JOIN projects p ON p.id = v.project_id
+    JOIN verification_attempts a ON a.verification_id = v.id
+    WHERE v.mode = 'live' AND p.suspended_at IS NULL AND a.channel = 'email'
+      AND v.created_at >= greatest(@since::timestamptz, p.live_enabled_at)
+    GROUP BY v.project_id
+  UNION ALL
+    SELECT e.project_id,
+           count(*) FILTER (WHERE e.status NOT IN ('queued', 'failed')),
+           -- A temporary bounce is the receiving server's trouble, not the sender's.
+           count(*) FILTER (WHERE EXISTS (
+               SELECT 1 FROM email_events ev
+               WHERE ev.email_id = e.id AND ev.type = 'email.bounced' AND ev.detail -> 'bounce' ->> 'type' = 'permanent')),
+           count(*) FILTER (WHERE e.status = 'complained'),
+           0, 0
+    FROM emails e
+    JOIN projects p ON p.id = e.project_id
+    WHERE e.mode = 'live' AND p.suspended_at IS NULL
+      AND e.created_at >= greatest(@since::timestamptz, p.live_enabled_at)
+    GROUP BY e.project_id
+  UNION ALL
+    SELECT v.project_id, 0, 0, 0,
+           count(*), count(*) FILTER (WHERE v.status = 'verified')
+    FROM verifications v
+    JOIN projects p ON p.id = v.project_id
+    WHERE v.mode = 'live' AND p.suspended_at IS NULL
+      -- Sent to somebody: a blocked one never was.
+      AND EXISTS (SELECT 1 FROM verification_attempts a
+                  WHERE a.verification_id = v.id AND a.status IN ('sent', 'delivered', 'undelivered'))
+      AND v.created_at >= greatest(@codes_since::timestamptz, p.live_enabled_at)
+      AND v.created_at < @codes_before::timestamptz
+    GROUP BY v.project_id
+) r
+GROUP BY r.project_id;

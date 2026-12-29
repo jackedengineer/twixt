@@ -39,11 +39,11 @@ func writeCommonError(w http.ResponseWriter, r *http.Request, err error) bool {
 			Message:    "Live sending is not available yet.",
 			Suggestion: "Use a test key (sk_test_...). Test mode behaves like live mode but sends nothing and costs nothing.",
 		})
-	case errors.Is(err, fault.ErrProjectNotLive):
+	case errors.Is(err, fault.ErrProjectSuspended):
 		httpx.WriteError(w, r, httpx.Error{
-			Status: http.StatusForbidden, Type: httpx.TypePermission, Code: "project_not_live",
-			Message:    "This project is not approved for live sending yet.",
-			Suggestion: "Keep building with a test key (sk_test_...). Twixt approves each project for live sending; the live field of GET /v1/balance shows whether yours is approved.",
+			Status: http.StatusForbidden, Type: httpx.TypePermission, Code: "project_suspended",
+			Message:    "Live sending is suspended for this project.",
+			Suggestion: "The suspension field of GET /v1/balance says why. Fix the cause, then write to Twixt to have sending resumed. Test keys (sk_test_...) still work.",
 		})
 	case errors.Is(err, fault.ErrInsufficientBalance):
 		httpx.WriteError(w, r, httpx.Error{

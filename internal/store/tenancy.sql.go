@@ -10,6 +10,34 @@ import (
 	"time"
 )
 
+const claimSignupCredit = `-- name: ClaimSignupCredit :one
+INSERT INTO signup_credits (slot, project_id, user_id, amount_micros)
+SELECT count(*) + 1, $1::text, $2::text, $3::bigint FROM signup_credits
+HAVING count(*) < $4::bigint
+RETURNING slot
+`
+
+type ClaimSignupCreditParams struct {
+	ProjectID    string
+	UserID       string
+	AmountMicros int64
+	Slots        int64
+}
+
+// Takes the next credit if fewer than @slots have been given. No row means
+// they are gone. Call LockSignupCredits first.
+func (q *Queries) ClaimSignupCredit(ctx context.Context, arg ClaimSignupCreditParams) (int32, error) {
+	row := q.db.QueryRow(ctx, claimSignupCredit,
+		arg.ProjectID,
+		arg.UserID,
+		arg.AmountMicros,
+		arg.Slots,
+	)
+	var slot int32
+	err := row.Scan(&slot)
+	return slot, err
+}
+
 const createOrganization = `-- name: CreateOrganization :one
 INSERT INTO organizations (id, name)
 VALUES ($1, $2)
@@ -31,7 +59,7 @@ func (q *Queries) CreateOrganization(ctx context.Context, arg CreateOrganization
 const createProject = `-- name: CreateProject :one
 INSERT INTO projects (id, organization_id, name)
 VALUES ($1, $2, $3)
-RETURNING id, organization_id, name, created_at, allowed_countries, live_enabled_at, daily_spend_cap_micros
+RETURNING id, organization_id, name, created_at, allowed_countries, live_enabled_at, daily_spend_cap_micros, suspended_at, suspended_reason
 `
 
 type CreateProjectParams struct {
@@ -51,59 +79,136 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 		&i.AllowedCountries,
 		&i.LiveEnabledAt,
 		&i.DailySpendCapMicros,
+		&i.SuspendedAt,
+		&i.SuspendedReason,
 	)
 	return i, err
 }
 
-const disableProjectLive = `-- name: DisableProjectLive :execrows
-UPDATE projects SET live_enabled_at = NULL WHERE id = $1
-`
-
-// Suspends live sending. Work already queued is still sent: its cost was
-// held when it was accepted.
-func (q *Queries) DisableProjectLive(ctx context.Context, id string) (int64, error) {
-	result, err := q.db.Exec(ctx, disableProjectLive, id)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const enableProjectLive = `-- name: EnableProjectLive :execrows
-UPDATE projects SET live_enabled_at = coalesce(live_enabled_at, now()) WHERE id = $1
-`
-
-func (q *Queries) EnableProjectLive(ctx context.Context, id string) (int64, error) {
-	result, err := q.db.Exec(ctx, enableProjectLive, id)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const getProjectSending = `-- name: GetProjectSending :one
-SELECT live_enabled_at, daily_spend_cap_micros FROM projects WHERE id = $1
+SELECT live_enabled_at, daily_spend_cap_micros, suspended_at, suspended_reason FROM projects WHERE id = $1
 `
 
 type GetProjectSendingRow struct {
 	LiveEnabledAt       *time.Time
 	DailySpendCapMicros int64
+	SuspendedAt         *time.Time
+	SuspendedReason     *string
 }
 
 func (q *Queries) GetProjectSending(ctx context.Context, id string) (GetProjectSendingRow, error) {
 	row := q.db.QueryRow(ctx, getProjectSending, id)
 	var i GetProjectSendingRow
-	err := row.Scan(&i.LiveEnabledAt, &i.DailySpendCapMicros)
+	err := row.Scan(
+		&i.LiveEnabledAt,
+		&i.DailySpendCapMicros,
+		&i.SuspendedAt,
+		&i.SuspendedReason,
+	)
 	return i, err
 }
 
+const liveSendingRecords = `-- name: LiveSendingRecords :many
+SELECT r.project_id,
+       sum(r.sent)::bigint AS sent, sum(r.bounced)::bigint AS bounced, sum(r.complained)::bigint AS complained,
+       sum(r.codes)::bigint AS codes, sum(r.codes_used)::bigint AS codes_used
+FROM (
+    SELECT v.project_id,
+           count(*) FILTER (WHERE a.status IN ('sent', 'delivered', 'undelivered')) AS sent,
+           count(*) FILTER (WHERE a.status = 'undelivered' AND a.reason = 'bounced') AS bounced,
+           count(*) FILTER (WHERE a.reason = 'complained') AS complained,
+           0::bigint AS codes, 0::bigint AS codes_used
+    FROM verifications v
+    JOIN projects p ON p.id = v.project_id
+    JOIN verification_attempts a ON a.verification_id = v.id
+    WHERE v.mode = 'live' AND p.suspended_at IS NULL AND a.channel = 'email'
+      AND v.created_at >= greatest($1::timestamptz, p.live_enabled_at)
+    GROUP BY v.project_id
+  UNION ALL
+    SELECT e.project_id,
+           count(*) FILTER (WHERE e.status NOT IN ('queued', 'failed')),
+           -- A temporary bounce is the receiving server's trouble, not the sender's.
+           count(*) FILTER (WHERE EXISTS (
+               SELECT 1 FROM email_events ev
+               WHERE ev.email_id = e.id AND ev.type = 'email.bounced' AND ev.detail -> 'bounce' ->> 'type' = 'permanent')),
+           count(*) FILTER (WHERE e.status = 'complained'),
+           0, 0
+    FROM emails e
+    JOIN projects p ON p.id = e.project_id
+    WHERE e.mode = 'live' AND p.suspended_at IS NULL
+      AND e.created_at >= greatest($1::timestamptz, p.live_enabled_at)
+    GROUP BY e.project_id
+  UNION ALL
+    SELECT v.project_id, 0, 0, 0,
+           count(*), count(*) FILTER (WHERE v.status = 'verified')
+    FROM verifications v
+    JOIN projects p ON p.id = v.project_id
+    WHERE v.mode = 'live' AND p.suspended_at IS NULL
+      -- Sent to somebody: a blocked one never was.
+      AND EXISTS (SELECT 1 FROM verification_attempts a
+                  WHERE a.verification_id = v.id AND a.status IN ('sent', 'delivered', 'undelivered'))
+      AND v.created_at >= greatest($2::timestamptz, p.live_enabled_at)
+      AND v.created_at < $3::timestamptz
+    GROUP BY v.project_id
+) r
+GROUP BY r.project_id
+`
+
+type LiveSendingRecordsParams struct {
+	Since       time.Time
+	CodesSince  time.Time
+	CodesBefore time.Time
+}
+
+type LiveSendingRecordsRow struct {
+	ProjectID  string
+	Sent       int64
+	Bounced    int64
+	Complained int64
+	Codes      int64
+	CodesUsed  int64
+}
+
+// What each project that may send live has to show for its recent live
+// messages. Deliveries are counted from the later of @since and the moment
+// its live sending was last switched on; codes, which need time to be
+// used, between @codes_since and @codes_before.
+func (q *Queries) LiveSendingRecords(ctx context.Context, arg LiveSendingRecordsParams) ([]LiveSendingRecordsRow, error) {
+	rows, err := q.db.Query(ctx, liveSendingRecords, arg.Since, arg.CodesSince, arg.CodesBefore)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LiveSendingRecordsRow
+	for rows.Next() {
+		var i LiveSendingRecordsRow
+		if err := rows.Scan(
+			&i.ProjectID,
+			&i.Sent,
+			&i.Bounced,
+			&i.Complained,
+			&i.Codes,
+			&i.CodesUsed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockProjectForSending = `-- name: LockProjectForSending :one
-SELECT live_enabled_at, daily_spend_cap_micros FROM projects WHERE id = $1 FOR UPDATE
+SELECT live_enabled_at, daily_spend_cap_micros, suspended_at, suspended_reason FROM projects WHERE id = $1 FOR UPDATE
 `
 
 type LockProjectForSendingRow struct {
 	LiveEnabledAt       *time.Time
 	DailySpendCapMicros int64
+	SuspendedAt         *time.Time
+	SuspendedReason     *string
 }
 
 // Locks the project row so two live sends cannot both pass the daily spend
@@ -111,6 +216,72 @@ type LockProjectForSendingRow struct {
 func (q *Queries) LockProjectForSending(ctx context.Context, id string) (LockProjectForSendingRow, error) {
 	row := q.db.QueryRow(ctx, lockProjectForSending, id)
 	var i LockProjectForSendingRow
-	err := row.Scan(&i.LiveEnabledAt, &i.DailySpendCapMicros)
+	err := row.Scan(
+		&i.LiveEnabledAt,
+		&i.DailySpendCapMicros,
+		&i.SuspendedAt,
+		&i.SuspendedReason,
+	)
 	return i, err
+}
+
+const lockSignupCredits = `-- name: LockSignupCredits :exec
+SELECT pg_advisory_xact_lock(hashtextextended('signup_credits', 0))
+`
+
+// Makes sign-ups take turns at the remaining credits.
+func (q *Queries) LockSignupCredits(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockSignupCredits)
+	return err
+}
+
+const resumeProject = `-- name: ResumeProject :execrows
+UPDATE projects SET suspended_at = NULL, suspended_reason = NULL, live_enabled_at = now()
+WHERE id = $1 AND suspended_at IS NOT NULL
+`
+
+// Switches live sending back on, and starts the project's record afresh.
+func (q *Queries) ResumeProject(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, resumeProject, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setProjectSpendCap = `-- name: SetProjectSpendCap :execrows
+UPDATE projects SET daily_spend_cap_micros = $1 WHERE id = $2
+`
+
+type SetProjectSpendCapParams struct {
+	CapMicros int64
+	ID        string
+}
+
+func (q *Queries) SetProjectSpendCap(ctx context.Context, arg SetProjectSpendCapParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setProjectSpendCap, arg.CapMicros, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const suspendProject = `-- name: SuspendProject :execrows
+UPDATE projects SET suspended_at = now(), suspended_reason = $1
+WHERE id = $2 AND suspended_at IS NULL
+`
+
+type SuspendProjectParams struct {
+	Reason *string
+	ID     string
+}
+
+// Stops live sending. Work already queued is still sent: its cost was held
+// when it was accepted. A project already suspended keeps its first reason.
+func (q *Queries) SuspendProject(ctx context.Context, arg SuspendProjectParams) (int64, error) {
+	result, err := q.db.Exec(ctx, suspendProject, arg.Reason, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

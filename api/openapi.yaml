@@ -81,11 +81,15 @@ info:
     ## Live mode
 
     Live messages are real: an email, or a verification code sent by email.
-    Live verifications cannot send by SMS or WhatsApp yet (see below). Three
-    things must be true before a live key can send:
+    Live verifications cannot send by SMS or WhatsApp yet (see below). A
+    project can send live from the moment it is created; nobody reviews it
+    first. Three things must be true for a live key to send:
 
-    1. The project has been approved for live sending. Until then a live
-       request is refused with `project_not_live`.
+    1. The project's live sending is not suspended. Twixt suspends a project
+       whose emails keep reaching addresses that do not exist, are marked as
+       spam, or carry codes that almost nobody enters. A live request is then
+       refused with `project_suspended`, and the `suspension` field of
+       `GET /v1/balance` says why.
     2. The wallet covers the cost. Otherwise the request is refused with
        `insufficient_balance` and nothing is stored or sent.
     3. Today's live spend, including this message, is within the project's
@@ -697,6 +701,7 @@ paths:
                 daily_spend_limit: { amount: "500.00", currency: INR }
                 spent_today: { amount: "17.38", currency: INR }
                 live: true
+                suspension: null
         "401": { $ref: "#/components/responses/Unauthorized" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
   /v1/balance/transactions:
@@ -1373,20 +1378,22 @@ components:
               request_id: req_xg3k82w5rmf5jr1f941n4svf
     LiveNotAllowed:
       description: |
-        Live sending is not possible. Codes: `project_not_live` (the project
-        is not approved yet), `live_mode_unavailable` (this request needs a
-        channel that has no live mode yet, such as a live verification with
-        no email address).
+        Live sending is not possible. Codes: `project_suspended` (live
+        sending was stopped for this project; `GET /v1/balance` says why),
+        `live_mode_unavailable` (this request needs a channel that has no
+        live mode yet, such as a live verification with no email address).
+        `project_not_live` was returned before projects could send live
+        without a review, and is no longer.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorResponse" }
           example:
             error:
               type: permission_error
-              code: project_not_live
-              message: This project is not approved for live sending yet.
-              suggestion: Keep building with a test key (sk_test_...). Twixt approves each project for live sending; the live field of GET /v1/balance shows whether yours is approved.
-              doc_url: https://twixt.jacked.dev/docs/errors/project_not_live
+              code: project_suspended
+              message: Live sending is suspended for this project.
+              suggestion: The suspension field of GET /v1/balance says why. Fix the cause, then write to Twixt to have sending resumed. Test keys (sk_test_...) still work.
+              doc_url: https://twixt.jacked.dev/docs/errors/project_suspended
               request_id: req_xg3k82w5rmf5jr1f941n4svf
     InsufficientBalance:
       description: The wallet cannot cover this message. Nothing was stored or sent.
@@ -1874,9 +1881,12 @@ components:
         - balance.topped_up
         - balance.refunded
         - balance.refund_reversed
+        - balance.credited
+        - project.suspended
+        - project.resumed
     Balance:
       type: object
-      required: [object, available, reserved, daily_spend_limit, spent_today, live]
+      required: [object, available, reserved, daily_spend_limit, spent_today, live, suspension]
       properties:
         object: { type: string, const: balance }
         available:
@@ -1887,12 +1897,34 @@ components:
           description: Held for messages that are queued and not yet sent.
         daily_spend_limit:
           $ref: "#/components/schemas/Money"
+          description: |
+            The most the project may spend on live messages in a day. A new
+            project starts at 5 rupees; write to Twixt to have it raised.
         spent_today:
           $ref: "#/components/schemas/Money"
           description: Live spend since midnight India time, including holds.
         live:
           type: boolean
-          description: Whether the project is approved for live sending.
+          description: Whether the project may send live. False while it is suspended.
+        suspension:
+          description: Why and when live sending was stopped. Null while the project may send.
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [reason, suspended_at]
+              properties:
+                reason:
+                  type: string
+                  description: |
+                    `bounces`: too many emails reached addresses that do not
+                    exist. `complaints`: too many recipients marked them as
+                    spam. `unused_codes`: almost none of the codes sent were
+                    entered, as when a sign-up form is being used to send
+                    codes to strangers. `payment`: a payment into the wallet
+                    was disputed or taken back. `manual`: a person at Twixt
+                    stopped it. New reasons may be added.
+                  enum: [bounces, complaints, unused_codes, payment, manual]
+                suspended_at: { type: string, format: date-time }
     BalanceTransaction:
       type: object
       required: [id, object, type, amount, reference, created_at]
@@ -1902,10 +1934,11 @@ components:
         type:
           type: string
           description: |
-            `top_up` adds to the wallet and `charge` takes from it. `refund`
-            takes out money returned to you; `refund_reversal` puts it back
-            when a refund did not go through. New types may be added.
-          enum: [top_up, charge, refund, refund_reversal]
+            `top_up` adds money you paid to the wallet, and `credit` money
+            Twixt gave you. `charge` takes from it. `refund` takes out money
+            returned to you; `refund_reversal` puts it back when a refund
+            did not go through. New types may be added.
+          enum: [top_up, credit, charge, refund, refund_reversal]
         amount:
           $ref: "#/components/schemas/Money"
           description: How much moved. Always positive; `type` gives the direction.

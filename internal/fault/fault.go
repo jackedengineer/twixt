@@ -16,8 +16,9 @@ func (e *Input) Error() string { return e.Code + ": " + e.Message }
 var ErrLiveUnavailable = errors.New("live mode unavailable")
 
 var (
-	// ErrProjectNotLive means the project is not approved for live sending.
-	ErrProjectNotLive = errors.New("project not live")
+	// ErrProjectSuspended means the project's live sending has been
+	// stopped, by a person or by the sending checks.
+	ErrProjectSuspended = errors.New("project suspended")
 	// ErrInsufficientBalance means the wallet cannot cover the message.
 	ErrInsufficientBalance = errors.New("insufficient balance")
 	// ErrSpendCapReached means the message would take today's live spend

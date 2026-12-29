@@ -11,19 +11,17 @@ import (
 
 	"github.com/jackedengineer/twixt/internal/apikey"
 	"github.com/jackedengineer/twixt/internal/auth"
+	"github.com/jackedengineer/twixt/internal/billing"
 	"github.com/jackedengineer/twixt/internal/email"
 	"github.com/jackedengineer/twixt/internal/fault"
 	"github.com/jackedengineer/twixt/internal/id"
 	"github.com/jackedengineer/twixt/internal/ledger"
-	"github.com/jackedengineer/twixt/internal/store"
 )
 
-// liveClient is a project with a live key, approved for live sending, with
-// rupees in its wallet.
+// liveClient is a project with a live key and rupees in its wallet.
 func liveClient(t *testing.T, rupees int64) *client {
 	t.Helper()
 	c := newClient(t).another(apikey.Live)
-	c.exec("UPDATE projects SET live_enabled_at = now() WHERE id = $1", c.proj.id)
 	if rupees > 0 {
 		c.topUp(rupees * ledger.MicrosPerRupee)
 	}
@@ -127,42 +125,59 @@ func (c *client) makeDue(emailID string) {
 	c.exec("UPDATE emails SET next_attempt_at = now() WHERE id = $1", emailID)
 }
 
-func TestALiveEmailNeedsAnApprovedProject(t *testing.T) {
+// Nobody reviews a project before it sends live: it starts live, on a
+// small daily limit.
+func TestANewProjectMaySendLiveWithinASmallDailyLimit(t *testing.T) {
 	c := newClient(t).another(apikey.Live)
+	c.do(http.MethodGet, "/v1/balance", nil).want(t, http.StatusOK, "live", true, "suspension", nil, "daily_spend_limit.amount", "5.00")
 	c.topUp(ledger.MicrosPerRupee)
-	c.send(welcome(nil)).want(t, http.StatusForbidden, "error.type", "permission_error", "error.code", "project_not_live")
-	if c.stored() != 0 {
-		t.Fatal("an email was stored for a project that is not live")
-	}
-	c.wantBalance("1.00", "0.00", "0.00")
-	c.do(http.MethodGet, "/v1/balance", nil).want(t, http.StatusOK, "live", false)
+	c.ownDomain("acme.example")
+	c.send(welcome(nil)).want(t, http.StatusCreated, "mode", "live")
 }
 
-// The operator's suspend command is this query. A suspended project is
-// refused like one never approved, and approving it again restores it.
-func TestASuspendedProjectCannotSendUntilApprovedAgain(t *testing.T) {
+func TestASuspendedProjectCannotSendUntilResumed(t *testing.T) {
 	c := liveClient(t, 1)
-	q := store.New(c.pool)
+	other := c.another(apikey.Live)
 	ctx := context.Background()
 	c.send(welcome(nil)).want(t, http.StatusCreated, "mode", "live")
 
-	if n, err := q.DisableProjectLive(ctx, c.proj.id); err != nil || n != 1 {
-		t.Fatalf("suspend: rows = %d, err = %v", n, err)
+	if did, err := billing.Suspend(ctx, c.pool, c.proj.id, billing.SuspendedManual); err != nil || !did {
+		t.Fatalf("suspend: did = %v, err = %v", did, err)
 	}
 	before := c.stored()
-	c.send(welcome(nil)).want(t, http.StatusForbidden, "error.code", "project_not_live")
+	c.send(welcome(nil)).want(t, http.StatusForbidden, "error.type", "permission_error", "error.code", "project_suspended")
+	c.create(emailTo(someone())).want(t, http.StatusForbidden, "error.code", "project_suspended")
 	if c.stored() != before {
 		t.Fatal("an email was stored for a suspended project")
 	}
-	c.do(http.MethodGet, "/v1/balance", nil).want(t, http.StatusOK, "live", false)
+	c.do(http.MethodGet, "/v1/balance", nil).want(t, http.StatusOK, "live", false, "suspension.reason", "manual")
+	c.wantAnnounced(c.proj.id, "project.suspended")
+	c.events("?type=project.suspended").want(t, http.StatusOK, "data.0.data.live", false, "data.0.data.object", "balance")
 
-	if n, err := q.DisableProjectLive(ctx, "proj_does_not_exist"); err != nil || n != 0 {
-		t.Fatalf("suspending an unknown project: rows = %d, err = %v", n, err)
+	// Suspending again changes nothing, and the first reason stands.
+	if did, err := billing.Suspend(ctx, c.pool, c.proj.id, billing.SuspendedBounces); err != nil || did {
+		t.Fatalf("suspending twice: did = %v, err = %v", did, err)
 	}
-	if _, err := q.EnableProjectLive(ctx, c.proj.id); err != nil {
-		t.Fatal(err)
+	if did, err := billing.Suspend(ctx, c.pool, "proj_does_not_exist", billing.SuspendedManual); err != nil || did {
+		t.Fatalf("suspending an unknown project: did = %v, err = %v", did, err)
+	}
+	c.do(http.MethodGet, "/v1/balance", nil).want(t, http.StatusOK, "suspension.reason", "manual")
+
+	// Another project is not touched, and hears nothing of it.
+	other.do(http.MethodGet, "/v1/balance", nil).want(t, http.StatusOK, "live", true)
+	if n := len(other.announced(c.proj.id)); n != 0 {
+		t.Fatalf("another project sees %d of the events", n)
+	}
+
+	if did, err := billing.Resume(ctx, c.pool, c.proj.id); err != nil || !did {
+		t.Fatalf("resume: did = %v, err = %v", did, err)
+	}
+	if did, err := billing.Resume(ctx, c.pool, c.proj.id); err != nil || did {
+		t.Fatalf("resuming twice: did = %v, err = %v", did, err)
 	}
 	c.send(welcome(nil)).want(t, http.StatusCreated, "mode", "live")
+	c.do(http.MethodGet, "/v1/balance", nil).want(t, http.StatusOK, "live", true, "suspension", nil)
+	c.wantAnnounced(c.proj.id, "project.suspended", "project.resumed")
 }
 
 func TestALiveEmailNeedsMoneyInTheWallet(t *testing.T) {
@@ -183,7 +198,7 @@ func TestALiveEmailIsQueuedAndItsCostHeld(t *testing.T) {
 		t.Fatalf("events = %s, want only email.queued: nothing has been sent yet", got)
 	}
 	c.wantBalance("0.90", "0.10", "0.10")
-	c.do(http.MethodGet, "/v1/balance", nil).want(t, http.StatusOK, "live", true, "daily_spend_limit.amount", "500.00")
+	c.do(http.MethodGet, "/v1/balance", nil).want(t, http.StatusOK, "live", true, "daily_spend_limit.amount", "5.00")
 	if n := len(c.do(http.MethodGet, "/v1/events", nil).body["data"].([]any)); n != 0 {
 		t.Fatalf("%d events announced before anything was sent", n)
 	}
@@ -288,7 +303,6 @@ func TestOneProjectsWalletIsInvisibleToAnother(t *testing.T) {
 	rich := liveClient(t, 5)
 	rich.mustSend(welcome(nil))
 	poor := rich.another(apikey.Live)
-	poor.exec("UPDATE projects SET live_enabled_at = now() WHERE id = $1", poor.proj.id)
 	poor.wantBalance("0.00", "0.00", "0.00")
 	poor.send(welcome(nil)).want(t, http.StatusPaymentRequired, "error.code", "insufficient_balance")
 	rich.wantBalance("4.95", "0.05", "0.05")
