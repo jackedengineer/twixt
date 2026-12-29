@@ -1,16 +1,26 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link } from "react-router";
+import { AddMoney, type Outcome, PaymentNotice } from "../components/add-money";
 import { Facts, Section } from "../components/detail";
 import { Button, Empty, ErrorNote, Mono, PageHeader, SkeletonRows } from "../components/ui";
 import { type Balance, type BalanceTransaction, type Page, api } from "../lib/api";
-import { exact, rupees, when } from "../lib/format";
+import { exact, rupees, when, words } from "../lib/format";
 import { useScope } from "../lib/session";
 
 const head = "h-9 px-4 text-left text-[12px] font-medium whitespace-nowrap text-muted";
+const movements: Record<BalanceTransaction["type"], { label: string; adds: boolean }> = {
+  top_up: { label: "Money added", adds: true },
+  charge: { label: "Charge", adds: false },
+  refund: { label: "Refund", adds: false },
+  refund_reversal: { label: "Refund returned", adds: true },
+};
+
 const cell = "h-9 px-4 whitespace-nowrap";
 
 export function Wallet() {
   const { base, home, mode } = useScope();
+  const [outcome, setOutcome] = useState<Outcome>();
   const balance = useQuery({
     queryKey: [base, "balance"],
     queryFn: () => api<Balance>("GET", `${base}/balance`),
@@ -37,7 +47,9 @@ export function Wallet() {
             ? "One prepaid balance for the whole project. Test mode never touches it: only live messages are charged."
             : "One prepaid balance for the whole project. A message is charged when it is handed over for delivery."
         }
+        action={b?.live && <AddMoney onOutcome={setOutcome} />}
       />
+      <PaymentNotice outcome={outcome} />
 
       {balance.error ? (
         <div className="mb-6">
@@ -79,7 +91,7 @@ export function Wallet() {
                       <td className={`${cell} text-muted`} title={exact(t.created_at)}>
                         {when(t.created_at)}
                       </td>
-                      <td className={cell}>{t.type === "top_up" ? "Money added" : "Charge"}</td>
+                      <td className={cell}>{movements[t.type]?.label ?? words(t.type)}</td>
                       <td className={cell}>
                         {t.reference.startsWith("em_") ? (
                           <Link to={`${liveHome}/messages/emails/${t.reference}`} className="text-muted hover:text-accent">
@@ -89,8 +101,8 @@ export function Wallet() {
                           <Mono className="text-muted">{t.reference}</Mono>
                         )}
                       </td>
-                      <td className={`${cell} text-right font-medium tabular-nums ${t.type === "top_up" ? "text-ok" : ""}`}>
-                        {t.type === "top_up" ? "+" : "−"}
+                      <td className={`${cell} text-right font-medium tabular-nums ${movements[t.type]?.adds ? "text-ok" : ""}`}>
+                        {movements[t.type]?.adds ? "+" : "−"}
                         {rupees(t.amount.amount)}
                       </td>
                     </tr>

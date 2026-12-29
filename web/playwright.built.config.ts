@@ -11,6 +11,7 @@ import { defineConfig, devices } from "@playwright/test";
 // It runs its own API on :8081 so it never disturbs one already running.
 const api = "http://localhost:8081";
 const app = "http://localhost:4173";
+const provider = "http://localhost:8082";
 
 export default defineConfig({
   testDir: "e2e-built",
@@ -19,12 +20,17 @@ export default defineConfig({
   use: { baseURL: app, trace: "retain-on-failure" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [
+    { command: "node scripts/fake-razorpay.mjs 8082", url: `${provider}/health`, reuseExistingServer: false },
     {
       command: "cd .. && go run ./cmd/twixt migrate && go run ./cmd/twixt api",
       url: `${api}/healthz`,
       reuseExistingServer: false,
       timeout: 180_000,
-      env: { TWIXT_ENV: "development", TWIXT_HTTP_ADDR: ":8081", TWIXT_PUBLIC_URL: api, TWIXT_DASHBOARD_ORIGIN: app },
+      env: {
+        TWIXT_ENV: "development", TWIXT_HTTP_ADDR: ":8081", TWIXT_PUBLIC_URL: api, TWIXT_DASHBOARD_ORIGIN: app,
+        // Payments go to the stand-in below. None of these is a real credential.
+        TWIXT_RAZORPAY_KEY_ID: "rzp_test_e2e", TWIXT_RAZORPAY_KEY_SECRET: "e2e", TWIXT_RAZORPAY_WEBHOOK_SECRET: "e2e", TWIXT_RAZORPAY_API_URL: provider,
+      },
     },
     {
       command: "pnpm build && node scripts/serve-dist.mjs 4173",

@@ -198,10 +198,24 @@ export interface Balance {
 
 export interface BalanceTransaction {
   id: string;
-  type: "top_up" | "charge";
+  type: "top_up" | "charge" | "refund" | "refund_reversal";
   amount: Money;
   reference: string;
   created_at: string;
+}
+
+export interface TopUpOptions {
+  available: boolean;
+  minimum: Money;
+  maximum: Money;
+}
+
+export interface TopUp {
+  id: string;
+  status: "created" | "paid" | "expired";
+  amount: Money;
+  /** Only in the response that creates it. */
+  checkout?: { key_id: string; order_id: string; amount_paise: number; currency: string };
 }
 
 export interface Suppression {
@@ -226,4 +240,5 @@ export const eventTypes = {
   Verifications: ["verification.created", "verification.verified", "verification.failed", "verification.expired", "verification.canceled", "verification.blocked", "verification.bounced", "verification.complained"],
   Emails: ["email.sent", "email.delivered", "email.bounced", "email.complained", "email.failed"],
   Domains: ["domain.verified", "domain.failed"],
+  Wallet: ["balance.topped_up", "balance.refunded", "balance.refund_reversed"],
 } as const;
