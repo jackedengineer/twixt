@@ -78,10 +78,10 @@ test("a webhook endpoint shows its secret once and can be deleted", async ({ pag
   await expect(row).toHaveCount(0);
 });
 
-test("a new project's wallet is empty and not yet approved", async ({ page, account }) => {
+test("a new project's wallet is empty, and it may send live within a small daily limit", async ({ page, account }) => {
   await page.goto(account.path("live", "wallet"));
-  await expect(page.getByText("Not approved yet")).toBeVisible();
-  await expect(page.getByText("₹0.00 of ₹500.00")).toBeVisible();
+  await expect(page.getByText("Live sending").locator("..")).toContainText("On");
+  await expect(page.getByText("₹0.00 of ₹5.00")).toBeVisible();
   await expect(page.getByText("No activity yet")).toBeVisible();
 });
 

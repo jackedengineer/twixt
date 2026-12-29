@@ -193,12 +193,14 @@ export interface Balance {
   reserved: Money;
   daily_spend_limit: Money;
   spent_today: Money;
+  /** False while live sending is suspended. */
   live: boolean;
+  suspension: { reason: string; suspended_at: string } | null;
 }
 
 export interface BalanceTransaction {
   id: string;
-  type: "top_up" | "charge" | "refund" | "refund_reversal";
+  type: "top_up" | "credit" | "charge" | "refund" | "refund_reversal";
   amount: Money;
   reference: string;
   created_at: string;
@@ -240,5 +242,6 @@ export const eventTypes = {
   Verifications: ["verification.created", "verification.verified", "verification.failed", "verification.expired", "verification.canceled", "verification.blocked", "verification.bounced", "verification.complained"],
   Emails: ["email.sent", "email.delivered", "email.bounced", "email.complained", "email.failed"],
   Domains: ["domain.verified", "domain.failed"],
-  Wallet: ["balance.topped_up", "balance.refunded", "balance.refund_reversed"],
+  Wallet: ["balance.topped_up", "balance.credited", "balance.refunded", "balance.refund_reversed"],
+  Project: ["project.suspended", "project.resumed"],
 } as const;

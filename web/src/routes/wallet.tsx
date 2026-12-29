@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { CircleAlert } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { AddMoney, type Outcome, PaymentNotice } from "../components/add-money";
@@ -11,12 +12,38 @@ import { useScope } from "../lib/session";
 const head = "h-9 px-4 text-left text-[12px] font-medium whitespace-nowrap text-muted";
 const movements: Record<BalanceTransaction["type"], { label: string; adds: boolean }> = {
   top_up: { label: "Money added", adds: true },
+  credit: { label: "Credit from Twixt", adds: true },
   charge: { label: "Charge", adds: false },
   refund: { label: "Refund", adds: false },
   refund_reversal: { label: "Refund returned", adds: true },
 };
 
 const cell = "h-9 px-4 whitespace-nowrap";
+
+/** Why live sending stopped, and what to do about it. Unknown reasons get the last. */
+const suspensions: Record<string, string> = {
+  bounces: "Too many of this project's emails reached addresses that do not exist. Check addresses before you send to them.",
+  complaints: "Too many recipients marked this project's emails as spam. Send only what a person expects because of something they just did.",
+  unused_codes:
+    "Almost none of the codes this project sent were entered. That usually means a sign-up form is being used to send codes to strangers: add a rate limit to it.",
+  payment: "A payment into this wallet was disputed or taken back.",
+  manual: "A person at Twixt stopped it.",
+};
+
+function Suspended({ reason }: { reason: string }) {
+  return (
+    <div role="alert" className="mb-6 flex items-start gap-3 rounded-card border border-border bg-surface p-4">
+      <CircleAlert size={16} className="mt-0.5 shrink-0 text-fail" aria-hidden />
+      <div>
+        <p className="font-medium">Live sending is suspended</p>
+        <p className="text-muted">
+          {suspensions[reason] ?? suspensions.manual} Live messages are refused until Twixt resumes it, so write to us once this is fixed. Test mode
+          still works, and the money in the wallet is untouched.
+        </p>
+      </div>
+    </div>
+  );
+}
 
 export function Wallet() {
   const { base, home, mode } = useScope();
@@ -50,6 +77,7 @@ export function Wallet() {
         action={b?.live && <AddMoney onOutcome={setOutcome} />}
       />
       <PaymentNotice outcome={outcome} />
+      {b?.suspension && <Suspended reason={b.suspension.reason} />}
 
       {balance.error ? (
         <div className="mb-6">
@@ -61,7 +89,7 @@ export function Wallet() {
             { label: "Available", value: b ? rupees(b.available.amount) : "…" },
             { label: "Held for queued", value: b ? rupees(b.reserved.amount) : "…" },
             { label: "Spent today", value: b ? `${rupees(b.spent_today.amount)} of ${rupees(b.daily_spend_limit.amount)}` : "…" },
-            { label: "Live sending", value: b ? (b.live ? "Approved" : "Not approved yet") : "…" },
+            { label: "Live sending", value: b ? (b.live ? "On" : "Suspended") : "…" },
           ]}
         />
       )}
