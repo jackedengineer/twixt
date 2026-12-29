@@ -128,6 +128,7 @@ The API and the worker read the same variables. Give both the same values.
 | `TWIXT_SECRETS_KEYS` | Secret. |
 | `TWIXT_GOOGLE_CLIENT_ID`, `TWIXT_GOOGLE_CLIENT_SECRET` | From the Google OAuth app. Secret. |
 | `TWIXT_GITHUB_CLIENT_ID`, `TWIXT_GITHUB_CLIENT_SECRET` | From the GitHub OAuth app. Secret. |
+| `TWIXT_RAZORPAY_KEY_ID`, `TWIXT_RAZORPAY_KEY_SECRET`, `TWIXT_RAZORPAY_WEBHOOK_SECRET` | From Razorpay, in live mode. All three or none; none switches adding money off. Secret. See [Payments](#payments). |
 | `TWIXT_EMAIL_PROVIDER` | `ses`, or empty for no live email |
 | `AWS_REGION` | The SES region |
 | `TWIXT_EMAIL_PRICE` | Rupees per email recipient. No default, on purpose. |
@@ -250,8 +251,9 @@ Run these from the image, with the production settings.
 | Approve a project for live sending | `twixt admin go-live <project_id>` |
 | Stop a project's live sending | `twixt admin suspend <project_id>` |
 | Add money to a wallet | `twixt admin top-up <project_id> <rupees> <reference>` |
+| Return money paid online | `twixt admin refund <top_up_id> <rupees>` |
 
-All are safe to repeat: approving or suspending twice does nothing, and a
+All but `refund` are safe to repeat: approving or suspending twice does nothing, and a
 top-up with a reference already used is not applied again. Use the payment's own
 reference so that a wallet credit can be traced to the money received.
 
@@ -259,6 +261,47 @@ A suspended project's live requests are refused with `project_not_live`,
 at once and with no deploy. Its test mode, its wallet and its data are
 untouched, and email it had already queued is still sent. `go-live`
 restores it.
+
+### Payments
+
+Razorpay takes the money customers add in the dashboard. Its account may be
+shared with other applications: Twixt acts only on orders it created.
+
+**Switching it on.** In Razorpay's dashboard, in live mode:
+
+1. Generate a key secret for Twixt alone. Do not regenerate one another
+   application uses.
+2. Add a webhook to `<TWIXT_PUBLIC_URL>/webhooks/razorpay` with a new random
+   secret and these events: `payment.authorized`, `payment.captured`,
+   `order.paid`, `refund.created`, `refund.processed`, `refund.failed`,
+   `payment.dispute.created`.
+3. Set the three `TWIXT_RAZORPAY_` settings and restart the API and the
+   worker. The worker logs `"payments":true`.
+4. Add the smallest amount yourself, then refund it.
+
+**How a payment reaches the wallet.** Twixt asks Razorpay's API whether the
+order was paid; nothing else credits a wallet. The browser and the webhook
+only make it ask sooner. Without either, the worker asks on its own for
+three days, so an outage delays money but does not lose it.
+
+**Switching it off.** Unset the settings and restart. Payments already made
+but not yet confirmed wait until the settings are back.
+
+**Refunds.** `twixt admin refund` takes the money out of the wallet at once
+and the worker sends it to Razorpay. It fails if the customer has spent it.
+Each run is a new refund, so do not repeat one that worked. Always refund
+this way: a refund made in Razorpay's own dashboard leaves the money in the
+wallet, so Twixt suspends the project's live sending until someone looks.
+
+**When a log line says `payment needs attention`,** its `problem` says what
+happened:
+
+| Problem | What to do |
+|---|---|
+| A payment does not match its top-up | Compare the payment in Razorpay with the `top_ups` row. Refund it there, or credit it with `admin top-up` and the payment's id as the reference |
+| A refund was refused | The money is back in the wallet. The usual reason is too little balance in the Razorpay account; add some and refund again |
+| A payment was refunded outside Twixt | The wallet still holds the money. Settle it with the customer, then `admin go-live` |
+| A customer disputed a payment | Answer the dispute in Razorpay before its deadline. `admin go-live` when it is settled |
 
 ### Rotating `TWIXT_SECRETS_KEYS`
 

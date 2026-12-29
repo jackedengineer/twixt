@@ -9,6 +9,14 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 
 ### Added
 
+- Add money to the wallet in the dashboard, by UPI, card or net banking,
+  once a project is approved for live sending. It is credited once Razorpay
+  confirms the payment, even if you close the page.
+- `twixt admin refund <top_up_id> <rupees>` returns unspent money to the way
+  it was paid.
+- Wallet transactions have the types `refund` and `refund_reversal`, and
+  there are three new events: `balance.topped_up`, `balance.refunded` and
+  `balance.refund_reversed`.
 - Emailed codes say which app they are for: "482917 is your Acme
   verification code". The name is the project's, which you can now change
   in the dashboard. A project that was never named sends codes that name no
