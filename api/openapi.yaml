@@ -1871,6 +1871,9 @@ components:
         - email.failed
         - domain.verified
         - domain.failed
+        - balance.topped_up
+        - balance.refunded
+        - balance.refund_reversed
     Balance:
       type: object
       required: [object, available, reserved, daily_spend_limit, spent_today, live]
@@ -1898,14 +1901,17 @@ components:
         object: { type: string, const: balance_transaction }
         type:
           type: string
-          description: "`top_up` adds to the wallet; `charge` takes from it. New types may be added."
-          enum: [top_up, charge]
+          description: |
+            `top_up` adds to the wallet and `charge` takes from it. `refund`
+            takes out money returned to you; `refund_reversal` puts it back
+            when a refund did not go through. New types may be added.
+          enum: [top_up, charge, refund, refund_reversal]
         amount:
           $ref: "#/components/schemas/Money"
           description: How much moved. Always positive; `type` gives the direction.
         reference:
           type: string
-          description: What caused it. For a charge, the id of the email or verification attempt that was sent. For a top-up, the payment's reference.
+          description: What caused it. For a charge, the id of the email or verification attempt that was sent. For money added or returned, the top-up's or refund's reference.
         created_at: { type: string, format: date-time }
       example:
         id: ltxn_6f1j4m8q2t5w9y3b7d0g4k8n

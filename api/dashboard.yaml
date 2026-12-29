@@ -233,6 +233,131 @@ paths:
               schema: { $ref: "#/components/schemas/ApiKey" }
         "404":
           description: No such key in this project and mode (`api_key_not_found`).
+  /dashboard/projects/{project_id}/{mode}/top_ups/options:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - $ref: "#/components/parameters/Mode"
+    get:
+      operationId: getTopUpOptions
+      summary: Whether money can be added, and how much
+      responses:
+        "200":
+          description: The limits of one top-up. `available` is false when no payment provider is configured.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [object, available, minimum, maximum]
+                properties:
+                  object: { type: string, enum: [top_up_options] }
+                  available: { type: boolean }
+                  minimum: { $ref: "#/components/schemas/Money" }
+                  maximum: { $ref: "#/components/schemas/Money" }
+              example: { object: top_up_options, available: true, minimum: { amount: "100.00", currency: INR }, maximum: { amount: "10000.00", currency: INR } }
+  /dashboard/projects/{project_id}/{mode}/top_ups:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - $ref: "#/components/parameters/Mode"
+    post:
+      operationId: createTopUp
+      summary: Start adding money to the wallet
+      description: |
+        Creates an order at the payment provider. The browser opens the
+        provider's payment window with `checkout`. Nothing is added to the
+        wallet until the provider confirms the payment to Twixt; what the
+        browser reports is never enough.
+
+        The project must be approved for live sending. The wallet belongs to
+        the whole project, so the mode in the path makes no difference.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [amount]
+              properties:
+                amount: { type: string, description: "Rupees as a decimal string, from 100 to 10000, in whole paise." }
+            example: { amount: "500" }
+      responses:
+        "201":
+          description: The top-up, ready to be paid.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TopUp" }
+              example:
+                id: tup_4k8n2q6t0w4y8b2d6g0j4m8p
+                object: top_up
+                status: created
+                amount: { amount: "500.00", currency: INR }
+                created_at: "2026-12-29T09:30:00.120Z"
+                paid_at: null
+                checkout: { key_id: rzp_test_example, order_id: order_example, amount_paise: 50000, currency: INR }
+        "400":
+          description: The amount cannot be used (`parameter_invalid`).
+        "403":
+          description: The project is not approved (`project_not_live`), or payments are switched off (`top_ups_unavailable`).
+        "429":
+          description: Too many payments were started and not finished in the last hour (`top_up_limit_reached`).
+        "502":
+          description: The payment provider did not respond (`payment_provider_unavailable`). Nothing was charged.
+  /dashboard/projects/{project_id}/{mode}/top_ups/{id}/check:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - $ref: "#/components/parameters/Mode"
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: checkTopUp
+      summary: Ask the payment provider about a top-up now
+      description: |
+        Call it when the payment window reports success. If the provider
+        confirms the payment, the wallet is credited before this responds,
+        exactly once however often it is called. If the provider cannot be
+        reached the top-up is returned unchanged, and Twixt keeps checking.
+      responses:
+        "200":
+          description: The top-up as it is now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TopUp" }
+              example:
+                id: tup_4k8n2q6t0w4y8b2d6g0j4m8p
+                object: top_up
+                status: paid
+                amount: { amount: "500.00", currency: INR }
+                created_at: "2026-12-29T09:30:00.120Z"
+                paid_at: "2026-12-29T09:31:12.480Z"
+        "404":
+          description: No such top-up in this project (`top_up_not_found`).
+  /webhooks/razorpay:
+    post:
+      operationId: receiveRazorpayWebhook
+      summary: Receive an event from the payment provider
+      description: |
+        Not part of the dashboard's own surface: called by Razorpay, with no
+        cookie. The signature over the exact body is the authentication. An
+        event only prompts Twixt to ask the provider for the current state.
+        Events about payments Twixt does not know are accepted and ignored.
+        The route exists only when a payment provider is configured.
+      security: []
+      parameters:
+        - name: X-Razorpay-Signature
+          in: header
+          required: true
+          schema: { type: string }
+          description: Hex HMAC-SHA256 of the body, keyed with the webhook secret.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+            example: { event: payment.captured, payload: { payment: { entity: { id: pay_example, order_id: order_example } } } }
+      responses:
+        "200":
+          description: Accepted.
+        "400":
+          description: The signature does not match (`invalid_signature`).
 components:
   securitySchemes:
     session:
@@ -278,6 +403,34 @@ components:
         name: { type: string }
         organization_id: { type: string }
         created_at: { type: string, format: date-time }
+    Money:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount: { type: string, description: Rupees as a decimal string. }
+        currency: { type: string, enum: [INR] }
+    TopUp:
+      type: object
+      required: [id, object, status, amount, created_at, paid_at]
+      properties:
+        id: { type: string }
+        object: { type: string, enum: [top_up] }
+        status:
+          type: string
+          enum: [created, paid, expired]
+          description: "`expired` means nothing was paid within three days. A payment that arrives later is still credited."
+        amount: { $ref: "#/components/schemas/Money" }
+        created_at: { type: string, format: date-time }
+        paid_at: { type: [string, "null"], format: date-time }
+        checkout:
+          type: object
+          description: What the browser needs to open the payment window. Present only in the response that creates the top-up.
+          required: [key_id, order_id, amount_paise, currency]
+          properties:
+            key_id: { type: string }
+            order_id: { type: string }
+            amount_paise: { type: integer }
+            currency: { type: string, enum: [INR] }
     ApiKey:
       type: object
       required: [id, object, name, mode, last_four, created_at, last_used_at, revoked_at]
