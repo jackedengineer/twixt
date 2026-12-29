@@ -27,7 +27,7 @@ export default defineConfig({
       url: "http://localhost:8080/healthz",
       reuseExistingServer: !ci,
       timeout: 180_000,
-      env: { TWIXT_ENV: "development" },
+      env: { TWIXT_ENV: "development", TWIXT_OPERATORS: "operator@twixt.test" },
     },
     { command: "pnpm dev", url: "http://localhost:5173", reuseExistingServer: !ci },
   ],

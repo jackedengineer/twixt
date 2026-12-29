@@ -12,9 +12,11 @@ export interface Account {
   createKey: (mode: "test" | "live", name?: string) => Promise<string>;
 }
 
-/** Signs the page's browser in as a new user with a new, empty project. */
-export async function signIn(page: Page): Promise<Account> {
-  const email = `e2e-${randomUUID()}@twixt.test`;
+/** The one address the test API lets use the admin screens. */
+export const OPERATOR = "operator@twixt.test";
+
+/** Signs the page's browser in, as a new user with a new, empty project unless an address is given. */
+export async function signIn(page: Page, email = `e2e-${randomUUID()}@twixt.test`): Promise<Account> {
   const origin = { Origin: "http://localhost:5173" };
   const res = await page.request.post("/dashboard/session/dev", { data: { email }, headers: origin });
   expect(res.status(), "development sign-in").toBe(201);

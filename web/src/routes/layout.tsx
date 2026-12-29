@@ -1,6 +1,6 @@
-import { Ban, Globe, KeyRound, ListTree, LogOut, Menu, Pencil, Rocket, WalletMinimal, Webhook, X } from "lucide-react";
+import { Ban, Globe, KeyRound, ListTree, LogOut, Menu, Pencil, Rocket, ShieldCheck, WalletMinimal, Webhook, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router";
+import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { RenameProject } from "../components/rename-project";
 import { ErrorNote } from "../components/ui";
 import type { Mode } from "../lib/api";
@@ -157,6 +157,14 @@ export function Layout() {
               </NavLink>
             ))}
           </nav>
+          {session.operator && (
+            <div className="p-2">
+              <Link to="/admin" className="flex h-10 items-center gap-2 rounded-control px-2 font-medium text-muted hover:text-text md:h-8">
+                <ShieldCheck size={16} strokeWidth={1.5} aria-hidden />
+                Admin
+              </Link>
+            </div>
+          )}
           <div className="flex items-center gap-2 border-t border-border p-3">
             <span className="min-w-0 flex-1 truncate text-muted" title={session.user.email}>
               {session.user.email}

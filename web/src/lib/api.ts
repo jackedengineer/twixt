@@ -73,6 +73,29 @@ export interface Project {
 export interface Session {
   user: { id: string; email: string; name: string };
   projects: Project[];
+  /** Whether this person runs Twixt and may use the admin screens. */
+  operator?: boolean;
+}
+
+export interface AdminSummary {
+  users: number;
+  projects: number;
+  signup_credits_given: number;
+  signup_credit_slots: number;
+}
+
+/** A project as an operator sees it. */
+export interface AdminProject {
+  id: string;
+  name: string;
+  owners: string[];
+  created_at: string;
+  available: Money;
+  daily_spend_limit: Money;
+  live: boolean;
+  suspension: { reason: string; suspended_at: string } | null;
+  /** Live messages in the last seven days. */
+  sending: { sent: number; bounced: number; complained: number };
 }
 
 export interface Money {
