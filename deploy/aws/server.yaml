@@ -617,6 +617,31 @@ Resources:
       # No email when it ends: silence does not mean someone dealt with it.
       AlarmActions: [!Ref Alerts]
 
+  SendingAttentionCount:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref Logs
+      FilterPattern: '{ $.msg = "sending needs attention" }'
+      MetricTransformations:
+        - {MetricNamespace: Twixt, MetricName: SendingAttention, MetricValue: "1", DefaultValue: 0, Unit: Count}
+
+  SendingAttention:
+    Type: AWS::CloudWatch::Alarm
+    DependsOn: SendingAttentionCount
+    Properties:
+      AlarmName: twixt-sending-attention
+      AlarmDescription: A project's live sending was suspended by the sending checks. DEPLOY.md, under Projects that send badly, says what to do.
+      Namespace: Twixt
+      MetricName: SendingAttention
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      # No email when it ends: silence does not mean someone dealt with it.
+      AlarmActions: [!Ref Alerts]
+
   # The next three read what deploy/host/watch.sh reports every minute.
   WorkerBehind:
     Type: AWS::CloudWatch::Alarm

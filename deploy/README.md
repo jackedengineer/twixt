@@ -130,6 +130,7 @@ problem that takes the server down can set off more than one.
 | `twixt-server-unhealthy` | AWS's own checks of the machine fail | A failed host is replaced by AWS within minutes. If it is not over in ten, reboot the instance |
 | `twixt-server-errors` | Three or more answers were a 5xx within five minutes | Look for level `ERROR` in the `/twixt/prod` log group. If a deploy just ran, roll back |
 | `twixt-payment-attention` | A payment did not match, a refund was refused, or money was disputed or taken back | Search the `/twixt/prod` log group for `payment needs attention`, then follow [Payments](../DEPLOY.md#payments) |
+| `twixt-sending-attention` | The sending checks suspended a project: its email bounced, was marked as spam, or carried codes nobody entered | Search the `/twixt/prod` log group for `sending needs attention`, then follow [Projects that send badly](../DEPLOY.md#projects-that-send-badly) |
 | `twixt-worker-behind` | Work has waited over two minutes for the worker, for five minutes running; or the server has stopped reporting, which takes about ten minutes to show | `docker logs --tail 50 twixt-worker`; if it is quiet, `systemctl status twixt-watch.timer` |
 | `twixt-backup-overdue` | No backup has been stored for over two hours | `journalctl -u twixt-backup -n 50` |
 | `twixt-disk-filling` | A disk is over 80% full | `df -h / /data`, then `docker system df` |
