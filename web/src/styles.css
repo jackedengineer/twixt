@@ -109,3 +109,16 @@
     }
   }
 }
+
+/*
+  Razorpay's script adds these two rules inline, which the content policy
+  refuses. Having them here keeps the policy strict and its window whole.
+*/
+.razorpay-container > iframe {
+  min-height: 100% !important;
+}
+@keyframes rzp-rot {
+  to {
+    transform: rotate(360deg);
+  }
+}

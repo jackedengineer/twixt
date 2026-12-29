@@ -31,13 +31,16 @@ function origin(env: Record<string, string>, name: string): string {
  *
  * - `_headers`: security headers. The content policy allows scripts, styles
  *   and fonts only from the app itself and connections only to the API, so
- *   an injected script has nowhere to load from and nowhere to send to.
+ *   an injected script has nowhere to load from and nowhere to send to. The
+ *   one exception is the payment provider, whose window is a frame opened
+ *   by its own script: card details never touch this app.
  * - `_redirects`: every path serves the app, which does its own routing.
  */
 function staticHost(api: string): Plugin {
   const policy = [
     "default-src 'none'",
-    "script-src 'self'",
+    "script-src 'self' https://checkout.razorpay.com",
+    "frame-src https://api.razorpay.com https://checkout.razorpay.com",
     "style-src 'self'",
     "font-src 'self'",
     "img-src 'self' data:",
@@ -53,7 +56,7 @@ function staticHost(api: string): Plugin {
     "  X-Content-Type-Options: nosniff",
     "  X-Frame-Options: DENY",
     "  Referrer-Policy: strict-origin-when-cross-origin",
-    "  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()",
+    "  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(self \"https://api.razorpay.com\")",
     "  X-Robots-Tag: noindex",
     "",
     "# File names under /assets contain a hash of their contents.",
