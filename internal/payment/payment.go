@@ -63,7 +63,7 @@ var (
 	// ErrNotFound means the project has no such top-up.
 	ErrNotFound = errors.New("payment: no such top-up")
 	// ErrAmount means a top-up or refund amount cannot be used.
-	ErrAmount = errors.New("payment: amount out of range")
+	ErrAmount = errors.New("payment: amount out of range, or more than is left of the payment")
 	// ErrNotPaid means there is nothing to refund.
 	ErrNotPaid = errors.New("payment: top-up is not paid")
 )
