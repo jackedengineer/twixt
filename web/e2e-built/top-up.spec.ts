@@ -30,12 +30,13 @@ test.describe.configure({ mode: "serial" }); // the stand-in's outage is shared
 test.beforeEach(({ page }) => page.route("https://checkout.razorpay.com/**", (r) => r.fulfill({ contentType: "text/javascript", body: checkoutScript })));
 test.afterEach(({ request }) => request.post(`${PROVIDER}/mode/up`));
 
-async function wallet(page: Page, approved: boolean) {
+/** Opens the live wallet of a new project, which may send live unless it is suspended first. */
+async function wallet(page: Page, suspended = false) {
   const res = await page.request.post(`${API}/dashboard/session/dev`, { data: { email: `e2e-${randomUUID()}@twixt.test` }, headers: { Origin: "http://localhost:4173" } });
   const project = (await res.json()).projects[0].id;
-  if (approved) execFileSync("go", ["run", "./cmd/twixt", "admin", "go-live", project], { cwd: "..", env: { ...process.env, TWIXT_ENV: "development" } });
+  if (suspended) execFileSync("go", ["run", "./cmd/twixt", "admin", "suspend", project], { cwd: "..", env: { ...process.env, TWIXT_ENV: "development" } });
   await page.goto(`/p/${project}/live/wallet`);
-  await expect(page.getByText(approved ? "Approved" : "Not approved yet", { exact: true })).toBeVisible();
+  await expect(page.getByText(suspended ? "Suspended" : "On", { exact: true })).toBeVisible();
 }
 
 /** Opens the payment window for an amount and returns the order's id. */
@@ -53,7 +54,7 @@ async function toPayment(page: Page, amount?: string): Promise<string> {
 test("money is added once the provider confirms it", async ({ page, request }) => {
   const problems: string[] = [];
   page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
-  await wallet(page, true);
+  await wallet(page);
 
   await page.getByRole("button", { name: "Add money" }).click();
   const dialog = page.getByRole("dialog");
@@ -77,7 +78,7 @@ test("money is added once the provider confirms it", async ({ page, request }) =
 });
 
 test("a payment that takes a moment is waited for, and closing the window adds nothing", async ({ page, request }) => {
-  await wallet(page, true);
+  await wallet(page);
   await toPayment(page);
   await page.getByRole("button", { name: "Close" }).click();
   await expect(page.getByText("No activity yet")).toBeVisible();
@@ -91,8 +92,8 @@ test("a payment that takes a moment is waited for, and closing the window adds n
   await expect(page.getByRole("status")).toContainText("₹500.00 added");
 });
 
-test("problems are explained, and a project that is not approved cannot pay", async ({ page, request }) => {
-  await wallet(page, true);
+test("problems are explained, and a suspended project cannot pay", async ({ page, request }) => {
+  await wallet(page);
   await request.post(`${PROVIDER}/mode/down`);
   await page.getByRole("button", { name: "Add money" }).click();
   await page.getByRole("button", { name: "Continue to payment" }).click();
@@ -105,6 +106,7 @@ test("problems are explained, and a project that is not approved cannot pay", as
   await page.getByRole("button", { name: "Continue to payment" }).click();
   await expect(page.getByRole("dialog").getByRole("alert")).toContainText("content blocker");
 
-  await wallet(page, false);
+  await wallet(page, true);
+  await expect(page.getByRole("alert")).toContainText("Live sending is suspended");
   await expect(page.getByRole("button", { name: "Add money" })).toHaveCount(0);
 });
