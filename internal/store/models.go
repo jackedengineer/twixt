@@ -120,6 +120,15 @@ type LedgerTransaction struct {
 	CreatedAt time.Time
 }
 
+type OperatorAction struct {
+	ID           string
+	UserID       string
+	ProjectID    string
+	Action       string
+	AmountMicros *int64
+	CreatedAt    time.Time
+}
+
 type Organization struct {
 	ID        string
 	Name      string

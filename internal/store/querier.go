@@ -175,6 +175,8 @@ type Querier interface {
 	// For the worker that records provider reports, which serves every tenant
 	// and knows an email only by the id the provider echoes back.
 	LockEmailForWorker(ctx context.Context, id string) (Email, error)
+	// Makes changes to one project take turns. No row means there is no such project.
+	LockProject(ctx context.Context, id string) (string, error)
 	// Locks the project row so two live sends cannot both pass the daily spend
 	// check with the same remaining allowance.
 	LockProjectForSending(ctx context.Context, id string) (LockProjectForSendingRow, error)
@@ -195,7 +197,18 @@ type Querier interface {
 	MarkTopUpPaid(ctx context.Context, arg MarkTopUpPaidParams) (TopUp, error)
 	MarkVerificationAttemptSent(ctx context.Context, arg MarkVerificationAttemptSentParams) (int64, error)
 	MarkVerificationVerified(ctx context.Context, arg MarkVerificationVerifiedParams) (Verification, error)
+	OperatorGetProject(ctx context.Context, id string) (OperatorGetProjectRow, error)
+	// Newest first. @q matches part of a name or of an owner's address, or a
+	// whole id; empty matches everything.
+	OperatorListProjects(ctx context.Context, arg OperatorListProjectsParams) ([]OperatorListProjectsRow, error)
+	OperatorProjectCursor(ctx context.Context, id string) (time.Time, error)
+	// Live messages of the given projects since @since: how many were sent,
+	// bounced for good, and were marked as spam.
+	OperatorSendingCounts(ctx context.Context, arg OperatorSendingCountsParams) ([]OperatorSendingCountsRow, error)
+	// These queries reach across projects. Only internal/operator may use them.
+	OperatorSummary(ctx context.Context) (OperatorSummaryRow, error)
 	RecordFailedVerificationCheck(ctx context.Context, arg RecordFailedVerificationCheckParams) (Verification, error)
+	RecordOperatorAction(ctx context.Context, arg RecordOperatorActionParams) error
 	RecordVerificationSends(ctx context.Context, arg RecordVerificationSendsParams) (Verification, error)
 	// Used when the request failed on our side, so the client may retry it.
 	ReleaseIdempotencyKey(ctx context.Context, arg ReleaseIdempotencyKeyParams) error

@@ -14,6 +14,7 @@ import (
 	"github.com/jackedengineer/twixt/internal/httpx"
 	"github.com/jackedengineer/twixt/internal/idempotency"
 	"github.com/jackedengineer/twixt/internal/oauth"
+	"github.com/jackedengineer/twixt/internal/operator"
 	"github.com/jackedengineer/twixt/internal/payment"
 	"github.com/jackedengineer/twixt/internal/session"
 	"github.com/jackedengineer/twixt/internal/store"
@@ -48,6 +49,9 @@ type Deps struct {
 	// PaymentWebhookSecret checks webhooks from the payment provider.
 	// Empty means they are not accepted.
 	PaymentWebhookSecret string
+	// Operator is what the people who run this server can do to any
+	// project. Nil, or one naming nobody, hides its routes from everyone.
+	Operator *operator.Service
 	// Queries is direct database access for the balance and for
 	// dashboard-only resources.
 	Queries *store.Queries
@@ -105,7 +109,7 @@ func NewRouter(d Deps) http.Handler {
 	})
 
 	if d.Sessions != nil {
-		dash := dashboard{sessions: d.Sessions, q: d.Queries, opts: d.Dashboard, log: d.Log, providers: d.Dashboard.Providers, http: oauth.NewClient()}
+		dash := dashboard{sessions: d.Sessions, q: d.Queries, opts: d.Dashboard, log: d.Log, operator: d.Operator, providers: d.Dashboard.Providers, http: oauth.NewClient()}
 		r.Route("/dashboard", func(r chi.Router) {
 			r.Use(dash.guardOrigin)
 			r.Get("/auth/providers", dash.authProviders)
@@ -125,6 +129,16 @@ func NewRouter(d Deps) http.Handler {
 				r.Get("/session", dash.getSession)
 				r.Delete("/session", dash.signOut)
 				r.Post("/projects/{project_id}/rename", dash.renameProject)
+				r.Route("/admin", func(r chi.Router) {
+					r.Use(dash.requireOperator)
+					adm := admin{svc: d.Operator, log: d.Log}
+					r.Get("/summary", adm.summary)
+					r.Get("/projects", adm.list)
+					r.Post("/projects/{project_id}/credit", adm.credit)
+					r.Post("/projects/{project_id}/suspend", adm.suspend)
+					r.Post("/projects/{project_id}/resume", adm.resume)
+					r.Post("/projects/{project_id}/spend_limit", adm.spendLimit)
+				})
 				r.Route("/projects/{project_id}/{mode}", func(r chi.Router) {
 					r.Use(dash.requireProject)
 					// The dashboard reads what the API recorded and manages

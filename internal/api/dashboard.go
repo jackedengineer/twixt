@@ -14,6 +14,7 @@ import (
 	"github.com/jackedengineer/twixt/internal/httpx"
 	"github.com/jackedengineer/twixt/internal/id"
 	"github.com/jackedengineer/twixt/internal/oauth"
+	"github.com/jackedengineer/twixt/internal/operator"
 	"github.com/jackedengineer/twixt/internal/project"
 	"github.com/jackedengineer/twixt/internal/session"
 	"github.com/jackedengineer/twixt/internal/store"
@@ -50,6 +51,7 @@ type dashboard struct {
 	providers map[string]*oauth.Provider
 	http      *http.Client
 	sessions  *session.Service
+	operator  *operator.Service
 	q         *store.Queries
 	opts      DashboardOptions
 	log       *slog.Logger
@@ -191,6 +193,7 @@ type sessionJSON struct {
 	Object    string        `json:"object"`
 	User      userJSON      `json:"user"`
 	Projects  []projectJSON `json:"projects"`
+	Operator  bool          `json:"operator"`
 	ExpiresAt time.Time     `json:"expires_at"`
 }
 
@@ -205,7 +208,7 @@ func (d dashboard) writeSession(w http.ResponseWriter, r *http.Request, status i
 		return
 	}
 	out := sessionJSON{
-		Object: "session", ExpiresAt: sess.ExpiresAt, Projects: make([]projectJSON, len(projects)),
+		Object: "session", ExpiresAt: sess.ExpiresAt, Operator: d.operator.Allows(sess.Email), Projects: make([]projectJSON, len(projects)),
 		User: userJSON{ID: sess.UserID, Object: "user", Email: sess.Email, Name: sess.Name},
 	}
 	for i, p := range projects {

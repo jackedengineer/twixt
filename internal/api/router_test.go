@@ -19,6 +19,7 @@ import (
 	"github.com/jackedengineer/twixt/internal/domain"
 	"github.com/jackedengineer/twixt/internal/email"
 	"github.com/jackedengineer/twixt/internal/id"
+	"github.com/jackedengineer/twixt/internal/operator"
 	"github.com/jackedengineer/twixt/internal/payment"
 	"github.com/jackedengineer/twixt/internal/razorpay"
 	"github.com/jackedengineer/twixt/internal/session"
@@ -56,10 +57,14 @@ func setupDashboard(t *testing.T, opts api.DashboardOptions) (*httptest.Server, 
 	q := store.New(pool)
 	srv := httptest.NewServer(api.NewRouter(api.Deps{Version: "test-build", Log: log, DB: db.NewReadiness(pool), Keys: q, Idem: q, Verify: verify.New(pool, verifyOptions), Email: email.New(pool, emailOptions), Domains: domain.New(pool, domain.Options{Provider: registrar, Reserved: []string{"twixt.test"}}), Webhooks: webhook.New(pool, local),
 		Sessions: session.New(pool, session.Options{}), Queries: q, Dashboard: opts, Limits: limits,
+		Operator: operator.New(pool, operator.Options{Emails: []string{operatorEmail}, SignupCreditSlots: 10}),
 		Payments: payment.New(pool, payments, log), PaymentWebhookSecret: paymentWebhookSecret}))
 	t.Cleanup(srv.Close)
 	return srv, pool
 }
+
+// operatorEmail is the one address the test servers let use the admin routes.
+const operatorEmail = "operator@example.com"
 
 const dashboardOrigin = "https://app.twixt.test"
 
