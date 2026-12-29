@@ -592,6 +592,31 @@ Resources:
       AlarmActions: [!Ref Alerts]
       OKActions: [!Ref Alerts]
 
+  PaymentAttentionCount:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref Logs
+      FilterPattern: '{ $.msg = "payment needs attention" }'
+      MetricTransformations:
+        - {MetricNamespace: Twixt, MetricName: PaymentAttention, MetricValue: "1", DefaultValue: 0, Unit: Count}
+
+  PaymentAttention:
+    Type: AWS::CloudWatch::Alarm
+    DependsOn: PaymentAttentionCount
+    Properties:
+      AlarmName: twixt-payment-attention
+      AlarmDescription: A payment, refund or dispute needs a person. DEPLOY.md, under Payments, says what to do.
+      Namespace: Twixt
+      MetricName: PaymentAttention
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      # No email when it ends: silence does not mean someone dealt with it.
+      AlarmActions: [!Ref Alerts]
+
   # The next three read what deploy/host/watch.sh reports every minute.
   WorkerBehind:
     Type: AWS::CloudWatch::Alarm
