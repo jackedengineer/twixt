@@ -12,7 +12,7 @@ type Input struct {
 
 func (e *Input) Error() string { return e.Code + ": " + e.Message }
 
-// ErrLiveUnavailable means live sending is not enabled yet.
+// ErrLiveUnavailable means this server has no live sending configured.
 var ErrLiveUnavailable = errors.New("live mode unavailable")
 
 var (

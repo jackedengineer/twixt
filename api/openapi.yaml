@@ -1387,14 +1387,28 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorResponse" }
-          example:
-            error:
-              type: permission_error
-              code: project_suspended
-              message: Live sending is suspended for this project.
-              suggestion: The suspension field of GET /v1/balance says why. Fix the cause, then write to Twixt to have sending resumed. Test keys (sk_test_...) still work.
-              doc_url: https://twixt.jacked.dev/docs/errors/project_suspended
-              request_id: req_xg3k82w5rmf5jr1f941n4svf
+          examples:
+            suspended:
+              summary: The project is suspended
+              value:
+                error:
+                  type: permission_error
+                  code: project_suspended
+                  message: Live sending is suspended for this project.
+                  suggestion: The suspension field of GET /v1/balance says why. Fix the cause, then write to Twixt to have sending resumed. Test keys (sk_test_...) still work.
+                  doc_url: https://twixt.jacked.dev/docs/errors/project_suspended
+                  request_id: req_xg3k82w5rmf5jr1f941n4svf
+            no_email_address:
+              summary: A live verification with only a phone number
+              value:
+                error:
+                  type: permission_error
+                  code: live_mode_unavailable
+                  param: to.email
+                  message: "A live verification needs an email address: codes cannot be sent by SMS or WhatsApp in live mode yet."
+                  suggestion: Include to.email and the code is sent there. To try SMS or WhatsApp, use a test key (sk_test_...), which sends nothing and costs nothing.
+                  doc_url: https://twixt.jacked.dev/docs/errors/live_mode_unavailable
+                  request_id: req_xg3k82w5rmf5jr1f941n4svf
     InsufficientBalance:
       description: The wallet cannot cover this message. Nothing was stored or sent.
       content:

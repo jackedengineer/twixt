@@ -76,8 +76,11 @@ var (
 	ErrNotFound = errors.New("verify: not found")
 	// ErrNotPending means the verification has already ended.
 	ErrNotPending = errors.New("verify: not pending")
-	// ErrLiveUnavailable means live sending is not enabled yet.
+	// ErrLiveUnavailable means this server has no live sending configured.
 	ErrLiveUnavailable = fault.ErrLiveUnavailable
+	// ErrLiveNeedsEmail means a live verification has no email address:
+	// email is the only channel with a live mode so far.
+	ErrLiveNeedsEmail = errors.New("verify: live verification without an email address")
 )
 
 // InputError describes a request the caller can fix.
@@ -159,10 +162,15 @@ func (s *Service) Create(ctx context.Context, sc auth.Principal, p CreateParams)
 	if ierr != nil {
 		return Verification{}, false, ierr
 	}
-	// Live mode can only send by email so far, so a live verification
-	// needs an email channel to fall back to.
-	if sc.Mode == apikey.Live && (!s.opts.Live || !slices.Contains(in.channels, ChannelEmail)) {
-		return Verification{}, false, ErrLiveUnavailable
+	if sc.Mode == apikey.Live {
+		if !s.opts.Live {
+			return Verification{}, false, ErrLiveUnavailable
+		}
+		// Live mode can only send by email so far, so a live verification
+		// needs an email channel to fall back to.
+		if !slices.Contains(in.channels, ChannelEmail) {
+			return Verification{}, false, ErrLiveNeedsEmail
+		}
 	}
 
 	// A concurrent request for the same recipient can win the insert after
