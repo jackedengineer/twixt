@@ -36,7 +36,7 @@ func writeCommonError(w http.ResponseWriter, r *http.Request, err error) bool {
 	case errors.Is(err, fault.ErrLiveUnavailable):
 		httpx.WriteError(w, r, httpx.Error{
 			Status: http.StatusForbidden, Type: httpx.TypePermission, Code: "live_mode_unavailable",
-			Message:    "Live sending is not available yet.",
+			Message:    "Live sending is not available right now.",
 			Suggestion: "Use a test key (sk_test_...). Test mode behaves like live mode but sends nothing and costs nothing.",
 		})
 	case errors.Is(err, fault.ErrProjectSuspended):

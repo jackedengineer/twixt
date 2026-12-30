@@ -17,6 +17,11 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
   `twixt admin spend-limit <project_id> <rupees>` sets a project's daily
   limit.
 
+### Fixed
+
+- A live verification with only a phone number is still refused with
+  `live_mode_unavailable`, but the message now says to include `to.email`.
+
 ### Added
 
 - Twixt suspends a project whose live email keeps reaching addresses that

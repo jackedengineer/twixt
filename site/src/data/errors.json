@@ -144,7 +144,7 @@
     "type": "permission_error",
     "status": 403,
     "meaning": "This cannot be sent in live mode yet. Live verifications send by email only, so one without an email address is refused; SMS and WhatsApp work in test mode only.",
-    "fix": "Use a test key (sk_test_...), which behaves like live mode but sends nothing and costs nothing. For a live verification, include to.email."
+    "fix": "For a live verification, include to.email. To try SMS or WhatsApp, use a test key (sk_test_...), which behaves like live mode but sends nothing and costs nothing."
   },
   {
     "code": "max_sends_reached",

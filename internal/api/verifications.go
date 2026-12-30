@@ -160,6 +160,12 @@ func (h verifications) fail(w http.ResponseWriter, r *http.Request, err error) {
 			Message:    "No verification with this id exists in this project and mode.",
 			Suggestion: "Check the id, and that you are using a key for the same project and the same mode (test or live) that created it.",
 		})
+	case errors.Is(err, verify.ErrLiveNeedsEmail):
+		httpx.WriteError(w, r, httpx.Error{
+			Status: http.StatusForbidden, Type: httpx.TypePermission, Code: "live_mode_unavailable", Param: "to.email",
+			Message:    "A live verification needs an email address: codes cannot be sent by SMS or WhatsApp in live mode yet.",
+			Suggestion: "Include to.email and the code is sent there. To try SMS or WhatsApp, use a test key (sk_test_...), which sends nothing and costs nothing.",
+		})
 	case errors.Is(err, verify.ErrNotPending):
 		httpx.WriteError(w, r, httpx.Error{
 			Status: http.StatusConflict, Type: httpx.TypeConflict, Code: "verification_not_pending",

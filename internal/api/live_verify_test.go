@@ -61,7 +61,14 @@ func TestALiveVerificationNeedsMoney(t *testing.T) {
 
 func TestALiveVerificationCannotSendToAPhoneYet(t *testing.T) {
 	c := liveClient(t, 1)
-	c.create(phoneOnly("+919811122233")).want(t, http.StatusForbidden, "error.code", "live_mode_unavailable")
+	r := c.create(phoneOnly("+919811122233"))
+	r.want(t, http.StatusForbidden, "error.code", "live_mode_unavailable", "error.param", "to.email")
+	// Live email works, so the answer must not read as if nothing does.
+	for _, field := range []string{"message", "suggestion"} {
+		if s, _ := at(r.body, "error", field).(string); !strings.Contains(s, "email") {
+			t.Errorf("%s = %q, want it to point to email", field, s)
+		}
+	}
 	c.wantBalance("1.00", "0.00", "0.00")
 }
 
