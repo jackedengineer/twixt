@@ -19,6 +19,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 
 ### Fixed
 
+- The quickstart in the dashboard works in live mode: it offers a live key
+  and shows how to send a real code by email. It used to say that live
+  sending was not available.
 - A live verification with only a phone number is still refused with
   `live_mode_unavailable`, but the message now says to include `to.email`.
 
