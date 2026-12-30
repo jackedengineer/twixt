@@ -3,7 +3,7 @@ import { Check } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Button, Card, CopyButton, ErrorNote, PageHeader } from "../components/ui";
-import { type ApiKey, type Page, type Verification, api } from "../lib/api";
+import { type ApiKey, type Balance, type Page, type Verification, api } from "../lib/api";
 import { useScope } from "../lib/session";
 
 const API_URL = import.meta.env.VITE_PUBLIC_API_URL ?? "http://localhost:8080";
@@ -29,20 +29,37 @@ export function Quickstart() {
   const sent = Boolean(latest);
   const verified = recent.data?.data.some((v) => v.status === "verified") ?? false;
 
+  // A live code is only sent when the wallet can pay for it, so say so before
+  // the first request is refused rather than after.
+  const live = mode === "live";
+  const balance = useQuery({
+    queryKey: [base, "balance"],
+    queryFn: () => api<Balance>("GET", `${base}/balance`),
+    enabled: live,
+    refetchInterval: 10_000,
+  });
+  const waiting = loading || (live && balance.isPending);
+  const suspended = live && balance.data?.live === false;
+  const empty = live && balance.data !== undefined && Number(balance.data.available.amount) <= 0;
+
   const auth = `-H "Authorization: Bearer ${secret ?? `sk_${mode}_...`}"`;
-  const send = `curl ${API_URL}/v1/verifications \\\n  ${auth} \\\n  -d '{"to": {"phone_number": "+919876543210"}}'`;
-  const check = `curl ${API_URL}/v1/verifications/${latest?.id ?? "ver_..."}/check \\\n  ${auth} \\\n  -d '{"code": "123456"}'`;
+  const to = live ? `{"email": "you@example.com"}` : `{"phone_number": "+919876543210"}`;
+  const code = live ? "CODE_FROM_THE_EMAIL" : "123456";
+  const send = `curl ${API_URL}/v1/verifications \\\n  ${auth} \\\n  -d '{"to": ${to}}'`;
+  const check = `curl ${API_URL}/v1/verifications/${latest?.id ?? "ver_..."}/check \\\n  ${auth} \\\n  -d '{"code": "${code}"}'`;
 
   return (
     <>
-      <PageHeader title="Quickstart" description="Send a verification code and check it. In test mode nothing is sent and the code is always 123456." />
-      {mode === "live" && (
-        <p role="status" className="mb-4 rounded-card border border-border bg-surface p-4 text-muted">
-          Live sending is not available yet. <Link className="text-accent underline-offset-2 hover:underline" to={home.replace(/live$/, "test") + "/quickstart"}>Switch to test mode</Link> to try the API.
-        </p>
-      )}
+      <PageHeader
+        title="Quickstart"
+        description={
+          live
+            ? "Send a real verification code by email and check it. Each code is charged to your wallet. SMS and WhatsApp are not available in live mode yet."
+            : "Send a verification code and check it. In test mode nothing is sent and the code is always 123456."
+        }
+      />
       <ol className="space-y-4">
-        <Step n={1} done={Boolean(secret) || sent} title="Get a test key">
+        <Step n={1} done={Boolean(secret) || sent} title={`Get a ${mode} key`}>
           {loading && !secret ? (
             <div aria-hidden>
               <Placeholder className="mb-3 w-80" />
@@ -59,8 +76,8 @@ export function Quickstart() {
               <p className="mb-3 text-muted">
                 Create one here to fill it into the commands below, or use a key you already have from <Link className="text-accent underline-offset-2 hover:underline" to={`${home}/api-keys`}>API keys</Link>.
               </p>
-              <Button variant="primary" busy={key.isPending} disabled={mode === "live"} onClick={() => key.mutate()}>
-                Create a test key
+              <Button variant="primary" busy={key.isPending} onClick={() => key.mutate()}>
+                Create a {mode} key
               </Button>
               {key.error && (
                 <div className="mt-3">
@@ -70,10 +87,18 @@ export function Quickstart() {
             </>
           )}
         </Step>
-        <Step n={2} done={sent} title="Send a code">
+        <Step n={2} done={sent} title={live ? "Send a code to your own email" : "Send a code"}>
           <Snippet code={send} />
-          {loading ? (
+          {waiting ? (
             <Placeholder className="mt-2 w-56" />
+          ) : suspended || empty ? (
+            <p className="mt-2 text-muted">
+              {suspended ? "Live sending is suspended, so this will be refused. " : "Your wallet is empty, so this will be refused. "}
+              <Link className="text-accent underline-offset-2 hover:underline" to={`${home}/wallet`}>
+                {suspended ? "See why in Wallet" : "Open Wallet"}
+              </Link>
+              .
+            </p>
           ) : (
             <p className="mt-2 text-muted">{sent ? "Received. It is in Messages with its full timeline." : "Waiting for your first request…"}</p>
           )}
@@ -91,6 +116,15 @@ export function Quickstart() {
           </p>
         </Step>
       </ol>
+      {live && (
+        <p className="mt-4 text-muted">
+          Sending your own emails, such as receipts?{" "}
+          <Link className="text-accent underline-offset-2 hover:underline" to={`${home}/domains`}>
+            Verify your domain
+          </Link>{" "}
+          first. Codes do not need one.
+        </p>
+      )}
     </>
   );
 }
