@@ -2,12 +2,21 @@ package db
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// maxConns is how many connections one process keeps unless the URL sets
+// pool_max_conns. The driver's own default is four on a small server,
+// which a handful of requests waiting on a lock use up, and which the
+// worker's jobs, each with a loop of its own, would queue behind. Two API
+// processes and a worker at this size use under a third of what Postgres
+// allows by default.
+const maxConns = 10
 
 // Connect opens a connection pool whose timestamps are read as UTC.
 //
@@ -20,6 +29,9 @@ func Connect(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return nil, err
+	}
+	if !strings.Contains(url, "pool_max_conns") {
+		cfg.MaxConns = maxConns
 	}
 	cfg.AfterConnect = func(_ context.Context, conn *pgx.Conn) error {
 		conn.TypeMap().RegisterType(&pgtype.Type{
