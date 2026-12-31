@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -36,9 +37,18 @@ const (
 	// lease is how long a claimed delivery is hidden from other workers.
 	// It must exceed the request timeout; if the worker dies, the delivery
 	// reappears when the lease lapses.
-	lease       = 2 * time.Minute
-	batchSize   = 50
-	concurrency = 8
+	lease = 2 * time.Minute
+	// dispatchBatch is how many events one round turns into deliveries.
+	dispatchBatch = 50
+	// Senders is how many deliveries a worker makes at once.
+	Senders = 8
+	// perEndpoint is how many of them may be to the same endpoint, so one
+	// that answers slowly leaves the rest free for everybody else's.
+	perEndpoint = 2
+	// rest is how long an endpoint that did not answer at all is left
+	// alone. Without it a backlog for a dead endpoint would be tried one
+	// timeout after another.
+	rest = 30 * time.Second
 )
 
 // Payload is the body of a webhook delivery, and the event object the API
@@ -66,11 +76,21 @@ type Worker struct {
 	log    *slog.Logger
 	// secrets opens the signing secrets, which are stored sealed.
 	secrets sealed.Keys
+
+	mu sync.Mutex
+	// sending counts the deliveries under way to each endpoint.
+	sending map[string]int
+	// resting holds the endpoints that did not answer, and until when they
+	// are left alone.
+	resting map[string]time.Time
 }
 
 // NewWorker returns a Worker.
 func NewWorker(pool *pgxpool.Pool, log *slog.Logger, opts Options) *Worker {
-	return &Worker{pool: pool, client: newClient(opts.AllowPrivateTargets), log: log, secrets: opts.Secrets}
+	return &Worker{
+		pool: pool, client: newClient(opts.AllowPrivateTargets), log: log, secrets: opts.Secrets,
+		sending: map[string]int{}, resting: map[string]time.Time{},
+	}
 }
 
 // signingSecret returns an endpoint's secret as the customer holds it.
@@ -121,18 +141,26 @@ func (w *Worker) SealSecrets(ctx context.Context) (int, error) {
 	}
 }
 
-// RunOnce dispatches new events and attempts every delivery that is due,
-// and reports how many of each it handled.
+// RunOnce dispatches a batch of new events, then attempts deliveries one
+// after another until none it may attempt is due, and reports how many of
+// each it handled. The worker process runs Dispatch and DeliverNext in
+// loops of their own instead.
 func (w *Worker) RunOnce(ctx context.Context) (dispatched, attempted int, err error) {
-	if dispatched, err = w.dispatch(ctx); err != nil {
+	if dispatched, err = w.Dispatch(ctx); err != nil {
 		return dispatched, 0, err
 	}
-	attempted, err = w.deliver(ctx)
-	return dispatched, attempted, err
+	for {
+		n, err := w.DeliverNext(ctx)
+		if err != nil || n == 0 {
+			return dispatched, attempted, err
+		}
+		attempted += n
+	}
 }
 
-// dispatch creates one delivery per matching endpoint for each new event.
-func (w *Worker) dispatch(ctx context.Context) (int, error) {
+// Dispatch creates one delivery per matching endpoint for each of a batch
+// of new events, and reports how many events that was.
+func (w *Worker) Dispatch(ctx context.Context) (int, error) {
 	tx, err := w.pool.Begin(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("webhook: begin: %w", err)
@@ -140,7 +168,7 @@ func (w *Worker) dispatch(ctx context.Context) (int, error) {
 	defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
 	q := store.New(tx)
 
-	events, err := q.ClaimUndispatchedEvents(ctx, batchSize)
+	events, err := q.ClaimUndispatchedEvents(ctx, dispatchBatch)
 	if err != nil {
 		return 0, fmt.Errorf("webhook: claim events: %w", err)
 	}
@@ -161,31 +189,88 @@ func (w *Worker) dispatch(ctx context.Context) (int, error) {
 	return len(events), tx.Commit(ctx)
 }
 
-// deliver claims the deliveries that are due and attempts each one.
-func (w *Worker) deliver(ctx context.Context) (int, error) {
+// DeliverNext claims the delivery that has waited longest and attempts it,
+// and reports how many deliveries it claimed: one, or none when nothing is
+// due. Run it from several loops at once to make several deliveries at
+// once; between them they send at most perEndpoint to one endpoint, and
+// none to an endpoint that has just failed to answer.
+func (w *Worker) DeliverNext(ctx context.Context) (int, error) {
 	q := store.New(w.pool)
-	claimed, err := q.ClaimDueWebhookDeliveries(ctx, store.ClaimDueWebhookDeliveriesParams{
-		Lease: pgtype.Interval{Microseconds: lease.Microseconds(), Valid: true}, Batch: batchSize,
+	d, err := q.ClaimDueWebhookDelivery(ctx, store.ClaimDueWebhookDeliveryParams{
+		Lease: pgtype.Interval{Microseconds: lease.Microseconds(), Valid: true}, Skip: w.unavailable(),
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
 	if err != nil {
-		return 0, fmt.Errorf("webhook: claim deliveries: %w", err)
+		return 0, fmt.Errorf("webhook: claim delivery: %w", err)
 	}
-	sem := make(chan struct{}, concurrency)
-	var wg sync.WaitGroup
-	for _, d := range claimed {
-		wg.Add(1)
-		sem <- struct{}{}
-		go func() {
-			defer wg.Done()
-			defer func() { <-sem }()
-			if err := w.attempt(ctx, q, d); err != nil {
-				// The lease will lapse and the delivery will be retried.
-				w.log.ErrorContext(ctx, "webhook delivery bookkeeping failed", "delivery_id", d.ID, "error", err)
-			}
-		}()
+	if !w.begin(d.EndpointID) {
+		// Another loop claimed one for the same endpoint at the same
+		// moment and took its last place.
+		if err := q.ReleaseWebhookDelivery(ctx, d.ID); err != nil {
+			return 1, fmt.Errorf("webhook: release delivery: %w", err)
+		}
+		return 1, nil
 	}
-	wg.Wait()
-	return len(claimed), nil
+	defer w.end(d.EndpointID)
+	if err := w.attempt(ctx, q, d); err != nil {
+		// The lease will lapse and the delivery will be retried.
+		w.log.ErrorContext(ctx, "webhook delivery bookkeeping failed", "delivery_id", d.ID, "error", err)
+	}
+	return 1, nil
+}
+
+// unavailable lists the endpoints that must not be sent to right now:
+// those with perEndpoint deliveries under way, and those that are resting.
+func (w *Worker) unavailable() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	skip := []string{}
+	for endpointID, n := range w.sending {
+		if n >= perEndpoint {
+			skip = append(skip, endpointID)
+		}
+	}
+	now := time.Now()
+	for endpointID, until := range w.resting {
+		if now.After(until) {
+			delete(w.resting, endpointID)
+			continue
+		}
+		if w.sending[endpointID] < perEndpoint {
+			skip = append(skip, endpointID)
+		}
+	}
+	return skip
+}
+
+// begin takes a place among the deliveries under way to an endpoint, and
+// reports false when they are all taken.
+func (w *Worker) begin(endpointID string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.sending[endpointID] >= perEndpoint {
+		return false
+	}
+	w.sending[endpointID]++
+	return true
+}
+
+// end gives the place back.
+func (w *Worker) end(endpointID string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.sending[endpointID]--; w.sending[endpointID] == 0 {
+		delete(w.sending, endpointID)
+	}
+}
+
+// letRest leaves an endpoint that did not answer alone for a while.
+func (w *Worker) letRest(endpointID string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.resting[endpointID] = time.Now().Add(rest)
 }
 
 // attempt makes one delivery attempt and records its outcome.
@@ -200,6 +285,9 @@ func (w *Worker) attempt(ctx context.Context, q *store.Queries, d store.WebhookD
 	}
 
 	status, failure := w.post(ctx, ep, t.Event)
+	if failure == "timeout" || failure == "connection_failed" {
+		w.letRest(ep.ID)
+	}
 	var code *int32
 	if status != 0 {
 		c := int32(status) //nolint:gosec // an HTTP status code
@@ -271,29 +359,6 @@ func (w *Worker) post(ctx context.Context, ep store.WebhookEndpoint, e store.Eve
 		return res.StatusCode, ""
 	}
 	return res.StatusCode, fmt.Sprintf("http_%d", res.StatusCode)
-}
-
-// Run calls RunOnce, and each of the extra jobs, every interval until ctx
-// is done. Errors are logged and the loop continues: a worker that exits on
-// a transient database error delivers nothing at all.
-func (w *Worker) Run(ctx context.Context, interval time.Duration, jobs ...func(context.Context) error) {
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	for {
-		for _, job := range jobs {
-			if err := job(ctx); err != nil && ctx.Err() == nil {
-				w.log.ErrorContext(ctx, "worker job failed", "error", err)
-			}
-		}
-		if _, _, err := w.RunOnce(ctx); err != nil && ctx.Err() == nil {
-			w.log.ErrorContext(ctx, "webhook run failed", "error", err)
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
-	}
 }
 
 func ptr(s string) *string { return &s }

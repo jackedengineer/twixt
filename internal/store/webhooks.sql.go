@@ -11,56 +11,45 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const claimDueWebhookDeliveries = `-- name: ClaimDueWebhookDeliveries :many
+const claimDueWebhookDelivery = `-- name: ClaimDueWebhookDelivery :one
 UPDATE webhook_deliveries d
 SET attempts = d.attempts + 1, next_attempt_at = now() + $1::interval
-WHERE d.id IN (
+WHERE d.id = (
     SELECT c.id FROM webhook_deliveries c
     WHERE c.status = 'pending' AND c.next_attempt_at <= now()
+      AND NOT (c.endpoint_id = ANY($2::text[]))
     ORDER BY c.next_attempt_at
-    LIMIT $2
+    LIMIT 1
     FOR UPDATE SKIP LOCKED
 )
 RETURNING d.id, d.event_id, d.endpoint_id, d.status, d.attempts, d.next_attempt_at, d.last_response_status, d.last_error, d.created_at, d.completed_at
 `
 
-type ClaimDueWebhookDeliveriesParams struct {
+type ClaimDueWebhookDeliveryParams struct {
 	Lease pgtype.Interval
-	Batch int32
+	Skip  []string
 }
 
-// Claims deliveries by pushing their next attempt into the future. If the
-// worker dies mid-request the lease lapses and the delivery is tried again:
-// at-least-once, never lost.
-func (q *Queries) ClaimDueWebhookDeliveries(ctx context.Context, arg ClaimDueWebhookDeliveriesParams) ([]WebhookDelivery, error) {
-	rows, err := q.db.Query(ctx, claimDueWebhookDeliveries, arg.Lease, arg.Batch)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []WebhookDelivery
-	for rows.Next() {
-		var i WebhookDelivery
-		if err := rows.Scan(
-			&i.ID,
-			&i.EventID,
-			&i.EndpointID,
-			&i.Status,
-			&i.Attempts,
-			&i.NextAttemptAt,
-			&i.LastResponseStatus,
-			&i.LastError,
-			&i.CreatedAt,
-			&i.CompletedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+// Claims the delivery that has waited longest by pushing its next attempt
+// into the future. If the worker dies mid-request the lease lapses and the
+// delivery is tried again: at-least-once, never lost. Deliveries to the
+// endpoints in @skip are left where they are. No row means nothing is due.
+func (q *Queries) ClaimDueWebhookDelivery(ctx context.Context, arg ClaimDueWebhookDeliveryParams) (WebhookDelivery, error) {
+	row := q.db.QueryRow(ctx, claimDueWebhookDelivery, arg.Lease, arg.Skip)
+	var i WebhookDelivery
+	err := row.Scan(
+		&i.ID,
+		&i.EventID,
+		&i.EndpointID,
+		&i.Status,
+		&i.Attempts,
+		&i.NextAttemptAt,
+		&i.LastResponseStatus,
+		&i.LastError,
+		&i.CreatedAt,
+		&i.CompletedAt,
+	)
+	return i, err
 }
 
 const completeWebhookDelivery = `-- name: CompleteWebhookDelivery :exec
@@ -432,6 +421,18 @@ func (q *Queries) ListWebhookSecretsToSeal(ctx context.Context, currentPrefix st
 		return nil, err
 	}
 	return items, nil
+}
+
+const releaseWebhookDelivery = `-- name: ReleaseWebhookDelivery :exec
+UPDATE webhook_deliveries
+SET attempts = attempts - 1, next_attempt_at = now()
+WHERE id = $1 AND status = 'pending' AND attempts > 0
+`
+
+// Puts back a claimed delivery that was not attempted, as it was.
+func (q *Queries) ReleaseWebhookDelivery(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, releaseWebhookDelivery, id)
+	return err
 }
 
 const rescheduleWebhookDelivery = `-- name: RescheduleWebhookDelivery :exec

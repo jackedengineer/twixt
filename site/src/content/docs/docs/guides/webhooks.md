@@ -227,6 +227,11 @@ Any other answer, a redirect, a timeout or a failed connection is retried, up to
 
 After the tenth failure the delivery is `failed` and is not tried again. The endpoint stays enabled and keeps receiving other events.
 
+Two things can make a delivery arrive later than the table says:
+
+- **At most two requests are open to one endpoint at a time.** The rest wait their turn, so answer quickly if you receive many events.
+- **An endpoint that times out or cannot be reached is sent nothing for 30 seconds.** Everything waiting for it is sent after that.
+
 ### What disables an endpoint
 
 Only answering `410 Gone`. The endpoint becomes `disabled` with the `disabled_reason` `endpoint_returned_410`, and receives nothing more. It cannot be enabled again; create a new one.
