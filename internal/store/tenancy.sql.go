@@ -10,6 +10,23 @@ import (
 	"time"
 )
 
+const addLiveSpend = `-- name: AddLiveSpend :exec
+INSERT INTO live_spend_days (project_id, day, spent_micros)
+VALUES ($1, (now() AT TIME ZONE 'Asia/Kolkata')::date, $2)
+ON CONFLICT (project_id, day) DO UPDATE SET spent_micros = live_spend_days.spent_micros + EXCLUDED.spent_micros
+`
+
+type AddLiveSpendParams struct {
+	ProjectID    string
+	AmountMicros int64
+}
+
+// Counts a live message accepted now towards today.
+func (q *Queries) AddLiveSpend(ctx context.Context, arg AddLiveSpendParams) error {
+	_, err := q.db.Exec(ctx, addLiveSpend, arg.ProjectID, arg.AmountMicros)
+	return err
+}
+
 const claimSignupCredit = `-- name: ClaimSignupCredit :one
 INSERT INTO signup_credits (slot, project_id, user_id, amount_micros)
 SELECT count(*) + 1, $1::text, $2::text, $3::bigint FROM signup_credits
@@ -200,6 +217,22 @@ func (q *Queries) LiveSendingRecords(ctx context.Context, arg LiveSendingRecords
 	return items, nil
 }
 
+const liveSpendToday = `-- name: LiveSpendToday :one
+SELECT coalesce((
+    SELECT spent_micros FROM live_spend_days
+    WHERE project_id = $1 AND day = (now() AT TIME ZONE 'Asia/Kolkata')::date
+), 0)::bigint
+`
+
+// What the project has spent or is holding for live messages accepted since
+// midnight India time. Messages that were never sent cost nothing.
+func (q *Queries) LiveSpendToday(ctx context.Context, projectID string) (int64, error) {
+	row := q.db.QueryRow(ctx, liveSpendToday, projectID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const lockProjectForSending = `-- name: LockProjectForSending :one
 SELECT live_enabled_at, daily_spend_cap_micros, suspended_at, suspended_reason FROM projects WHERE id = $1 FOR NO KEY UPDATE
 `
@@ -249,6 +282,23 @@ func (q *Queries) ResumeProject(ctx context.Context, id string) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const returnLiveSpend = `-- name: ReturnLiveSpend :exec
+UPDATE live_spend_days SET spent_micros = greatest(spent_micros - $1, 0)
+WHERE project_id = $2 AND day = timezone('Asia/Kolkata', $3::timestamptz)::date
+`
+
+type ReturnLiveSpendParams struct {
+	AmountMicros int64
+	ProjectID    string
+	AcceptedAt   time.Time
+}
+
+// Takes a message that was never sent back off the day it was accepted on.
+func (q *Queries) ReturnLiveSpend(ctx context.Context, arg ReturnLiveSpendParams) error {
+	_, err := q.db.Exec(ctx, returnLiveSpend, arg.AmountMicros, arg.ProjectID, arg.AcceptedAt)
+	return err
 }
 
 const setProjectSpendCap = `-- name: SetProjectSpendCap :execrows

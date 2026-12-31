@@ -270,8 +270,52 @@ func TestTheDailySpendLimitRefusesWhatWouldExceedIt(t *testing.T) {
 		t.Fatal("the refused email was stored")
 	}
 	// Yesterday's spend does not count against today.
-	c.exec("UPDATE emails SET created_at = now() - interval '2 days' WHERE project_id = $1", c.proj.id)
+	c.exec("UPDATE live_spend_days SET day = day - 2 WHERE project_id = $1", c.proj.id)
 	c.send(welcome(nil)).want(t, http.StatusCreated)
+}
+
+func TestAnEmailThatIsNeverSentGivesBackItsShareOfTheDailyLimit(t *testing.T) {
+	c := liveClient(t, 1)
+	c.exec("UPDATE projects SET daily_spend_cap_micros = 50000 WHERE id = $1", c.proj.id) // 0.05 rupees: one email
+	c.mustSend(welcome(nil))
+	c.send(welcome(nil)).want(t, http.StatusTooManyRequests, "error.code", "daily_spend_limit_reached")
+	c.deliver(refusing())
+	c.wantBalance("1.00", "0.00", "0.00")
+	c.send(welcome(nil)).want(t, http.StatusCreated)
+}
+
+// The API holds money for new emails while the worker gives it back for
+// ones it gave up on. Both touch the wallet and the day's spend, and must
+// not end up waiting on each other.
+func TestEmailsAreAcceptedWhileOthersAreGivenUp(t *testing.T) {
+	c := liveClient(t, 5)
+	for range 12 {
+		c.mustSend(welcome(nil))
+	}
+	var wg sync.WaitGroup
+	statuses := make(chan int, 12)
+	for range 12 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			statuses <- c.send(welcome(nil)).status
+		}()
+	}
+	c.deliver(refusing())
+	wg.Wait()
+	close(statuses)
+	for s := range statuses {
+		if s != http.StatusCreated {
+			t.Fatalf("an email was answered %d while others were being given up", s)
+		}
+	}
+	c.deliver(refusing())
+	c.wantBalance("5.00", "0.00", "0.00")
+}
+
+// refusing is a provider that turns every email down for good.
+func refusing() *provider {
+	return &provider{err: &email.RejectedError{Reason: email.ReasonSenderNotVerified}}
 }
 
 // Many requests at once must not spend money the wallet does not have.

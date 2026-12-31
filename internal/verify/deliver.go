@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackedengineer/twixt/internal/apikey"
 	"github.com/jackedengineer/twixt/internal/auth"
+	"github.com/jackedengineer/twixt/internal/billing"
 	"github.com/jackedengineer/twixt/internal/email"
 	"github.com/jackedengineer/twixt/internal/event"
 	"github.com/jackedengineer/twixt/internal/ledger"
@@ -179,6 +180,9 @@ func (d *Deliverer) close(ctx context.Context, a store.VerificationAttempt, stat
 	if a.CostMicros > 0 {
 		if err := ledger.Release(ctx, tx, row.ProjectID, a.ID); err != nil {
 			return fmt.Errorf("release hold: %w", err)
+		}
+		if err := billing.GiveBack(ctx, tx, row.ProjectID, a.CostMicros, a.CreatedAt); err != nil {
+			return err
 		}
 	}
 	v, err := load(ctx, q, row)

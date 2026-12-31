@@ -365,28 +365,6 @@ func (q *Queries) ListEmails(ctx context.Context, arg ListEmailsParams) ([]Email
 	return items, nil
 }
 
-const liveSpendToday = `-- name: LiveSpendToday :one
-SELECT (
-    (SELECT coalesce(sum(e.cost_micros), 0) FROM emails e
-     WHERE e.project_id = $1 AND e.mode = 'live' AND e.status <> 'failed'
-       AND e.created_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata')
-  + (SELECT coalesce(sum(a.cost_micros), 0) FROM verification_attempts a
-     JOIN verifications v ON v.id = a.verification_id
-     WHERE v.project_id = $1 AND v.mode = 'live'
-       AND a.created_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata')
-)::bigint
-`
-
-// What the project has spent or is holding for live messages since
-// midnight India time. Failed emails and unsent verification messages cost
-// nothing.
-func (q *Queries) LiveSpendToday(ctx context.Context, projectID string) (int64, error) {
-	row := q.db.QueryRow(ctx, liveSpendToday, projectID)
-	var column_1 int64
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const lockEmailForWorker = `-- name: LockEmailForWorker :one
 SELECT id, project_id, mode, status, from_address, to_addresses, cc, bcc, reply_to, subject, html, text_body, headers, tags, metadata, created_at, updated_at, cost_micros, provider_message_id, send_attempts, next_attempt_at, leased_until FROM emails WHERE id = $1 FOR UPDATE
 `

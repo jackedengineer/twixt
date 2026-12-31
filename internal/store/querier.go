@@ -10,6 +10,8 @@ import (
 )
 
 type Querier interface {
+	// Counts a live message accepted now towards today.
+	AddLiveSpend(ctx context.Context, arg AddLiveSpendParams) error
 	AddOrganizationMember(ctx context.Context, arg AddOrganizationMemberParams) error
 	AddUserIdentity(ctx context.Context, arg AddUserIdentityParams) error
 	// Orders of other applications on the same provider account match nothing.
@@ -167,9 +169,8 @@ type Querier interface {
 	// its live sending was last switched on; codes, which need time to be
 	// used, between @codes_since and @codes_before.
 	LiveSendingRecords(ctx context.Context, arg LiveSendingRecordsParams) ([]LiveSendingRecordsRow, error)
-	// What the project has spent or is holding for live messages since
-	// midnight India time. Failed emails and unsent verification messages cost
-	// nothing.
+	// What the project has spent or is holding for live messages accepted since
+	// midnight India time. Messages that were never sent cost nothing.
 	LiveSpendToday(ctx context.Context, projectID string) (int64, error)
 	LockDomainByName(ctx context.Context, arg LockDomainByNameParams) (Domain, error)
 	// For the worker that records provider reports, which serves every tenant
@@ -229,6 +230,8 @@ type Querier interface {
 	RestartDomain(ctx context.Context, id string) (Domain, error)
 	// Switches live sending back on, and starts the project's record afresh.
 	ResumeProject(ctx context.Context, id string) (int64, error)
+	// Takes a message that was never sent back off the day it was accepted on.
+	ReturnLiveSpend(ctx context.Context, arg ReturnLiveSpendParams) error
 	RevokeAPIKey(ctx context.Context, arg RevokeAPIKeyParams) (int64, error)
 	// Revoking twice keeps the first revocation time.
 	RevokeProjectAPIKey(ctx context.Context, arg RevokeProjectAPIKeyParams) (RevokeProjectAPIKeyRow, error)

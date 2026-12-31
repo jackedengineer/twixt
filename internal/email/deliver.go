@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackedengineer/twixt/internal/apikey"
 	"github.com/jackedengineer/twixt/internal/auth"
+	"github.com/jackedengineer/twixt/internal/billing"
 	"github.com/jackedengineer/twixt/internal/event"
 	"github.com/jackedengineer/twixt/internal/id"
 	"github.com/jackedengineer/twixt/internal/ledger"
@@ -205,6 +206,11 @@ func (d *Deliverer) finish(ctx context.Context, row store.Email, providerID, fai
 	if row.CostMicros > 0 {
 		if err := resolve(ctx, tx, row.ProjectID, row.ID); err != nil {
 			return fmt.Errorf("settle hold: %w", err)
+		}
+		if failure != "" {
+			if err := billing.GiveBack(ctx, tx, row.ProjectID, row.CostMicros, row.CreatedAt); err != nil {
+				return err
+			}
 		}
 	}
 	return tx.Commit(ctx)

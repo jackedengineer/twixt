@@ -15,6 +15,25 @@ RETURNING *;
 -- two requests that had each stored their message would wait on each other.
 SELECT live_enabled_at, daily_spend_cap_micros, suspended_at, suspended_reason FROM projects WHERE id = $1 FOR NO KEY UPDATE;
 
+-- name: LiveSpendToday :one
+-- What the project has spent or is holding for live messages accepted since
+-- midnight India time. Messages that were never sent cost nothing.
+SELECT coalesce((
+    SELECT spent_micros FROM live_spend_days
+    WHERE project_id = $1 AND day = (now() AT TIME ZONE 'Asia/Kolkata')::date
+), 0)::bigint;
+
+-- name: AddLiveSpend :exec
+-- Counts a live message accepted now towards today.
+INSERT INTO live_spend_days (project_id, day, spent_micros)
+VALUES (@project_id, (now() AT TIME ZONE 'Asia/Kolkata')::date, @amount_micros)
+ON CONFLICT (project_id, day) DO UPDATE SET spent_micros = live_spend_days.spent_micros + EXCLUDED.spent_micros;
+
+-- name: ReturnLiveSpend :exec
+-- Takes a message that was never sent back off the day it was accepted on.
+UPDATE live_spend_days SET spent_micros = greatest(spent_micros - @amount_micros, 0)
+WHERE project_id = @project_id AND day = timezone('Asia/Kolkata', @accepted_at::timestamptz)::date;
+
 -- name: GetProjectSending :one
 SELECT live_enabled_at, daily_spend_cap_micros, suspended_at, suspended_reason FROM projects WHERE id = $1;
 
