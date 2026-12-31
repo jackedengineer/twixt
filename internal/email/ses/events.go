@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/sqs"
+	"github.com/aws/aws-sdk-go-v2/service/sqs/types"
 
 	"github.com/jackedengineer/twixt/internal/email"
 )
@@ -37,31 +40,66 @@ func NewEventsFromConfig(cfg aws.Config, queueURL string) *Events {
 	return &Events{client: sqs.NewFromConfig(cfg), queueURL: queueURL}
 }
 
-// Poll reads one batch of reports and passes each to handle. A report is
-// removed from the queue once handle returns nil, or when the message is
-// not a report at all. One handle refuses stays on the queue and is
-// offered again after the queue's visibility timeout. Poll reports how
-// many messages it read and the first error other than email.ErrNotReady.
+const (
+	// pollWait is how long one Poll waits for a report to arrive when the
+	// queue is empty. Waiting on the queue costs one request where asking
+	// again and again would cost many, and a report is read the moment it
+	// arrives.
+	pollWait = 10 * time.Second
+	// pollBatch is the most the queue hands over at once.
+	pollBatch = 10
+	// pollHandlers is how many reports of a batch are applied at a time.
+	pollHandlers = 4
+)
+
+// Poll reads one batch of reports, waiting a few seconds for the first if
+// the queue is empty, and passes each to handle, several at a time. A
+// report is removed from the queue once handle returns nil, or when the
+// message is not a report at all. One handle refuses stays on the queue
+// and is offered again after the queue's visibility timeout. Poll reports
+// how many messages it read and the first error other than
+// email.ErrNotReady.
 func (e *Events) Poll(ctx context.Context, handle func(context.Context, email.Report) error) (int, error) {
-	out, err := e.client.ReceiveMessage(ctx, &sqs.ReceiveMessageInput{QueueUrl: aws.String(e.queueURL), MaxNumberOfMessages: 10})
+	out, err := e.client.ReceiveMessage(ctx, &sqs.ReceiveMessageInput{
+		QueueUrl: aws.String(e.queueURL), MaxNumberOfMessages: pollBatch, WaitTimeSeconds: int32(pollWait / time.Second),
+	})
 	if err != nil {
 		return 0, plain(err)
 	}
-	var first error
-	for _, m := range out.Messages {
-		if report, ok := ParseEvent([]byte(aws.ToString(m.Body))); ok {
-			if err := handle(ctx, report); err != nil {
-				if !errors.Is(err, email.ErrNotReady) && first == nil {
-					first = err
-				}
-				continue
-			}
-		}
-		if _, err := e.client.DeleteMessage(ctx, &sqs.DeleteMessageInput{QueueUrl: aws.String(e.queueURL), ReceiptHandle: m.ReceiptHandle}); err != nil && first == nil {
-			first = plain(err)
+	errs := make([]error, len(out.Messages))
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, pollHandlers)
+	for i, m := range out.Messages {
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			errs[i] = e.apply(ctx, m, handle)
+		})
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return len(out.Messages), err
 		}
 	}
-	return len(out.Messages), first
+	return len(out.Messages), nil
+}
+
+// apply hands one message to handle and removes it from the queue unless
+// handle refused it. A report that is merely early is not an error.
+func (e *Events) apply(ctx context.Context, m types.Message, handle func(context.Context, email.Report) error) error {
+	if report, ok := ParseEvent([]byte(aws.ToString(m.Body))); ok {
+		if err := handle(ctx, report); err != nil {
+			if errors.Is(err, email.ErrNotReady) {
+				return nil
+			}
+			return err
+		}
+	}
+	if _, err := e.client.DeleteMessage(ctx, &sqs.DeleteMessageInput{QueueUrl: aws.String(e.queueURL), ReceiptHandle: m.ReceiptHandle}); err != nil {
+		return plain(err)
+	}
+	return nil
 }
 
 type sesEvent struct {

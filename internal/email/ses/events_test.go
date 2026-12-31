@@ -135,9 +135,12 @@ func TestPollRemovesOnlyWhatWasHandled(t *testing.T) {
 		"junk":      "not a report",
 	}}
 	boom := errors.New("database is down")
+	var mu sync.Mutex
 	var seen []string
 	n, err := f.events(t).Poll(context.Background(), func(_ context.Context, r email.Report) error {
+		mu.Lock()
 		seen = append(seen, r.EmailID)
+		mu.Unlock()
 		switch r.EmailID {
 		case "em_early":
 			return email.ErrNotReady
