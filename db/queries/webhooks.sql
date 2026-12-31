@@ -36,20 +36,28 @@ INSERT INTO webhook_deliveries (id, event_id, endpoint_id)
 VALUES ($1, $2, $3)
 ON CONFLICT (event_id, endpoint_id) DO NOTHING;
 
--- name: ClaimDueWebhookDeliveries :many
--- Claims deliveries by pushing their next attempt into the future. If the
--- worker dies mid-request the lease lapses and the delivery is tried again:
--- at-least-once, never lost.
+-- name: ClaimDueWebhookDelivery :one
+-- Claims the delivery that has waited longest by pushing its next attempt
+-- into the future. If the worker dies mid-request the lease lapses and the
+-- delivery is tried again: at-least-once, never lost. Deliveries to the
+-- endpoints in @skip are left where they are. No row means nothing is due.
 UPDATE webhook_deliveries d
 SET attempts = d.attempts + 1, next_attempt_at = now() + @lease::interval
-WHERE d.id IN (
+WHERE d.id = (
     SELECT c.id FROM webhook_deliveries c
     WHERE c.status = 'pending' AND c.next_attempt_at <= now()
+      AND NOT (c.endpoint_id = ANY(@skip::text[]))
     ORDER BY c.next_attempt_at
-    LIMIT @batch
+    LIMIT 1
     FOR UPDATE SKIP LOCKED
 )
 RETURNING d.*;
+
+-- name: ReleaseWebhookDelivery :exec
+-- Puts back a claimed delivery that was not attempted, as it was.
+UPDATE webhook_deliveries
+SET attempts = attempts - 1, next_attempt_at = now()
+WHERE id = $1 AND status = 'pending' AND attempts > 0;
 
 -- name: GetWebhookDeliveryTarget :one
 SELECT sqlc.embed(e), sqlc.embed(w)

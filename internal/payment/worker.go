@@ -69,20 +69,3 @@ func (s *Service) RunOnce(ctx context.Context) (int, error) {
 	}
 	return len(topUps) + len(refunds), errors.Join(errs...)
 }
-
-// Run calls RunOnce every interval until ctx is done. It has a loop of its
-// own so that a slow provider never holds up verification codes.
-func (s *Service) Run(ctx context.Context, every time.Duration) {
-	ticker := time.NewTicker(every)
-	defer ticker.Stop()
-	for {
-		if _, err := s.RunOnce(ctx); err != nil && ctx.Err() == nil {
-			s.log.ErrorContext(ctx, "payment run failed", "error", err)
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
-	}
-}
