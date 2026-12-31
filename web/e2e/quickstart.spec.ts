@@ -7,6 +7,7 @@ test("a new project is offered a test key, and the steps tick as requests arrive
   await page.goto(account.path("test", "quickstart"));
   await expect(page.getByRole("button", { name: "Create a test key" })).toBeVisible();
   await expect(page.getByText("Waiting for your first request")).toBeVisible();
+  await expect(page.getByText("Before you run it, put your key in place of sk_test_...")).toBeVisible();
 
   const key = await account.createKey("test");
   const created = await callApi(request, key, "/v1/verifications", { to: { phone_number: "+919876543210" } });
@@ -59,7 +60,9 @@ test("a project that has already sent a code is never offered a key again, even 
   await expect(page.getByText("Waiting for your first request")).toHaveCount(0);
 
   release();
-  await expect(page.getByText("You already have a working key")).toBeVisible();
+  // The key cannot be shown again, so the commands hold a stand-in: say so.
+  await expect(page.getByText("You already have a working key, but it cannot be shown again")).toBeVisible();
+  await expect(page.getByText("Before you run it, put your key in place of sk_test_...")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Send a code (done)" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Create a test key" })).toHaveCount(0);
 });
@@ -70,8 +73,12 @@ test("the live quickstart offers a live key and an example that sends by email",
   await expect(page.getByText('{"to": {"email": "you@example.com"}}')).toBeVisible();
   await expect(page.getByText("phone_number")).toHaveCount(0);
 
+  await expect(page.getByText("Before you run it, put your key in place of sk_live_... and your own address in place of you@example.com.")).toBeVisible();
+
   await page.getByRole("button", { name: "Create a live key" }).click();
   await expect(page.getByText(/Bearer sk_live_\w{10,}/).first()).toBeVisible();
+  // The key is filled in now; the address is still theirs to put in.
+  await expect(page.getByText("Before you run it, put your own address in place of you@example.com.")).toBeVisible();
 
   // A live code costs money, and a new wallet here has none.
   await expect(page.getByText("Your wallet is empty")).toBeVisible();
