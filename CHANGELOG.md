@@ -19,6 +19,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 
 ### Fixed
 
+- A request sent with the key left as `sk_test_...` or `sk_live_...`, as
+  the examples print it, is told that the key is a placeholder and where
+  to get a real one. The code is still `invalid_api_key`.
+- The dashboard's quickstart says which parts of each command to replace.
 - Live verifications requested at the same moment in one project are all
   accepted. Some of them used to fail with a 500 after a delay.
 - Sending live no longer gets slower as a project's history grows.

@@ -67,7 +67,7 @@ export function Quickstart() {
             </div>
           ) : sent && !secret ? (
             <p className="text-muted">
-              You already have a working key. Need another? Create one in <Link className="text-accent underline-offset-2 hover:underline" to={`${home}/api-keys`}>API keys</Link>.
+              You already have a working key, but it cannot be shown again. Use the copy you saved, or create another in <Link className="text-accent underline-offset-2 hover:underline" to={`${home}/api-keys`}>API keys</Link>.
             </p>
           ) : secret ? (
             <p className="text-muted">Created. It is filled into the commands below for now; copy it somewhere safe, because it is not shown again.</p>
@@ -89,6 +89,23 @@ export function Quickstart() {
         </Step>
         <Step n={2} done={sent} title={live ? "Send a code to your own email" : "Send a code"}>
           <Snippet code={send} />
+          {(!secret || live) && (
+            <p className="mt-2 text-muted">
+              Before you run it, put{" "}
+              {!secret && (
+                <>
+                  your key in place of <Code>{`sk_${mode}_...`}</Code>
+                </>
+              )}
+              {!secret && live && " and "}
+              {live && (
+                <>
+                  your own address in place of <Code>you@example.com</Code>
+                </>
+              )}
+              .
+            </p>
+          )}
           {waiting ? (
             <Placeholder className="mt-2 w-56" />
           ) : suspended || empty ? (
@@ -149,6 +166,11 @@ function Step({ n, done, title, children }: { n: number; done: boolean; title: s
       </Card>
     </li>
   );
+}
+
+/** A value to type or replace, set apart from the sentence around it. */
+function Code({ children }: { children: ReactNode }) {
+  return <code className="rounded-[4px] bg-sunken px-1 py-px font-mono text-[12px] text-text">{children}</code>;
 }
 
 /** Stands in for one line of text that is not known yet. */
