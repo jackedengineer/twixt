@@ -13,7 +13,6 @@ import (
 	"os"
 	"os/signal"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
@@ -29,6 +28,7 @@ import (
 	"github.com/jackedengineer/twixt/internal/email/ses"
 	"github.com/jackedengineer/twixt/internal/guard"
 	"github.com/jackedengineer/twixt/internal/id"
+	"github.com/jackedengineer/twixt/internal/job"
 	"github.com/jackedengineer/twixt/internal/ledger"
 	"github.com/jackedengineer/twixt/internal/money"
 	"github.com/jackedengineer/twixt/internal/oauth"
@@ -308,9 +308,12 @@ func newHandler(log *slog.Logger, pool *pgxpool.Pool, cfg config.Config, domains
 	})
 }
 
-// work runs the background worker: it sends queued live email, delivers
-// webhooks and expires verifications nobody has asked about. Any number of workers can run at
-// once; they share the load without repeating each other's work.
+// work runs the background worker: it sends queued live email and codes,
+// reads what the mail provider reports about them, delivers webhooks,
+// expires verifications nobody has asked about, and watches domains,
+// sending and payments. Each job has a loop of its own. Any number of
+// workers can run at once; they share the load without repeating each
+// other's work.
 func work(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	pool, err := db.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -319,35 +322,25 @@ func work(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	defer pool.Close()
 
 	verifications := verify.New(pool, verifyOptions(cfg))
-	expire := func(ctx context.Context) error {
-		_, err := verifications.ExpireDue(ctx)
-		return err
-	}
 	domains, err := domainService(ctx, pool, cfg)
 	if err != nil {
 		return err
 	}
-	checkDomains := func(ctx context.Context) error {
-		_, err := domains.CheckDue(ctx)
-		return err
+	jobs := []job.Job{
+		{Name: "expire verifications", Every: time.Second, Run: verifications.ExpireDue},
+		{Name: "check domains", Every: time.Second, Run: domains.CheckDue},
+		{Name: "check sending", Every: time.Second, Run: guard.New(pool, log, guard.DefaultRules).RunOnce},
 	}
-	sending := guard.New(pool, log, guard.DefaultRules)
-	checkSending := func(ctx context.Context) error {
-		_, err := sending.RunOnce(ctx)
-		return err
-	}
-	jobs := []func(context.Context) error{expire, checkDomains, checkSending}
 	sender, err := emailSender(ctx, cfg)
 	if err != nil {
 		return err
 	}
 	if sender != nil {
-		emails := email.NewDeliverer(pool, sender, log)
-		codes := verify.NewDeliverer(pool, sender, verifyOptions(cfg), cfg.VerifyFrom, log)
 		jobs = append(jobs,
-			// Codes first: someone is waiting at a form for each one.
-			func(ctx context.Context) error { _, err := codes.RunOnce(ctx); return err },
-			func(ctx context.Context) error { _, err := emails.RunOnce(ctx); return err },
+			// Looked for more often than the rest: someone is waiting at a
+			// form for each code.
+			job.Job{Name: "send codes", Every: 250 * time.Millisecond, Run: verify.NewDeliverer(pool, sender, verifyOptions(cfg), cfg.VerifyFrom, log).RunOnce},
+			job.Job{Name: "send emails", Every: time.Second, Run: email.NewDeliverer(pool, sender, log).RunOnce},
 		)
 	}
 	if cfg.EmailProvider == "ses" && cfg.SESEventsQueueURL != "" {
@@ -361,9 +354,12 @@ func work(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		record := func(ctx context.Context, r email.Report) error {
 			return errors.Join(emails.Record(ctx, r), verifications.Record(ctx, r))
 		}
-		jobs = append(jobs, func(ctx context.Context) error { _, err := events.Poll(ctx, record); return err })
+		// A poll waits on the queue for a report, so an empty queue is
+		// asked again at once, and two loops keep up with a busy one.
+		jobs = append(jobs, job.Job{Name: "read delivery reports", Every: time.Second, Workers: 2, Run: func(ctx context.Context) (int, error) {
+			return events.Poll(ctx, record)
+		}})
 	}
-	log.Info("worker running", "env", cfg.Env, "email_provider", cfg.EmailProvider, "delivery_reports", cfg.SESEventsQueueURL != "", "payments", cfg.Razorpay.Enabled())
 	webhooks := webhook.NewWorker(pool, log, webhook.Options{AllowPrivateTargets: cfg.AllowPrivateWebhookTargets, Secrets: cfg.Secrets})
 	// Brings stored signing secrets up to the current key: after sealing
 	// was introduced, and after a key rotation.
@@ -372,12 +368,15 @@ func work(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	} else if n > 0 {
 		log.Info("webhook secrets sealed with the current key", "count", n)
 	}
-	var running sync.WaitGroup
+	jobs = append(jobs,
+		job.Job{Name: "dispatch events", Every: time.Second, Run: webhooks.Dispatch},
+		job.Job{Name: "deliver webhooks", Every: time.Second, Workers: webhook.Senders, Run: webhooks.DeliverNext},
+	)
 	if payments := paymentService(pool, cfg, log); payments.Enabled() {
-		running.Go(func() { payments.Run(ctx, time.Second) })
+		jobs = append(jobs, job.Job{Name: "follow payments", Every: time.Second, Run: payments.RunOnce})
 	}
-	webhooks.Run(ctx, time.Second, jobs...)
-	running.Wait()
+	log.Info("worker running", "env", cfg.Env, "email_provider", cfg.EmailProvider, "delivery_reports", cfg.SESEventsQueueURL != "", "payments", cfg.Razorpay.Enabled())
+	job.Run(ctx, log, jobs...)
 	log.Info("worker stopped")
 	return nil
 }

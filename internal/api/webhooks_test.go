@@ -371,6 +371,96 @@ func TestAFailedDeliveryIsRetried(t *testing.T) {
 	}
 }
 
+// An endpoint that is not there must not have its whole backlog tried, one
+// failed connection after another: after the first, it is left alone.
+func TestAnEndpointThatDoesNotAnswerIsLeftAloneForAWhile(t *testing.T) {
+	c := newClient(t)
+	gone := newReceiver(t)
+	gone.Close() // nothing listens here any more
+	c.mustAddEndpoint(gone.URL)
+	ids := []string{
+		c.mustCreate(phoneOnly("+910000000003")), c.mustCreate(phoneOnly("+910000000003")), c.mustCreate(phoneOnly("+910000000003")),
+	}
+	c.runWorker(local)
+	tried := 0
+	for _, id := range ids {
+		d := c.deliveryOf(id)
+		if d["status"] != "pending" {
+			t.Fatalf("delivery = %v", d)
+		}
+		if d["attempts"] == 1.0 && d["last_error"] == "connection_failed" {
+			tried++
+		} else if d["attempts"] != 0.0 {
+			t.Fatalf("delivery = %v", d)
+		}
+	}
+	if tried != 1 {
+		t.Fatalf("%d of 3 deliveries were tried against an endpoint that does not answer, want 1", tried)
+	}
+}
+
+// One customer's endpoint that accepts requests and never answers must not
+// take every sender: the rest keep delivering to everybody else.
+func TestAStuckEndpointDoesNotHoldUpOtherDeliveries(t *testing.T) {
+	c := newClient(t)
+	var mu sync.Mutex
+	inside, most := 0, 0
+	release := make(chan struct{})
+	stuck := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		mu.Lock()
+		inside++
+		most = max(most, inside)
+		mu.Unlock()
+		<-release
+		mu.Lock()
+		inside--
+		mu.Unlock()
+	}))
+	defer stuck.Close()
+	defer close(release)
+	healthy := newReceiver(t)
+	c.mustAddEndpoint(stuck.URL)
+	c.mustAddEndpoint(healthy.URL)
+	for range 6 {
+		c.mustCreate(phoneOnly("+910000000003")) // one event each, so six deliveries to each endpoint
+	}
+
+	w := webhook.NewWorker(c.pool, slog.New(slog.DiscardHandler), local)
+	for {
+		n, err := w.Dispatch(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n == 0 {
+			break
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	var senders sync.WaitGroup
+	for range webhook.Senders {
+		senders.Go(func() {
+			for ctx.Err() == nil {
+				if n, _ := w.DeliverNext(ctx); n == 0 {
+					time.Sleep(5 * time.Millisecond)
+				}
+			}
+		})
+	}
+	defer senders.Wait()
+	defer cancel()
+
+	for deadline := time.Now().Add(5 * time.Second); len(healthy.got()) < 6; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the healthy endpoint received %d of 6 while another was stuck", len(healthy.got()))
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if most == 0 || most > 2 {
+		t.Fatalf("%d requests were open to the stuck endpoint at once, want 1 or 2", most)
+	}
+}
+
 func TestADeliveryFailsForGoodAfterTheLastAttempt(t *testing.T) {
 	c := newClient(t)
 	rcv := newReceiver(t)

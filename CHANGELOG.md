@@ -22,6 +22,13 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 - Live verifications requested at the same moment in one project are all
   accepted. Some of them used to fail with a 500 after a delay.
 - Sending live no longer gets slower as a project's history grows.
+- A webhook endpoint that does not answer no longer delays verification
+  codes, emails or other customers' webhooks. Twixt opens at most two
+  requests to one endpoint at a time, and sends nothing for 30 seconds to
+  one that timed out or could not be reached.
+- Queued codes, emails, webhooks and delivery reports are worked through
+  without a pause between batches, so a burst no longer waits its turn at
+  50 a second.
 - The quickstart in the dashboard works in live mode: it offers a live key
   and shows how to send a real code by email. It used to say that live
   sending was not available.

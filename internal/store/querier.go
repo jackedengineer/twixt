@@ -31,10 +31,11 @@ type Querier interface {
 	ClaimDueTopUps(ctx context.Context, arg ClaimDueTopUpsParams) ([]TopUp, error)
 	// Takes a batch of attempts that are due and hides them from other workers.
 	ClaimDueVerificationAttempts(ctx context.Context, arg ClaimDueVerificationAttemptsParams) ([]VerificationAttempt, error)
-	// Claims deliveries by pushing their next attempt into the future. If the
-	// worker dies mid-request the lease lapses and the delivery is tried again:
-	// at-least-once, never lost.
-	ClaimDueWebhookDeliveries(ctx context.Context, arg ClaimDueWebhookDeliveriesParams) ([]WebhookDelivery, error)
+	// Claims the delivery that has waited longest by pushing its next attempt
+	// into the future. If the worker dies mid-request the lease lapses and the
+	// delivery is tried again: at-least-once, never lost. Deliveries to the
+	// endpoints in @skip are left where they are. No row means nothing is due.
+	ClaimDueWebhookDelivery(ctx context.Context, arg ClaimDueWebhookDeliveryParams) (WebhookDelivery, error)
 	// Claims a key for the current request in one statement. A row is returned
 	// only when this request now owns the key: it is new, the previous use has
 	// expired, or an identical request was abandoned mid-flight (its process
@@ -216,6 +217,8 @@ type Querier interface {
 	RecordVerificationSends(ctx context.Context, arg RecordVerificationSendsParams) (Verification, error)
 	// Used when the request failed on our side, so the client may retry it.
 	ReleaseIdempotencyKey(ctx context.Context, arg ReleaseIdempotencyKeyParams) error
+	// Puts back a claimed delivery that was not attempted, as it was.
+	ReleaseWebhookDelivery(ctx context.Context, id string) error
 	// Scoped by membership in the same statement, as above.
 	RenameProjectForUser(ctx context.Context, arg RenameProjectForUserParams) (Project, error)
 	RescheduleEmail(ctx context.Context, arg RescheduleEmailParams) error
