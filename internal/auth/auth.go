@@ -61,6 +61,15 @@ var (
 		Message:    "The API key provided is not valid.",
 		Suggestion: "Check for a truncated or mistyped key. Keys start with sk_test_ or sk_live_ and can be created in the dashboard.",
 	}
+	// errPlaceholder is errInvalid for the commonest way to get it: running
+	// an example as written. The code is the same, the advice is not.
+	errPlaceholder = httpx.Error{
+		Status:     http.StatusUnauthorized,
+		Type:       httpx.TypeAuthentication,
+		Code:       "invalid_api_key",
+		Message:    "The API key provided is the placeholder from an example, not a key.",
+		Suggestion: "In the examples, sk_test_... and sk_live_... stand for your own key. Put your key in its place. A key is shown once, when it is created: if you no longer have yours, create another in the dashboard under API keys.",
+	}
 	errRevoked = httpx.Error{
 		Status:     http.StatusUnauthorized,
 		Type:       httpx.TypeAuthentication,
@@ -78,6 +87,10 @@ func Require(keys KeyStore, log *slog.Logger) func(http.Handler) http.Handler {
 			if !ok {
 				w.Header().Set("WWW-Authenticate", `Bearer realm="twixt"`)
 				httpx.WriteError(w, r, errMissing)
+				return
+			}
+			if placeholder(presented) {
+				httpx.WriteError(w, r, errPlaceholder)
 				return
 			}
 			mode, err := apikey.Parse(presented)
@@ -124,6 +137,12 @@ func Require(keys KeyStore, log *slog.Logger) func(http.Handler) http.Handler {
 			next.ServeHTTP(w, r.WithContext(WithPrincipal(r.Context(), p)))
 		})
 	}
+}
+
+// placeholder reports whether presented is what the examples print where a
+// key goes, such as sk_live_..., and not a key someone mistyped.
+func placeholder(presented string) bool {
+	return strings.HasSuffix(presented, "...") || strings.HasSuffix(presented, "…")
 }
 
 func bearer(header string) (string, bool) {

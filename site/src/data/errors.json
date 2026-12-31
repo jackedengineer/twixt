@@ -95,7 +95,7 @@
     "type": "authentication_error",
     "status": 401,
     "meaning": "The API key provided is not valid.",
-    "fix": "Check for a truncated or mistyped key. Keys start with sk_test_ or sk_live_ and can be created in the dashboard."
+    "fix": "Check for a truncated or mistyped key. Keys start with sk_test_ or sk_live_ and can be created in the dashboard. If you ran an example as written, put your own key in place of sk_test_... or sk_live_...."
   },
   {
     "code": "invalid_email",
