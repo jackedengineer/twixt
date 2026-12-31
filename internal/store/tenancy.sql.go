@@ -201,7 +201,7 @@ func (q *Queries) LiveSendingRecords(ctx context.Context, arg LiveSendingRecords
 }
 
 const lockProjectForSending = `-- name: LockProjectForSending :one
-SELECT live_enabled_at, daily_spend_cap_micros, suspended_at, suspended_reason FROM projects WHERE id = $1 FOR UPDATE
+SELECT live_enabled_at, daily_spend_cap_micros, suspended_at, suspended_reason FROM projects WHERE id = $1 FOR NO KEY UPDATE
 `
 
 type LockProjectForSendingRow struct {
@@ -212,7 +212,9 @@ type LockProjectForSendingRow struct {
 }
 
 // Locks the project row so two live sends cannot both pass the daily spend
-// check with the same remaining allowance.
+// check with the same remaining allowance. NO KEY: a row that refers to the
+// project holds a key-share lock on it, which FOR UPDATE would wait for, so
+// two requests that had each stored their message would wait on each other.
 func (q *Queries) LockProjectForSending(ctx context.Context, id string) (LockProjectForSendingRow, error) {
 	row := q.db.QueryRow(ctx, lockProjectForSending, id)
 	var i LockProjectForSendingRow

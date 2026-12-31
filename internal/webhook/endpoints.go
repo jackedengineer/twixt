@@ -103,7 +103,7 @@ func (s *Service) CreateEndpoint(ctx context.Context, sc auth.Principal, p Creat
 	q := store.New(tx)
 	// Serialize creates per project so two requests cannot both pass the
 	// count below.
-	if _, err := tx.Exec(ctx, "SELECT 1 FROM projects WHERE id = $1 FOR UPDATE", sc.ProjectID); err != nil {
+	if _, err := tx.Exec(ctx, "SELECT 1 FROM projects WHERE id = $1 FOR NO KEY UPDATE", sc.ProjectID); err != nil {
 		return store.WebhookEndpoint{}, fmt.Errorf("webhook: lock project: %w", err)
 	}
 	n, err := q.CountWebhookEndpoints(ctx, store.CountWebhookEndpointsParams{ProjectID: sc.ProjectID, Mode: string(sc.Mode)})

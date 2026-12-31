@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/jackedengineer/twixt/internal/apikey"
@@ -57,6 +58,46 @@ func TestALiveVerificationNeedsMoney(t *testing.T) {
 	if n := len(c.do(http.MethodGet, "/v1/verifications", nil).body["data"].([]any)); n != 0 {
 		t.Fatalf("%d verifications were stored from refused requests", n)
 	}
+}
+
+// codesAtOnce asks for a live code for each of several people at the same
+// moment and counts the answers by status.
+func (c *client) codesAtOnce(people int) map[int]int {
+	var wg sync.WaitGroup
+	statuses := make(chan int, people)
+	for range people {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			statuses <- c.create(emailTo(someone())).status
+		}()
+	}
+	wg.Wait()
+	close(statuses)
+	count := map[int]int{}
+	for s := range statuses {
+		count[s]++
+	}
+	return count
+}
+
+// People signing in at the same moment must each get a code. One project's
+// live sends take turns; they must not knock each other over.
+func TestLiveCodesRequestedAtOnceAreAllAccepted(t *testing.T) {
+	c := newClient(t).another(apikey.Live)
+	c.topUp(ledger.MicrosPerRupee)
+	if count := c.codesAtOnce(12); count[http.StatusCreated] != 12 {
+		t.Fatalf("statuses = %v, want 12 accepted", count)
+	}
+}
+
+func TestLiveCodesRequestedAtOnceCannotOverdrawTheWallet(t *testing.T) {
+	c := newClient(t).another(apikey.Live)
+	c.topUp(80_000) // enough for exactly two
+	if count := c.codesAtOnce(12); count[http.StatusCreated] != 2 || count[http.StatusPaymentRequired] != 10 {
+		t.Fatalf("statuses = %v, want 2 accepted and 10 refused", count)
+	}
+	c.wantBalance("0.00", "0.08", "0.08")
 }
 
 func TestALiveVerificationCannotSendToAPhoneYet(t *testing.T) {
