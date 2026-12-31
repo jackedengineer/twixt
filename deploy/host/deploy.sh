@@ -89,10 +89,12 @@ logs() { # container name
   fi
 }
 
-# Replaces one container. SIGTERM, then 25 seconds: the API finishes
-# requests in flight for up to 20.
+# Replaces one container. SIGTERM, then 45 seconds, which neither uses
+# unless it must: the API finishes requests in flight for up to 20, and the
+# worker an email it is in the middle of sending for up to 40. A worker
+# killed sooner leaves that email to be sent again.
 replace() { # name, command
-  docker stop -t 25 "$1" >/dev/null 2>&1 || true
+  docker stop -t 45 "$1" >/dev/null 2>&1 || true
   docker rm "$1" >/dev/null 2>&1 || true
   # shellcheck disable=SC2046 # logs prints separate arguments
   docker run -d --name "$1" --restart unless-stopped --network twixt \
