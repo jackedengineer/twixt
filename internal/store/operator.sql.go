@@ -11,10 +11,11 @@ import (
 )
 
 const lockProject = `-- name: LockProject :one
-SELECT id FROM projects WHERE id = $1 FOR UPDATE
+SELECT id FROM projects WHERE id = $1 FOR NO KEY UPDATE
 `
 
-// Makes changes to one project take turns. No row means there is no such project.
+// Makes changes to one project take turns. No row means there is no such
+// project. NO KEY, as in LockProjectForSending.
 func (q *Queries) LockProject(ctx context.Context, id string) (string, error) {
 	row := q.db.QueryRow(ctx, lockProject, id)
 	err := row.Scan(&id)

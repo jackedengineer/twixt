@@ -63,8 +63,9 @@ FROM (
 GROUP BY r.project_id;
 
 -- name: LockProject :one
--- Makes changes to one project take turns. No row means there is no such project.
-SELECT id FROM projects WHERE id = $1 FOR UPDATE;
+-- Makes changes to one project take turns. No row means there is no such
+-- project. NO KEY, as in LockProjectForSending.
+SELECT id FROM projects WHERE id = $1 FOR NO KEY UPDATE;
 
 -- name: RecordOperatorAction :exec
 INSERT INTO operator_actions (id, user_id, project_id, action, amount_micros)

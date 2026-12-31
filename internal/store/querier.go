@@ -175,10 +175,13 @@ type Querier interface {
 	// For the worker that records provider reports, which serves every tenant
 	// and knows an email only by the id the provider echoes back.
 	LockEmailForWorker(ctx context.Context, id string) (Email, error)
-	// Makes changes to one project take turns. No row means there is no such project.
+	// Makes changes to one project take turns. No row means there is no such
+	// project. NO KEY, as in LockProjectForSending.
 	LockProject(ctx context.Context, id string) (string, error)
 	// Locks the project row so two live sends cannot both pass the daily spend
-	// check with the same remaining allowance.
+	// check with the same remaining allowance. NO KEY: a row that refers to the
+	// project holds a key-share lock on it, which FOR UPDATE would wait for, so
+	// two requests that had each stored their message would wait on each other.
 	LockProjectForSending(ctx context.Context, id string) (LockProjectForSendingRow, error)
 	// Makes sign-ups take turns at the remaining credits.
 	LockSignupCredits(ctx context.Context) error
