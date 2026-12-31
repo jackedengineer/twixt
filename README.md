@@ -236,6 +236,7 @@ rehearse checking a code.
 | [`internal/event`](internal/event) | Recording what happened, in the same transaction |
 | [`internal/httpx`](internal/httpx) | Error shape, request IDs, shared middleware |
 | [`internal/idempotency`](internal/idempotency) | Safe retries for write requests |
+| [`internal/job`](internal/job) | Runs each of the worker's background jobs in a loop of its own |
 | [`internal/ratelimit`](internal/ratelimit) | Token-bucket rate limits, held in memory |
 | [`internal/sealed`](internal/sealed) | Encryption for the few secrets that must be read back |
 | [`internal/ipaddr`](internal/ipaddr) | How an IP address is counted by limits |
