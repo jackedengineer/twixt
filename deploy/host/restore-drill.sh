@@ -218,9 +218,10 @@ settled="to_timestamp($((created_epoch - 300)))"
 
 # For every table, the rows that must be in the backup. Rows are deleted
 # from some tables, so the backup may hold more than the live database;
-# holding fewer means it lost some.
+# holding fewer means it lost some. A table that does not say when its rows
+# were written is counted, and none of its rows are required.
 tables=$(ask_copy "select string_agg(format('select %L, count(*), count(*) filter (where %s) from public.%I',
-    c.relname, coalesce(format('%I < $settled', a.attname), 'false'), c.relname), ' union all ')
+    c.relname, case when a.attname is null then 'false' else format('%I < $settled', a.attname) end, c.relname), ' union all ')
   from pg_class c
   left join lateral (select attname from pg_attribute where attrelid = c.oid
     and attname in ('created_at', 'occurred_at') order by attname limit 1) a on true
