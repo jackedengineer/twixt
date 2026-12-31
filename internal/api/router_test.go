@@ -188,6 +188,31 @@ func TestWhoamiReturnsTheCallersOwnProject(t *testing.T) {
 	}
 }
 
+func TestAnExampleRunAsWrittenIsToldTheKeyIsAPlaceholder(t *testing.T) {
+	srv, pool := setup(t)
+	p := newProject(t, pool, apikey.Test)
+
+	for _, key := range []string{"sk_live_...", "sk_test_...", "sk_live_…"} {
+		res, body := get(t, srv.URL+"/v1/whoami", "Bearer "+key)
+		var e errorBody
+		if err := json.Unmarshal(body, &e); err != nil {
+			t.Fatalf("%s: body is not the error shape: %s", key, body)
+		}
+		if res.StatusCode != http.StatusUnauthorized || e.Error.Code != "invalid_api_key" {
+			t.Errorf("%s: status = %d, code = %q, want 401 invalid_api_key", key, res.StatusCode, e.Error.Code)
+		}
+		if !strings.Contains(e.Error.Message, "placeholder") || !strings.Contains(e.Error.Suggestion, "your own key") {
+			t.Errorf("%s: the error does not say the key is a placeholder: %+v", key, e.Error)
+		}
+	}
+
+	// A real key that is merely wrong keeps the general advice.
+	_, body := get(t, srv.URL+"/v1/whoami", "Bearer "+strings.Replace(p.key.Plaintext, "sk_test_", "sk_live_", 1))
+	if strings.Contains(string(body), "placeholder") {
+		t.Errorf("a mistyped key was called a placeholder: %s", body)
+	}
+}
+
 func TestAuthenticationFailures(t *testing.T) {
 	srv, pool := setup(t)
 	p := newProject(t, pool, apikey.Test)
