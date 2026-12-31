@@ -19,6 +19,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 
 ### Fixed
 
+- Live verifications requested at the same moment in one project are all
+  accepted. Some of them used to fail with a 500 after a delay.
+- Sending live no longer gets slower as a project's history grows.
 - The quickstart in the dashboard works in live mode: it offers a live key
   and shows how to send a real code by email. It used to say that live
   sending was not available.

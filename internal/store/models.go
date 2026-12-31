@@ -6,6 +6,8 @@ package store
 
 import (
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type ApiKey struct {
@@ -118,6 +120,12 @@ type LedgerTransaction struct {
 	Kind      string
 	Reference string
 	CreatedAt time.Time
+}
+
+type LiveSpendDay struct {
+	ProjectID   string
+	Day         pgtype.Date
+	SpentMicros int64
 }
 
 type OperatorAction struct {
