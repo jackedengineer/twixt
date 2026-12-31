@@ -11,6 +11,7 @@ CREATE TABLE live_spend_days (
     day          date NOT NULL,
     -- Micro-rupees spent or held for messages accepted on this day.
     spent_micros bigint NOT NULL CHECK (spent_micros >= 0),
+    created_at   timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (project_id, day)
 );
 

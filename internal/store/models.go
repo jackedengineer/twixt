@@ -126,6 +126,7 @@ type LiveSpendDay struct {
 	ProjectID   string
 	Day         pgtype.Date
 	SpentMicros int64
+	CreatedAt   time.Time
 }
 
 type OperatorAction struct {
