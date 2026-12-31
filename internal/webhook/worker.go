@@ -38,6 +38,10 @@ const (
 	// It must exceed the request timeout; if the worker dies, the delivery
 	// reappears when the lease lapses.
 	lease = 2 * time.Minute
+	// deliveryTimeout is how long one claimed delivery may take, from
+	// reading where it goes to recording how it went. The request itself
+	// is cut off sooner, by the client.
+	deliveryTimeout = 30 * time.Second
 	// dispatchBatch is how many events one round turns into deliveries.
 	dispatchBatch = 50
 	// Senders is how many deliveries a worker makes at once.
@@ -194,6 +198,9 @@ func (w *Worker) Dispatch(ctx context.Context) (int, error) {
 // due. Run it from several loops at once to make several deliveries at
 // once; between them they send at most perEndpoint to one endpoint, and
 // none to an endpoint that has just failed to answer.
+//
+// ctx ending tells it to stop, as a deploy does. It claims nothing more
+// and finishes the delivery it has claimed.
 func (w *Worker) DeliverNext(ctx context.Context) (int, error) {
 	q := store.New(w.pool)
 	d, err := q.ClaimDueWebhookDelivery(ctx, store.ClaimDueWebhookDeliveryParams{
@@ -205,6 +212,11 @@ func (w *Worker) DeliverNext(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("webhook: claim delivery: %w", err)
 	}
+	// From here ctx no longer ends when the worker is told to stop. A
+	// request abandoned half way leaves nobody knowing whether the endpoint
+	// received it, and the next worker would send it again.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), deliveryTimeout)
+	defer cancel()
 	if !w.begin(d.EndpointID) {
 		// Another loop claimed one for the same endpoint at the same
 		// moment and took its last place.

@@ -76,8 +76,10 @@ var MaxSendAttempts = len(sendRetryDelays) + 1
 
 const (
 	sendTimeout = 30 * time.Second
-	// sendLease must exceed sendTimeout: a claimed email reappears for
-	// other workers only when its lease lapses.
+	// recordTimeout is how long recording what became of an email may take.
+	recordTimeout = 10 * time.Second
+	// sendLease must exceed the two together: a claimed email reappears
+	// for other workers only when its lease lapses.
 	sendLease       = 2 * time.Minute
 	sendBatch       = 50
 	sendConcurrency = 8
@@ -93,7 +95,8 @@ const (
 // Delivery is at-least-once. If the process dies after the provider accepts
 // a message and before that is recorded, the email is offered again when
 // its lease lapses and the recipient may receive it twice. It is charged
-// once either way: the ledger resolves a hold exactly once.
+// once either way: the ledger resolves a hold exactly once. Being told to
+// stop is not dying: see RunOnce.
 type Deliverer struct {
 	pool   *pgxpool.Pool
 	sender Sender
@@ -107,6 +110,10 @@ func NewDeliverer(pool *pgxpool.Pool, sender Sender, log *slog.Logger) *Delivere
 
 // RunOnce attempts every email that is due and reports how many. Any
 // number of Deliverers can run at once without repeating each other.
+//
+// ctx ending tells it to stop, as a deploy does. It then finishes the
+// emails it has begun and hands back those it has not, so the worker that
+// takes over neither repeats an email nor leaves one waiting.
 func (d *Deliverer) RunOnce(ctx context.Context) (int, error) {
 	due, err := store.New(d.pool).ClaimDueEmails(ctx, store.ClaimDueEmailsParams{
 		Lease: pgtype.Interval{Microseconds: sendLease.Microseconds(), Valid: true}, Batch: sendBatch,
@@ -122,7 +129,7 @@ func (d *Deliverer) RunOnce(ctx context.Context) (int, error) {
 		go func() {
 			defer wg.Done()
 			defer func() { <-slots }()
-			if err := d.attempt(ctx, row); err != nil && ctx.Err() == nil {
+			if err := d.attempt(ctx, row); err != nil {
 				d.log.ErrorContext(ctx, "email attempt not recorded", "email_id", row.ID, "error", err)
 			}
 		}()
@@ -132,6 +139,15 @@ func (d *Deliverer) RunOnce(ctx context.Context) (int, error) {
 }
 
 func (d *Deliverer) attempt(ctx context.Context, row store.Email) error {
+	stopping := ctx.Err() != nil
+	// From here ctx no longer ends when the worker is told to stop. An
+	// email abandoned half way leaves nobody knowing whether the provider
+	// took it, and the next worker would send it again.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sendTimeout+recordTimeout)
+	defer cancel()
+	if stopping {
+		return store.New(d.pool).ReleaseEmail(ctx, row.ID)
+	}
 	m := Message{
 		ID: row.ID, From: row.FromAddress, To: row.ToAddresses, Cc: row.Cc, Bcc: row.Bcc, ReplyTo: row.ReplyTo,
 		Subject: row.Subject, Headers: map[string]string{},
@@ -144,9 +160,9 @@ func (d *Deliverer) attempt(ctx context.Context, row store.Email) error {
 	}
 	_ = json.Unmarshal(row.Headers, &m.Headers) // written by us as a string map
 
-	sendCtx, cancel := context.WithTimeout(ctx, sendTimeout)
+	sendCtx, done := context.WithTimeout(ctx, sendTimeout)
 	providerID, err := d.sender.Send(sendCtx, m)
-	cancel()
+	done()
 
 	var rejected *RejectedError
 	switch {

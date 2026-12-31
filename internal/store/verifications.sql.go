@@ -920,6 +920,18 @@ func (q *Queries) RecordVerificationSends(ctx context.Context, arg RecordVerific
 	return i, err
 }
 
+const releaseVerificationAttempt = `-- name: ReleaseVerificationAttempt :exec
+UPDATE verification_attempts SET leased_until = NULL, send_attempts = send_attempts - 1
+WHERE id = $1 AND status = 'queued' AND leased_until > now() AND send_attempts > 0
+`
+
+// Puts back a claimed attempt that was not begun, as it was, for another
+// worker to take at once. A claim that has lapsed is no longer ours to give up.
+func (q *Queries) ReleaseVerificationAttempt(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, releaseVerificationAttempt, id)
+	return err
+}
+
 const rescheduleVerificationAttempt = `-- name: RescheduleVerificationAttempt :exec
 UPDATE verification_attempts SET next_attempt_at = $2, leased_until = NULL WHERE id = $1 AND status = 'queued'
 `

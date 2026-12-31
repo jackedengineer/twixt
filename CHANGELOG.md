@@ -30,6 +30,11 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
   codes, emails or other customers' webhooks. Twixt opens at most two
   requests to one endpoint at a time, and sends nothing for 30 seconds to
   one that timed out or could not be reached.
+- An update to Twixt no longer sends a code, an email or a webhook a
+  second time. The worker now finishes what it is in the middle of sending
+  before it stops. It used to drop it, and the worker that took over sent
+  it again. A webhook can still arrive twice after a crash, so keep
+  ignoring repeats.
 - Queued codes, emails, webhooks and delivery reports are worked through
   without a pause between batches, so a burst no longer waits its turn at
   50 a second.

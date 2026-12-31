@@ -157,6 +157,12 @@ WHERE id = $1 AND status = 'queued';
 -- name: RescheduleVerificationAttempt :exec
 UPDATE verification_attempts SET next_attempt_at = $2, leased_until = NULL WHERE id = $1 AND status = 'queued';
 
+-- name: ReleaseVerificationAttempt :exec
+-- Puts back a claimed attempt that was not begun, as it was, for another
+-- worker to take at once. A claim that has lapsed is no longer ours to give up.
+UPDATE verification_attempts SET leased_until = NULL, send_attempts = send_attempts - 1
+WHERE id = $1 AND status = 'queued' AND leased_until > now() AND send_attempts > 0;
+
 -- name: LockVerificationOfAttempt :one
 -- For the worker that records provider reports, which serves every tenant
 -- and knows an attempt only by the id the provider echoes back.
