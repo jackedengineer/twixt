@@ -34,7 +34,10 @@ var MaxCodeSendAttempts = len(codeRetryDelays) + 1
 
 const (
 	codeSendTimeout = 20 * time.Second
-	// codeLease must exceed codeSendTimeout: a claimed attempt reappears
+	// codeRecordTimeout is how long reading what to send and recording
+	// what became of it may take.
+	codeRecordTimeout = 10 * time.Second
+	// codeLease must exceed the two together: a claimed attempt reappears
 	// for other workers only when its lease lapses.
 	codeLease       = time.Minute
 	codeBatch       = 50
@@ -47,7 +50,7 @@ const (
 //
 // Delivery is at-least-once: if the process dies after the provider accepts
 // a message and before that is recorded, the same code is sent again. It is
-// charged once either way.
+// charged once either way. Being told to stop is not dying: see RunOnce.
 type Deliverer struct {
 	pool   *pgxpool.Pool
 	sender email.Sender
@@ -63,6 +66,10 @@ func NewDeliverer(pool *pgxpool.Pool, sender email.Sender, opts Options, from st
 }
 
 // RunOnce sends every code that is due and reports how many it attempted.
+//
+// ctx ending tells it to stop, as a deploy does. It then finishes the
+// attempts it has begun and hands back those it has not, so the worker that
+// takes over neither repeats a code nor keeps anybody waiting for one.
 func (d *Deliverer) RunOnce(ctx context.Context) (int, error) {
 	due, err := store.New(d.pool).ClaimDueVerificationAttempts(ctx, store.ClaimDueVerificationAttemptsParams{
 		Lease: pgtype.Interval{Microseconds: codeLease.Microseconds(), Valid: true}, Batch: codeBatch,
@@ -78,7 +85,7 @@ func (d *Deliverer) RunOnce(ctx context.Context) (int, error) {
 		go func() {
 			defer wg.Done()
 			defer func() { <-slots }()
-			if err := d.attempt(ctx, a); err != nil && ctx.Err() == nil {
+			if err := d.attempt(ctx, a); err != nil {
 				d.log.ErrorContext(ctx, "code attempt not recorded", "attempt_id", a.ID, "error", err)
 			}
 		}()
@@ -88,7 +95,16 @@ func (d *Deliverer) RunOnce(ctx context.Context) (int, error) {
 }
 
 func (d *Deliverer) attempt(ctx context.Context, a store.VerificationAttempt) error {
+	stopping := ctx.Err() != nil
+	// From here ctx no longer ends when the worker is told to stop. An
+	// attempt abandoned half way leaves nobody knowing whether the provider
+	// took the message, and the next worker would send it again.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), codeSendTimeout+codeRecordTimeout)
+	defer cancel()
 	q := store.New(d.pool)
+	if stopping {
+		return q.ReleaseVerificationAttempt(ctx, a.ID)
+	}
 	v, err := q.GetVerificationForWorker(ctx, a.VerificationID)
 	if err != nil {
 		return fmt.Errorf("read verification: %w", err)
@@ -112,9 +128,9 @@ func (d *Deliverer) attempt(ctx context.Context, a store.VerificationAttempt) er
 		return fmt.Errorf("read project name: %w", err)
 	}
 
-	sendCtx, cancel := context.WithTimeout(ctx, codeSendTimeout)
+	sendCtx, done := context.WithTimeout(ctx, codeSendTimeout)
 	providerID, err := d.sender.Send(sendCtx, codeEmail(a.ID, d.from, *v.ToEmail, project.PublicName(name), d.opts.code(v, a.Address), left))
-	cancel()
+	done()
 
 	var rejected *email.RejectedError
 	switch {

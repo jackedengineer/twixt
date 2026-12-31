@@ -215,8 +215,14 @@ type Querier interface {
 	RecordFailedVerificationCheck(ctx context.Context, arg RecordFailedVerificationCheckParams) (Verification, error)
 	RecordOperatorAction(ctx context.Context, arg RecordOperatorActionParams) error
 	RecordVerificationSends(ctx context.Context, arg RecordVerificationSendsParams) (Verification, error)
+	// Puts back a claimed email that was not begun, as it was, for another
+	// worker to take at once. A claim that has lapsed is no longer ours to give up.
+	ReleaseEmail(ctx context.Context, id string) error
 	// Used when the request failed on our side, so the client may retry it.
 	ReleaseIdempotencyKey(ctx context.Context, arg ReleaseIdempotencyKeyParams) error
+	// Puts back a claimed attempt that was not begun, as it was, for another
+	// worker to take at once. A claim that has lapsed is no longer ours to give up.
+	ReleaseVerificationAttempt(ctx context.Context, id string) error
 	// Puts back a claimed delivery that was not attempted, as it was.
 	ReleaseWebhookDelivery(ctx context.Context, id string) error
 	// Scoped by membership in the same statement, as above.

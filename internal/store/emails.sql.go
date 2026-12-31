@@ -478,6 +478,18 @@ func (q *Queries) MarkEmailSent(ctx context.Context, arg MarkEmailSentParams) (E
 	return i, err
 }
 
+const releaseEmail = `-- name: ReleaseEmail :exec
+UPDATE emails SET leased_until = NULL, send_attempts = send_attempts - 1
+WHERE id = $1 AND status = 'queued' AND leased_until > now() AND send_attempts > 0
+`
+
+// Puts back a claimed email that was not begun, as it was, for another
+// worker to take at once. A claim that has lapsed is no longer ours to give up.
+func (q *Queries) ReleaseEmail(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, releaseEmail, id)
+	return err
+}
+
 const rescheduleEmail = `-- name: RescheduleEmail :exec
 UPDATE emails SET next_attempt_at = $2, leased_until = NULL WHERE id = $1 AND status = 'queued'
 `
