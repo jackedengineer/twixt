@@ -9,8 +9,8 @@ PostgreSQL and a static site will do.
 
 For a ready-made setup, [deploy/](deploy/README.md) runs all of it on one
 small AWS server, with a template for the infrastructure and a workflow
-that deploys a commit. It trades the managed database for hourly backups;
-that page says what else it gives up.
+that deploys a commit. It trades the managed database for a backup every
+15 minutes; that page says what else it gives up.
 
 ## What runs
 

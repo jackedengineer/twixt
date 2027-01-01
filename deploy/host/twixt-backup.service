@@ -1,0 +1,9 @@
+[Unit]
+Description=Copy the Twixt database to object storage
+ConditionPathExists=/data/twixt/backup.sh
+
+[Service]
+Type=oneshot
+ExecStart=/data/twixt/backup.sh
+# One that hangs must not stop the next from running.
+TimeoutStartSec=600

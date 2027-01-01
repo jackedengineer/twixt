@@ -196,12 +196,18 @@ for api in twixt-api-1 twixt-api-2; do
   grep -q "\"version\":\"$version\"" <<<"$(probe "$api" /healthz)" || die "$api does not report version $version"
 done
 
-# --- watch it ---------------------------------------------------------------
-# The timer that runs watch.sh. Installed here and not when the server is
-# created, so a server that already exists gets it too.
-cp "$here/twixt-watch.service" "$here/twixt-watch.timer" "${UNIT_DIR:-/etc/systemd/system}/"
+# --- watch it and back it up ------------------------------------------------
+# The timers that run watch.sh and backup.sh. Installed here and not when
+# the server is created, so a server that already exists gets them, and any
+# change to them, too.
+cp "$here"/twixt-watch.service "$here"/twixt-watch.timer \
+  "$here"/twixt-backup.service "$here"/twixt-backup.timer "${UNIT_DIR:-/etc/systemd/system}/"
 systemctl daemon-reload
 systemctl enable --now twixt-watch.timer
+# Restarted, not only started: a timer that is already running keeps the
+# schedule it started with.
+systemctl enable twixt-backup.timer
+systemctl restart twixt-backup.timer
 
 # Keep the previous image for a rollback; drop what is older than a week.
 docker image prune -af --filter until=168h >/dev/null 2>&1 || true

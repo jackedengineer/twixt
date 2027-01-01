@@ -8,7 +8,8 @@
 #   - a second deploy replaces the version without one failed request, and
 #     without restarting the database or changing a secret;
 #   - a deploy that cannot work leaves the previous version serving;
-#   - a backup is written and restores into an empty database;
+#   - a backup is written without using /tmp, restores into an empty
+#     database, and is due every 15 minutes;
 #   - the restore drill passes on that backup, fails on one that is empty,
 #     damaged or incomplete, and leaves nothing behind either way;
 #   - the server reports its own health, and a worker that has stopped shows.
@@ -155,9 +156,16 @@ INSERT INTO ledger_entries (transaction_id, account_id, amount_micros, created_a
   ('ltxn_drill', 'acct_platform_funding', -5000000, now() - interval '1 hour');
 COMMIT;
 END
-"$tmp/r2/backup.sh" || fail "the backup failed"
+# A server's /tmp is held in memory, so the dump must not be written there:
+# with no temporary directory at all, the backup still works. What a run
+# that was killed left on the data disk is cleared by the next.
+mkdir -p "$tmp/backup-staging/killed"
+touch -t 202001010000 "$tmp/backup-staging/killed"
+TMPDIR=$tmp/no-such-directory "$tmp/r2/backup.sh" || fail "the backup failed"
 dump=$(find "$tmp/bucket/rehearsal/db" -name '*.dump' | head -1)
 [ -s "$dump" ] || fail "no dump reached the bucket"
+left=$(find "$tmp/backup-staging" -mindepth 1)
+[ -z "$left" ] || fail "the backup left files on the data disk: $left"
 docker exec twixt-db createdb -U twixt restored
 docker exec -i twixt-db pg_restore -U twixt -d restored --no-owner --exit-on-error <"$dump" || fail "the dump did not restore"
 count() { docker exec twixt-db psql -U twixt -d "$1" -Atc "select count(*) from information_schema.tables where table_schema = 'public'"; }
@@ -208,14 +216,18 @@ serving r2 || fail "version r2 stopped serving during the drills"
 
 step "The server reports its health, and a stopped worker shows"
 grep -qx 'enable --now twixt-watch.timer' "$tmp/systemctl" || fail "the deploy did not start the watch timer"
+# A server made before the deploy set the schedule is still backing up
+# hourly, and a timer that is running keeps the schedule it started with.
+grep -qx 'restart twixt-backup.timer' "$tmp/systemctl" || fail "the deploy did not restart the backup timer"
+grep -qx 'OnCalendar=\*:0/15' "$tmp/units/twixt-backup.timer" || fail "backups are not every 15 minutes"
 if command -v systemd-analyze >/dev/null; then
   # Checked with the script's path here in place of its path on a server.
   mkdir "$tmp/verify"
-  for unit in twixt-watch.service twixt-watch.timer; do
+  for unit in twixt-watch.service twixt-watch.timer twixt-backup.service twixt-backup.timer; do
     sed "s#/data/twixt/#$tmp/r2/#" "$tmp/units/$unit" >"$tmp/verify/$unit"
   done
-  verdict=$(systemd-analyze verify "$tmp"/verify/twixt-watch.* 2>&1) || fail "systemd refuses the watch units: $verdict"
-  if grep twixt-watch <<<"$verdict"; then fail "systemd complains about the watch units"; fi
+  verdict=$(systemd-analyze verify "$tmp"/verify/twixt-*.* 2>&1) || fail "systemd refuses the units: $verdict"
+  if grep -E 'twixt-(watch|backup)' <<<"$verdict"; then fail "systemd complains about the units"; fi
 fi
 metric() { sed -n "s/^MetricName=$1,.*Value=//p" "$tmp/metrics"; }
 "$tmp/r2/watch.sh" || fail "the server could not report its health"

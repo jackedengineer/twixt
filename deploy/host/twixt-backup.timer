@@ -1,0 +1,13 @@
+[Unit]
+Description=Back up the Twixt database every 15 minutes
+
+[Timer]
+# What is lost with the data disk is what was written since the last backup.
+OnCalendar=*:0/15
+# Not on the minute, when the health report and most other things start.
+RandomizedDelaySec=60
+# A server that was off backs up when it starts.
+Persistent=true
+
+[Install]
+WantedBy=timers.target
