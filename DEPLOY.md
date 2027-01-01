@@ -64,6 +64,13 @@ Never put a secret in the image, in git, or in a build log.
 - Size the pool so that every process together stays under the database's
   connection limit: add `pool_max_conns=10` to the string and multiply by
   the number of API and worker processes.
+- Twixt stops a query after 10 seconds, stops waiting for a lock after 3,
+  and ends a transaction left idle for 60, so a stuck request cannot keep
+  a connection the rest need. To choose other limits, add
+  `statement_timeout`, `lock_timeout` or
+  `idle_in_transaction_session_timeout` to the string, such as
+  `statement_timeout=5s`. They are sent when a connection opens: a pooler
+  such as PgBouncer in front of the database must be set to accept them.
 
 ### 3. Email (Amazon SES)
 

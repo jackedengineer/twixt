@@ -30,6 +30,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
   codes, emails or other customers' webhooks. Twixt opens at most two
   requests to one endpoint at a time, and sends nothing for 30 seconds to
   one that timed out or could not be reached.
+- A request that gets stuck in the database is stopped after a few seconds
+  and answered with `internal_error`, which is safe to retry. It used to
+  wait without limit, and a few of them could hold up every other request.
 - An update to Twixt no longer sends a code, an email or a webhook a
   second time. The worker now finishes what it is in the middle of sending
   before it stops. It used to drop it, and the worker that took over sent
