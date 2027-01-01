@@ -11,7 +11,7 @@ verifying, rolling back. This page is only what is particular to this setup.
 |---|---|
 | [`aws/server.yaml`](aws/server.yaml) | A CloudFormation template for everything in AWS |
 | [`host/deploy.sh`](host/deploy.sh) | Brings the server to one version. Shipped inside the image |
-| [`host/backup.sh`](host/backup.sh) | Copies the database to object storage, hourly |
+| [`host/backup.sh`](host/backup.sh) | Copies the database to object storage, every 15 minutes |
 | [`host/restore-drill.sh`](host/restore-drill.sh) | Proves that the newest backup restores |
 | [`host/watch.sh`](host/watch.sh) | Reports the worker, the backups and the disks to the alarms, every minute |
 | [`host/Caddyfile`](host/Caddyfile) | The proxy: TLS, and traffic only to a ready API |
@@ -24,10 +24,14 @@ Know these before choosing it over a managed database and a load balancer.
 - **One machine.** If it fails, Twixt is down until it is back. AWS moves
   the server to healthy hardware by itself when the host fails; nothing
   else is automatic.
-- **Backups are hourly.** Losing the data volume loses up to an hour of
-  writes, the wallet ledger included. A managed database with
-  point-in-time recovery loses seconds. Move the database out first when
-  that hour starts to matter: only `DATABASE_URL` changes.
+- **Backups are every 15 minutes.** Losing the data volume loses up to 15
+  minutes of writes, the wallet ledger included. A managed database with
+  point-in-time recovery loses seconds. Each backup is a whole copy, so
+  they cost more as the database grows: when one takes over a minute,
+  which its line in `journalctl -u twixt-backup` shows, move the database
+  out. Only `DATABASE_URL` changes.
+- **Backups are in the same region and account as the server.** Losing
+  either loses both.
 - **Deploys do not drop requests,** but a change to the proxy's own
   configuration restarts it, which does for a second or two.
 
@@ -132,7 +136,7 @@ problem that takes the server down can set off more than one.
 | `twixt-payment-attention` | A payment did not match, a refund was refused, or money was disputed or taken back | Search the `/twixt/prod` log group for `payment needs attention`, then follow [Payments](../DEPLOY.md#payments) |
 | `twixt-sending-attention` | The sending checks suspended a project: its email bounced, was marked as spam, or carried codes nobody entered | Search the `/twixt/prod` log group for `sending needs attention`, then follow [Projects that send badly](../DEPLOY.md#projects-that-send-badly) |
 | `twixt-worker-behind` | Work has waited over two minutes for the worker, for five minutes running; or the server has stopped reporting, which takes about ten minutes to show | `docker logs --tail 50 twixt-worker`; if it is quiet, `systemctl status twixt-watch.timer` |
-| `twixt-backup-overdue` | No backup has been stored for over two hours | `journalctl -u twixt-backup -n 50` |
+| `twixt-backup-overdue` | No backup has been stored for over two hours. They are due every 15 minutes | `journalctl -u twixt-backup -n 50` |
 | `twixt-disk-filling` | A disk is over 80% full | `df -h / /data`, then `docker system df` |
 | `twixt-bounces-high` | Over 2% of recent email went to addresses that do not exist. AWS reviews the account at 5% and can pause sending for every customer | Find the project behind it with the query below, then `twixt admin suspend <project_id>` |
 | `twixt-complaints-high` | At least 1 in 1,000 recent emails was reported as spam, the rate at which AWS reviews the account | The same |
@@ -258,7 +262,7 @@ aws ssm get-command-invocation --region "$AWS_REGION" --command-id "$id" --insta
 
 | Check | What it proves | If it fails |
 |---|---|---|
-| age | The newest backup is at most two hours old, by the time recorded inside it | The hourly timer has stopped: `systemctl status twixt-backup.timer twixt-backup.service` |
+| age | The newest backup is at most 45 minutes old, by the time recorded inside it | The backup timer has stopped: `systemctl status twixt-backup.timer twixt-backup.service` |
 | restore | The whole file arrives, and `pg_restore` loads it without one error | The file is damaged. Take a backup with `/data/twixt/backup.sh` and run the drill again; if that fails too, look at the disk |
 | schema | The same migration version as the live database, and as many tables, indexes, constraints, triggers and functions | If a deploy has migrated since the last backup, take a backup and run it again. Otherwise the backup is incomplete |
 | rows | In every table, no fewer rows from before the backup than the live database has | The backup lost the rows it names |

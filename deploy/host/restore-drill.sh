@@ -29,7 +29,7 @@ set -euo pipefail
 
 live=twixt-db
 drill_name=twixt-restore-drill
-max_age_minutes=${DRILL_MAX_AGE_MINUTES:-120} # backups are hourly
+max_age_minutes=${DRILL_MAX_AGE_MINUTES:-45} # backups are every 15 minutes
 max_minutes=30                                # the container's whole life
 keep_free_mb=2048                             # disk the live database keeps
 
@@ -163,7 +163,7 @@ age="$((age_seconds / 60)) minutes old"
 if [ "$age_seconds" -le $((max_age_minutes * 60)) ]; then
   ok "age: $age"
 else
-  bad "age" "age: $age, and over the limit of $max_age_minutes: have hourly backups stopped?"
+  bad "age" "age: $age, and over the limit of $max_age_minutes: have backups stopped?"
 fi
 
 started=$SECONDS
