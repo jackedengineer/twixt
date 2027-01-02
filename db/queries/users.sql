@@ -22,7 +22,14 @@ WHERE s.token_hash = $1 AND s.expires_at > now();
 DELETE FROM sessions WHERE token_hash = $1;
 
 -- name: DeleteExpiredSessions :execrows
-DELETE FROM sessions WHERE expires_at <= now();
+-- A batch at a time, as DeleteExpiredIdempotencyKeys.
+DELETE FROM sessions
+WHERE id IN (
+    SELECT s.id FROM sessions s
+    WHERE s.expires_at <= now()
+    ORDER BY s.expires_at
+    LIMIT @batch
+    FOR UPDATE SKIP LOCKED);
 
 -- name: ListProjectsForUser :many
 SELECT p.* FROM projects p

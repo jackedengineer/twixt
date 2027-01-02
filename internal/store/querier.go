@@ -94,8 +94,12 @@ type Querier interface {
 	CreateWebhookDelivery(ctx context.Context, arg CreateWebhookDeliveryParams) error
 	CreateWebhookEndpoint(ctx context.Context, arg CreateWebhookEndpointParams) (WebhookEndpoint, error)
 	DeleteDomain(ctx context.Context, arg DeleteDomainParams) (Domain, error)
-	DeleteExpiredIdempotencyKeys(ctx context.Context) (int64, error)
-	DeleteExpiredSessions(ctx context.Context) (int64, error)
+	// A batch at a time: one statement for months of keys would hold its locks
+	// until it was stopped for running too long. A key a request is taking
+	// over at this moment is left for the next round.
+	DeleteExpiredIdempotencyKeys(ctx context.Context, batch int32) (int64, error)
+	// A batch at a time, as DeleteExpiredIdempotencyKeys.
+	DeleteExpiredSessions(ctx context.Context, batch int32) (int64, error)
 	DeleteSessionByHash(ctx context.Context, tokenHash []byte) error
 	DeleteSuppression(ctx context.Context, arg DeleteSuppressionParams) (int64, error)
 	DeleteWebhookEndpoint(ctx context.Context, arg DeleteWebhookEndpointParams) (int64, error)
@@ -169,6 +173,12 @@ type Querier interface {
 	// messages. Deliveries are counted from the later of @since and the moment
 	// its live sending was last switched on; codes, which need time to be
 	// used, between @codes_since and @codes_before.
+	//
+	// This runs every half minute, so it must read the recent messages and no
+	// others. Each date bound is stated twice: the plain one is what an index
+	// on created_at can answer, and the one that depends on the project cannot
+	// be. OFFSET 0 keeps the attempts a lookup per verification; without it
+	// the planner reads every attempt ever made to join a week of them.
 	LiveSendingRecords(ctx context.Context, arg LiveSendingRecordsParams) ([]LiveSendingRecordsRow, error)
 	// What the project has spent or is holding for live messages accepted since
 	// midnight India time. Messages that were never sent cost nothing.
@@ -208,7 +218,8 @@ type Querier interface {
 	OperatorListProjects(ctx context.Context, arg OperatorListProjectsParams) ([]OperatorListProjectsRow, error)
 	OperatorProjectCursor(ctx context.Context, id string) (time.Time, error)
 	// Live messages of the given projects since @since: how many were sent,
-	// bounced for good, and were marked as spam.
+	// bounced for good, and were marked as spam. OFFSET 0 keeps the attempts a
+	// lookup per verification, as in LiveSendingRecords.
 	OperatorSendingCounts(ctx context.Context, arg OperatorSendingCountsParams) ([]OperatorSendingCountsRow, error)
 	// These queries reach across projects. Only internal/operator may use them.
 	OperatorSummary(ctx context.Context) (OperatorSummaryRow, error)
