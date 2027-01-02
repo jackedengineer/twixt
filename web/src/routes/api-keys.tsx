@@ -6,8 +6,8 @@ import { type ApiKey, type Page, api } from "../lib/api";
 import { exact, when } from "../lib/format";
 import { useScope } from "../lib/session";
 
-const head = "h-9 px-4 text-left text-[12px] font-medium whitespace-nowrap text-muted";
-const cell = "h-9 px-4 whitespace-nowrap";
+const head = "h-10 px-4 text-left text-[11px] font-semibold whitespace-nowrap text-muted";
+const cell = "h-12 px-4 whitespace-nowrap";
 
 export function ApiKeys() {
   const { base, mode } = useScope();
@@ -132,7 +132,7 @@ export function ApiKeys() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Production API server"
-              className="h-8 w-full rounded-control border border-border-strong bg-surface px-2.5 placeholder:text-muted"
+              className="h-9 w-full rounded-control border border-border-strong bg-surface px-2.5 placeholder:text-muted"
             />
             <p className="mt-1 text-[12px] text-muted">Name it after where it runs, so you know what breaks if you revoke it.</p>
             {create.error && (

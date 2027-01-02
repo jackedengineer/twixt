@@ -18,7 +18,7 @@ export function Button({ variant = "secondary", busy, children, className = "", 
       type="button"
       {...rest}
       disabled={disabled || busy}
-      className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-control border px-3 font-medium whitespace-nowrap transition-colors duration-100 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60 ${variants[variant]} ${className}`}
+      className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-control border px-3.5 font-semibold whitespace-nowrap transition-colors duration-100 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60 ${variants[variant]} ${className}`}
     >
       {busy && <Loader2 size={14} className="animate-spin" aria-hidden />}
       {children}
@@ -27,11 +27,11 @@ export function Button({ variant = "secondary", busy, children, className = "", 
 }
 
 const tones = {
-  ok: { color: "text-ok", icon: CircleCheck },
-  fail: { color: "text-fail", icon: CircleAlert },
-  pending: { color: "text-pending", icon: Clock },
-  neutral: { color: "text-muted", icon: CircleDashed },
-  off: { color: "text-muted", icon: CircleSlash },
+  ok: { color: "text-ok bg-[color-mix(in_srgb,var(--ok)_12%,var(--surface))]", icon: CircleCheck },
+  fail: { color: "text-fail bg-[color-mix(in_srgb,var(--fail)_10%,var(--surface))]", icon: CircleAlert },
+  pending: { color: "text-pending bg-[color-mix(in_srgb,var(--pending)_12%,var(--surface))]", icon: Clock },
+  neutral: { color: "text-muted bg-sunken", icon: CircleDashed },
+  off: { color: "text-muted bg-sunken", icon: CircleSlash },
 } as const;
 
 const toneOf: Record<string, keyof typeof tones> = {
@@ -41,13 +41,13 @@ const toneOf: Record<string, keyof typeof tones> = {
   expired: "neutral", canceled: "off", skipped: "off", revoked: "off", disabled: "off",
 };
 
-/** Status is always an icon, a word and a colour together. */
+/** Status is always an icon, a word and a colour together, on a tint of that colour. */
 export function Status({ value }: { value: string }) {
   const tone = tones[toneOf[value] ?? "neutral"];
   const Icon = tone.icon;
   return (
-    <span className={`inline-flex items-center gap-1.5 font-medium ${tone.color}`}>
-      <Icon size={14} strokeWidth={1.75} aria-hidden />
+    <span className={`inline-flex h-6 items-center gap-1 rounded-full pr-2.5 pl-2 text-[12px] font-semibold whitespace-nowrap ${tone.color}`}>
+      <Icon size={13} strokeWidth={1.75} aria-hidden />
       {words(value)}
     </span>
   );
@@ -85,7 +85,7 @@ export function PageHeader({ title, description, action }: { title: string; desc
       {/* React moves this into the document head: each screen names its tab. */}
       <title>{`${title} · Twixt`}</title>
       <div>
-        <h1 className="text-[20px] leading-7 font-semibold tracking-[-0.01em]">{title}</h1>
+        <h1 className="text-[26px] leading-8 font-semibold tracking-[-0.025em]">{title}</h1>
         {description && <p className="mt-1 max-w-[60ch] text-muted">{description}</p>}
       </div>
       {action}
@@ -135,7 +135,7 @@ export function SkeletonRows({ rows = 6, columns }: { rows?: number; columns: st
   return (
     <div aria-hidden>
       {Array.from({ length: rows }, (_, r) => (
-        <div key={r} className="flex h-9 items-center gap-4 border-b border-border px-4 last:border-b-0">
+        <div key={r} className="flex h-11 items-center gap-4 border-b border-border px-4 last:border-b-0">
           {columns.map((w, c) => (
             <div key={c} className={`h-2.5 rounded-full bg-sunken ${w}`} />
           ))}
@@ -159,11 +159,11 @@ export function Dialog({ open, onClose, title, children }: { open: boolean; onCl
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
       aria-labelledby="dialog-title"
-      className="m-auto w-[min(440px,calc(100vw-32px))] rounded-card border border-border bg-surface p-0 text-text shadow-[0_16px_48px_rgb(0_0_0/0.18)]"
+      className="m-auto w-[min(440px,calc(100vw-32px))] rounded-card border border-border bg-surface p-0 text-text shadow-[0_24px_64px_-16px_rgb(11_16_32/0.35)]"
     >
       {open && (
         <div className="p-5">
-          <h2 id="dialog-title" className="mb-3 text-[15px] font-semibold">
+          <h2 id="dialog-title" className="mb-3 font-display text-[18px] font-semibold tracking-[-0.01em]">
             {title}
           </h2>
           {children}

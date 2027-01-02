@@ -9,7 +9,7 @@ import { type Balance, type BalanceTransaction, type Page, api } from "../lib/ap
 import { exact, rupees, when, words } from "../lib/format";
 import { useScope } from "../lib/session";
 
-const head = "h-9 px-4 text-left text-[12px] font-medium whitespace-nowrap text-muted";
+const head = "h-10 px-4 text-left text-[11px] font-semibold whitespace-nowrap text-muted";
 const movements: Record<BalanceTransaction["type"], { label: string; adds: boolean }> = {
   top_up: { label: "Money added", adds: true },
   credit: { label: "Credit from Twixt", adds: true },
@@ -18,7 +18,7 @@ const movements: Record<BalanceTransaction["type"], { label: string; adds: boole
   refund_reversal: { label: "Refund returned", adds: true },
 };
 
-const cell = "h-9 px-4 whitespace-nowrap";
+const cell = "h-12 px-4 whitespace-nowrap";
 
 /** Why live sending stopped, and what to do about it. Unknown reasons get the last. */
 const suspensions: Record<string, string> = {

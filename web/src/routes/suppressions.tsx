@@ -7,9 +7,9 @@ import { type Page, type Suppression, api } from "../lib/api";
 import { exact, when } from "../lib/format";
 import { useScope } from "../lib/session";
 
-const head = "h-9 px-4 text-left text-[12px] font-medium whitespace-nowrap text-muted";
-const cell = "h-9 px-4 whitespace-nowrap";
-const input = "h-8 w-full rounded-control border border-border-strong bg-surface px-2.5 font-mono text-[12px] placeholder:text-muted";
+const head = "h-10 px-4 text-left text-[11px] font-semibold whitespace-nowrap text-muted";
+const cell = "h-12 px-4 whitespace-nowrap";
+const input = "h-9 w-full rounded-control border border-border-strong bg-surface px-2.5 font-mono text-[12px] placeholder:text-muted";
 
 const reasons: Record<string, string> = {
   hard_bounce: "Bounced permanently",

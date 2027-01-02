@@ -63,7 +63,7 @@ export function Quickstart() {
           {loading && !secret ? (
             <div aria-hidden>
               <Placeholder className="mb-3 w-80" />
-              <div className="h-8 w-36 rounded-control bg-sunken" />
+              <div className="h-9 w-36 rounded-control bg-sunken" />
             </div>
           ) : sent && !secret ? (
             <p className="text-muted">
@@ -184,11 +184,11 @@ function Placeholder({ className }: { className: string }) {
 
 function Snippet({ code }: { code: string }) {
   return (
-    <div className="relative rounded-control border border-border bg-sunken">
-      <div className="absolute top-1.5 right-1.5">
+    <div className="ink relative rounded-[10px]">
+      <div className="absolute top-2 right-2">
         <CopyButton value={code} label="Copy command" />
       </div>
-      <pre className="overflow-auto p-3 pr-10 font-mono text-[12px] leading-5">{code}</pre>
+      <pre className="overflow-auto p-4 pr-11 font-mono text-[12.5px] leading-[1.7]">{code}</pre>
     </div>
   );
 }

@@ -1,43 +1,47 @@
 @import "tailwindcss";
-@import "@fontsource-variable/geist";
-@import "@fontsource-variable/geist-mono";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/inter-tight";
+@import "@fontsource-variable/jetbrains-mono";
 
 /*
-  Design tokens. One accent, one cool grey scale, three status colours.
-  Light is designed first; dark follows the system setting. Every text and
-  background pair here meets WCAG AA (4.5:1); see scripts/contrast.mjs.
+  Design tokens, shared in spirit with the site (site/src/styles/tokens.css):
+  near-black navy for text, one blue for every action, and green, amber and
+  red only for what happened to a message. The page is a pale wash and
+  everything you read sits on white. Light is designed first; dark follows
+  the system setting. Every text and background pair here meets WCAG AA
+  (4.5:1); see scripts/contrast.mjs.
 */
 :root {
-  --bg: #fcfcfb;
+  --bg: #f5f7fb;
   --surface: #ffffff;
-  --sunken: #f4f5f4;
-  --border: #e3e6e5;
-  --border-strong: #cdd2d1;
-  --text: #161a1a;
-  --muted: #5b6564;
-  --accent: #0f766e;
-  --accent-hover: #0c5f59;
+  --sunken: #eef1f7;
+  --border: #e4e7ee;
+  --border-strong: #cfd4df;
+  --text: #0b1020;
+  --muted: #5c6478;
+  --accent: #2447f9;
+  --accent-hover: #1a33c2;
   --on-accent: #ffffff;
-  --ok: #177a45;
+  --ok: #087a4b;
   --fail: #b3261e;
-  --pending: #955406;
-  --strip-bg: #fdf3dc;
-  --strip-text: #6b3d04;
-  --strip-border: #f0dba8;
+  --pending: #8f5200;
+  --strip-bg: #fdf1dc;
+  --strip-text: #7a4600;
+  --strip-border: #f3dfb6;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0e1011;
-    --surface: #151819;
-    --sunken: #0a0c0c;
-    --border: #262b2b;
-    --border-strong: #394040;
-    --text: #ecefee;
-    --muted: #9aa4a2;
-    --accent: #4fc6b7;
-    --accent-hover: #6fd6c9;
-    --on-accent: #06201d;
+    --bg: #0b1020;
+    --surface: #121830;
+    --sunken: #0e1428;
+    --border: #232b45;
+    --border-strong: #36405f;
+    --text: #e9ecf5;
+    --muted: #9aa3bb;
+    --accent: #8b9dff;
+    --accent-hover: #aab7ff;
+    --on-accent: #0b1020;
     --ok: #5fcf92;
     --fail: #f2867f;
     --pending: #e3a548;
@@ -64,10 +68,11 @@
   --color-strip-bg: var(--strip-bg);
   --color-strip-text: var(--strip-text);
   --color-strip-border: var(--strip-border);
-  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
-  --radius-control: 6px;
-  --radius-card: 10px;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Inter Tight Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+  --radius-control: 8px;
+  --radius-card: 14px;
 }
 
 @layer base {
@@ -78,10 +83,19 @@
     background: var(--bg);
     color: var(--text);
     font-family: var(--font-sans);
-    font-size: 13px;
+    font-size: 14px;
     line-height: 1.5;
     font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
+  }
+  h1 {
+    font-family: var(--font-display);
+  }
+  /* Column heads are quiet labels on a tinted band. */
+  thead th {
+    background: var(--sunken);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
   }
   :focus-visible {
     outline: 2px solid var(--accent);
@@ -91,7 +105,7 @@
     background: color-mix(in srgb, var(--accent) 22%, transparent);
   }
   dialog::backdrop {
-    background: rgb(10 12 12 / 0.45);
+    background: rgb(11 16 32 / 0.5);
   }
   /* Floating layers are the only things that animate in, and only briefly. */
   dialog[open] {
@@ -107,6 +121,24 @@
     dialog[open] {
       animation: none;
     }
+  }
+}
+
+/*
+  Commands to copy sit on ink in both themes, as they do on the site. The
+  tokens are reset inside so a copy button on it reads correctly.
+*/
+.ink {
+  --text: #e6e9f2;
+  --muted: #aab2c8;
+  --sunken: #1c2440;
+  --ok: #5fcf92;
+  background: #0b1020;
+  color: var(--text);
+}
+@media (prefers-color-scheme: dark) {
+  .ink {
+    box-shadow: inset 0 0 0 1px var(--border);
   }
 }
 
