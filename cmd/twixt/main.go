@@ -220,7 +220,7 @@ func verifyOptions(cfg config.Config) verify.Options {
 func emailSender(ctx context.Context, cfg config.Config) (email.Sender, error) {
 	switch cfg.EmailProvider {
 	case "ses":
-		return ses.New(ctx, ses.Options{ConfigurationSet: cfg.SESConfigurationSet})
+		return ses.New(ctx, ses.Options{ConfigurationSet: cfg.SESConfigurationSet, SendRate: cfg.SESSendRate})
 	case "dev":
 		return email.AcceptAll{}, nil
 	}

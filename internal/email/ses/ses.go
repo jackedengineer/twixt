@@ -20,12 +20,16 @@ type Options struct {
 	// ConfigurationSet, when set, is attached to every message so SES
 	// reports what happens to it.
 	ConfigurationSet string
+	// SendRate is the most messages to hand to SES in a second: the
+	// account's maximum send rate. Zero means no limit.
+	SendRate float64
 }
 
 // Sender is an email.Sender backed by SES.
 type Sender struct {
 	client *sesv2.Client
 	opts   Options
+	pace   *pacer
 }
 
 // New returns a Sender using the standard AWS configuration: the region
@@ -44,7 +48,7 @@ func New(ctx context.Context, opts Options) (*Sender, error) {
 
 // NewFromConfig returns a Sender using cfg.
 func NewFromConfig(cfg aws.Config, opts Options) *Sender {
-	return &Sender{client: sesv2.NewFromConfig(cfg), opts: opts}
+	return &Sender{client: sesv2.NewFromConfig(cfg), opts: opts, pace: newPacer(opts.SendRate)}
 }
 
 const utf8 = "UTF-8"
@@ -52,8 +56,11 @@ const utf8 = "UTF-8"
 // TagEmailID is the message tag that carries the Twixt id of an email.
 const TagEmailID = "twixt_email_id"
 
-// Send hands m to SES.
+// Send hands m to SES, once it is this message's turn under the send rate.
 func (s *Sender) Send(ctx context.Context, m email.Message) (string, error) {
+	if err := s.pace.wait(ctx); err != nil {
+		return "", errors.New("ses: gave up waiting for a turn to send")
+	}
 	body := &types.Body{}
 	if m.HTML != "" {
 		body.Html = &types.Content{Data: aws.String(m.HTML), Charset: aws.String(utf8)}
