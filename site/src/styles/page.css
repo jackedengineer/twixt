@@ -6,7 +6,7 @@
 }
 
 html {
-  color-scheme: light dark;
+  color-scheme: light;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -41,7 +41,7 @@ pre {
 }
 
 .wrap {
-  width: min(1080px, 100% - 40px);
+  width: min(1200px, 100% - 48px);
   margin-inline: auto;
 }
 
@@ -67,12 +67,14 @@ pre {
   align-items: center;
   justify-content: space-between;
   gap: 8px 24px;
-  min-height: 56px;
+  min-height: 72px;
 }
 .wordmark {
-  font-size: 17px;
+  font-family: var(--font-display);
+  font-size: 22px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.03em;
+  text-transform: lowercase;
   color: var(--text);
   text-decoration: none;
 }
@@ -81,14 +83,31 @@ pre {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 20px;
-  font-size: 14px;
+  gap: 4px 24px;
+  font-size: 15px;
 }
 .top nav a,
 .foot nav a {
-  color: var(--muted);
+  color: var(--body);
   text-decoration: none;
   padding-block: 8px;
+}
+/* A phone has room for the wordmark, Docs and the one action. */
+@media (max-width: 719px) {
+  .top nav a.wide {
+    display: none;
+  }
+  .top-row {
+    min-height: 64px;
+  }
+  .top nav a.button.dark {
+    height: 40px;
+    padding: 0 14px;
+    font-size: 14px;
+  }
+  .foot-row {
+    padding-block: 16px;
+  }
 }
 .top nav a:hover,
 .foot nav a:hover {
@@ -99,15 +118,15 @@ pre {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 40px;
-  padding: 0 16px;
-  border-radius: 6px;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 10px;
   border: 1px solid var(--accent);
   background: var(--accent);
   color: var(--on-accent);
   font: inherit;
   font-size: 15px;
-  font-weight: 500;
+  font-weight: 600;
   text-decoration: none;
   cursor: pointer;
 }
@@ -116,10 +135,20 @@ pre {
   border-color: var(--accent-hover);
   color: var(--on-accent);
 }
+.button.dark,
+.top nav a.button.dark {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #ffffff;
+}
+.button.dark:hover {
+  background: #1c2440;
+  border-color: #1c2440;
+}
 .button.quiet,
 .top nav a.button.quiet {
-  height: 32px;
-  padding: 0 12px;
+  height: 36px;
+  padding: 0 14px;
   font-size: 14px;
   background: var(--surface);
   border-color: var(--border-strong);
@@ -155,7 +184,8 @@ pre {
   margin: 56px auto 0;
 }
 .prose h1 {
-  font-size: 30px;
+  font-family: var(--font-display);
+  font-size: 36px;
   line-height: 1.2;
   letter-spacing: -0.02em;
   margin: 0 0 8px;

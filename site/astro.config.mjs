@@ -11,7 +11,7 @@ export default defineConfig({
       title: "Twixt",
       description: "Documentation for Twixt: verification codes and transactional email through one API.",
       favicon: "/favicon.svg",
-      customCss: ["./src/styles/tokens.css", "./src/styles/starlight.css"],
+      customCss: ["./src/styles/starlight.css"],
       social: [{ icon: "github", label: "GitHub", href: "https://github.com/jackedengineer/twixt" }],
       credits: false,
       components: {

@@ -1,7 +1,11 @@
 /*
-  Starlight, dressed in Twixt's tokens. Starlight keeps its own light/dark
-  switch, so the palette is set per theme here rather than by media query.
+  The docs keep their own look for now: teal and Geist, with Starlight's
+  light/dark switch, so the palette is set per theme here. The landing and
+  legal pages use tokens.css.
 */
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
 :root {
   --sl-font: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --sl-font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
