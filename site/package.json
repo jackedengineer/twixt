@@ -6,14 +6,12 @@
   "packageManager": "pnpm@10.34.5",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro check && astro build",
+    "build": "astro check && astro build --force",
     "check": "node scripts/check.mjs",
     "serve": "node scripts/serve.mjs"
   },
   "dependencies": {
     "@astrojs/starlight": "^0.43.4",
-    "@fontsource-variable/geist": "^5.3.1",
-    "@fontsource-variable/geist-mono": "^5.3.1",
     "@fontsource-variable/inter": "^6.0.3",
     "@fontsource-variable/inter-tight": "^6.0.3",
     "@fontsource-variable/jetbrains-mono": "^6.0.3",
