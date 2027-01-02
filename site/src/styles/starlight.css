@@ -1,49 +1,88 @@
 /*
-  The docs keep their own look for now: teal and Geist, with Starlight's
-  light/dark switch, so the palette is set per theme here. The landing and
-  legal pages use tokens.css.
+  Starlight in the site's design: near-black navy text, one blue, Inter
+  Tight headings, Inter text and JetBrains Mono code. Starlight keeps its
+  own light/dark switch, so the palette is set per theme here rather than
+  taken from tokens.css. Code blocks sit on ink in both themes; that is
+  set in astro.config.mjs.
 */
-@import "@fontsource-variable/geist";
-@import "@fontsource-variable/geist-mono";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/inter-tight";
+@import "@fontsource-variable/jetbrains-mono";
 
 :root {
-  --sl-font: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
-  --sl-font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+  --sl-font: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --sl-font-mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+  --font-display: "Inter Tight Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --sl-content-width: 46rem;
-  --sl-text-h1: 1.9rem;
-  --sl-text-h2: 1.4rem;
-  --sl-text-h3: 1.15rem;
+  --sl-text-h1: 2.5rem;
+  --sl-text-h2: 1.6rem;
+  --sl-text-h3: 1.2rem;
 
   /* Dark is Starlight's default. */
-  --sl-color-accent-low: #0d2a27;
-  --sl-color-accent: #4fc6b7;
-  --sl-color-accent-high: #a5e6dd;
-  --sl-color-white: #ecefee;
-  --sl-color-gray-1: #dfe4e3;
-  --sl-color-gray-2: #b9c2c0;
-  --sl-color-gray-3: #9aa4a2;
-  --sl-color-gray-4: #5d6866;
-  --sl-color-gray-5: #2b3131;
-  --sl-color-gray-6: #151819;
-  --sl-color-black: #0e1011;
+  --sl-color-accent-low: #1a2350;
+  --sl-color-accent: #8b9dff;
+  --sl-color-accent-high: #c5ceff;
+  --sl-color-white: #e9ecf5;
+  --sl-color-gray-1: #dfe3ef;
+  --sl-color-gray-2: #b9c0d4;
+  --sl-color-gray-3: #9aa3bb;
+  --sl-color-gray-4: #5d6785;
+  --sl-color-gray-5: #2a3250;
+  --sl-color-gray-6: #121830;
+  --sl-color-black: #0b1020;
 }
 
 :root[data-theme="light"] {
-  --sl-color-accent-low: #d7efec;
-  --sl-color-accent: #0f766e;
-  --sl-color-accent-high: #0a4a45;
-  --sl-color-white: #161a1a;
-  --sl-color-gray-1: #232828;
-  --sl-color-gray-2: #3a4342;
-  --sl-color-gray-3: #5b6564;
-  --sl-color-gray-4: #7d8887;
-  --sl-color-gray-5: #cdd2d1;
-  --sl-color-gray-6: #e9eceb;
-  --sl-color-gray-7: #f4f5f4;
-  --sl-color-black: #fcfcfb;
+  --sl-color-accent-low: #eaefff;
+  --sl-color-accent: #2447f9;
+  --sl-color-accent-high: #1a33c2;
+  --sl-color-white: #0b1020;
+  --sl-color-gray-1: #1c2440;
+  --sl-color-gray-2: #3b4256;
+  --sl-color-gray-3: #5c6478;
+  --sl-color-gray-4: #7d8598;
+  --sl-color-gray-5: #cfd4df;
+  --sl-color-gray-6: #e9ecf3;
+  --sl-color-gray-7: #f5f7fb;
+  --sl-color-black: #ffffff;
 }
 
 .site-title {
+  font-family: var(--font-display);
+  font-size: 1.4rem;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.03em;
+  text-transform: lowercase;
+  color: var(--sl-color-white);
+}
+
+.sl-markdown-content :is(h1, h2, h3, h4),
+h1#_top {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+h1#_top {
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+}
+
+/* The current page in the menu is a blue tint, as in the dashboard. */
+.sidebar-content a[aria-current="page"],
+.sidebar-content a[aria-current="page"]:hover,
+.sidebar-content a[aria-current="page"]:focus {
+  background: var(--sl-color-accent-low);
+  color: var(--sl-color-accent-high);
+  font-weight: 600;
+}
+.sidebar-content a {
+  border-radius: 8px;
+}
+
+/* Inline code is a quiet chip, not a coloured block. */
+.sl-markdown-content :not(pre) > code {
+  padding: 0.1rem 0.4rem;
+  border: 1px solid var(--sl-color-gray-6);
+  border-radius: 6px;
+  background: var(--sl-color-gray-7, var(--sl-color-gray-6));
 }
