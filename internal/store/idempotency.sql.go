@@ -87,11 +87,20 @@ func (q *Queries) CompleteIdempotencyKey(ctx context.Context, arg CompleteIdempo
 }
 
 const deleteExpiredIdempotencyKeys = `-- name: DeleteExpiredIdempotencyKeys :execrows
-DELETE FROM idempotency_keys WHERE expires_at < now()
+DELETE FROM idempotency_keys
+WHERE (project_id, mode, key) IN (
+    SELECT k.project_id, k.mode, k.key FROM idempotency_keys k
+    WHERE k.expires_at < now()
+    ORDER BY k.expires_at
+    LIMIT $1
+    FOR UPDATE SKIP LOCKED)
 `
 
-func (q *Queries) DeleteExpiredIdempotencyKeys(ctx context.Context) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteExpiredIdempotencyKeys)
+// A batch at a time: one statement for months of keys would hold its locks
+// until it was stopped for running too long. A key a request is taking
+// over at this moment is left for the next round.
+func (q *Queries) DeleteExpiredIdempotencyKeys(ctx context.Context, batch int32) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteExpiredIdempotencyKeys, batch)
 	if err != nil {
 		return 0, err
 	}

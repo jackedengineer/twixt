@@ -38,4 +38,13 @@ WHERE project_id = @project_id AND mode = @mode AND key = @key
   AND state = 'in_progress' AND locked_at = @locked_at;
 
 -- name: DeleteExpiredIdempotencyKeys :execrows
-DELETE FROM idempotency_keys WHERE expires_at < now();
+-- A batch at a time: one statement for months of keys would hold its locks
+-- until it was stopped for running too long. A key a request is taking
+-- over at this moment is left for the next round.
+DELETE FROM idempotency_keys
+WHERE (project_id, mode, key) IN (
+    SELECT k.project_id, k.mode, k.key FROM idempotency_keys k
+    WHERE k.expires_at < now()
+    ORDER BY k.expires_at
+    LIMIT @batch
+    FOR UPDATE SKIP LOCKED);

@@ -62,11 +62,18 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 }
 
 const deleteExpiredSessions = `-- name: DeleteExpiredSessions :execrows
-DELETE FROM sessions WHERE expires_at <= now()
+DELETE FROM sessions
+WHERE id IN (
+    SELECT s.id FROM sessions s
+    WHERE s.expires_at <= now()
+    ORDER BY s.expires_at
+    LIMIT $1
+    FOR UPDATE SKIP LOCKED)
 `
 
-func (q *Queries) DeleteExpiredSessions(ctx context.Context) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteExpiredSessions)
+// A batch at a time, as DeleteExpiredIdempotencyKeys.
+func (q *Queries) DeleteExpiredSessions(ctx context.Context, batch int32) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteExpiredSessions, batch)
 	if err != nil {
 		return 0, err
 	}

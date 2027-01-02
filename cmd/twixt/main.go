@@ -38,6 +38,7 @@ import (
 	"github.com/jackedengineer/twixt/internal/razorpay"
 	"github.com/jackedengineer/twixt/internal/session"
 	"github.com/jackedengineer/twixt/internal/store"
+	"github.com/jackedengineer/twixt/internal/tidy"
 	"github.com/jackedengineer/twixt/internal/verify"
 	"github.com/jackedengineer/twixt/internal/webhook"
 )
@@ -310,8 +311,8 @@ func newHandler(log *slog.Logger, pool *pgxpool.Pool, cfg config.Config, domains
 
 // work runs the background worker: it sends queued live email and codes,
 // reads what the mail provider reports about them, delivers webhooks,
-// expires verifications nobody has asked about, and watches domains,
-// sending and payments. Each job has a loop of its own. Any number of
+// expires verifications nobody has asked about, deletes idempotency keys
+// and sign-ins that have expired, and watches domains, sending and payments. Each job has a loop of its own. Any number of
 // workers can run at once; they share the load without repeating each
 // other's work.
 func work(ctx context.Context, log *slog.Logger, cfg config.Config) error {
@@ -330,6 +331,7 @@ func work(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		{Name: "expire verifications", Every: time.Second, Run: verifications.ExpireDue},
 		{Name: "check domains", Every: time.Second, Run: domains.CheckDue},
 		{Name: "check sending", Every: time.Second, Run: guard.New(pool, log, guard.DefaultRules).RunOnce},
+		{Name: "delete what has expired", Every: time.Minute, Run: tidy.New(pool, tidy.Batch).RunOnce},
 	}
 	sender, err := emailSender(ctx, cfg)
 	if err != nil {
