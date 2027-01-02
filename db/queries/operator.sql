@@ -37,7 +37,8 @@ SELECT created_at FROM projects WHERE id = $1;
 
 -- name: OperatorSendingCounts :many
 -- Live messages of the given projects since @since: how many were sent,
--- bounced for good, and were marked as spam.
+-- bounced for good, and were marked as spam. OFFSET 0 keeps the attempts a
+-- lookup per verification, as in LiveSendingRecords.
 SELECT r.project_id, sum(r.sent)::bigint AS sent, sum(r.bounced)::bigint AS bounced, sum(r.complained)::bigint AS complained
 FROM (
     SELECT v.project_id,
@@ -45,8 +46,11 @@ FROM (
            count(*) FILTER (WHERE a.status = 'undelivered' AND a.reason = 'bounced') AS bounced,
            count(*) FILTER (WHERE a.reason = 'complained') AS complained
     FROM verifications v
-    JOIN verification_attempts a ON a.verification_id = v.id
-    WHERE v.project_id = ANY(@project_ids::text[]) AND v.mode = 'live' AND a.channel = 'email'
+    CROSS JOIN LATERAL (
+        SELECT a.status, a.reason FROM verification_attempts a
+        WHERE a.verification_id = v.id AND a.channel = 'email'
+        OFFSET 0) a
+    WHERE v.project_id = ANY(@project_ids::text[]) AND v.mode = 'live'
       AND v.created_at >= @since::timestamptz
     GROUP BY v.project_id
   UNION ALL
