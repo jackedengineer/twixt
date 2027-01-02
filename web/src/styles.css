@@ -7,9 +7,9 @@
   Design tokens, shared in spirit with the site (site/src/styles/tokens.css):
   near-black navy for text, one blue for every action, and green, amber and
   red only for what happened to a message. The page is a pale wash and
-  everything you read sits on white. Light is designed first; dark follows
-  the system setting. Every text and background pair here meets WCAG AA
-  (4.5:1); see scripts/contrast.mjs.
+  everything you read sits on white. There is one theme, light, as on the site: the
+  dashboard looks the same whatever the system is set to. Every text and
+  background pair here meets WCAG AA (4.5:1); see scripts/contrast.mjs.
 */
 :root {
   --bg: #f5f7fb;
@@ -28,27 +28,6 @@
   --strip-bg: #fdf1dc;
   --strip-text: #7a4600;
   --strip-border: #f3dfb6;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0b1020;
-    --surface: #121830;
-    --sunken: #0e1428;
-    --border: #232b45;
-    --border-strong: #36405f;
-    --text: #e9ecf5;
-    --muted: #9aa3bb;
-    --accent: #8b9dff;
-    --accent-hover: #aab7ff;
-    --on-accent: #0b1020;
-    --ok: #5fcf92;
-    --fail: #f2867f;
-    --pending: #e3a548;
-    --strip-bg: #2a2110;
-    --strip-text: #f0cf8d;
-    --strip-border: #45361a;
-  }
 }
 
 @theme inline {
@@ -77,7 +56,7 @@
 
 @layer base {
   html {
-    color-scheme: light dark;
+    color-scheme: light;
   }
   body {
     background: var(--bg);
@@ -125,7 +104,7 @@
 }
 
 /*
-  Commands to copy sit on ink in both themes, as they do on the site. The
+  Commands to copy, and the wallet's balance, sit on ink as on the site. The
   tokens are reset inside so a copy button on it reads correctly.
 */
 .ink {
@@ -135,11 +114,6 @@
   --ok: #5fcf92;
   background: #0b1020;
   color: var(--text);
-}
-@media (prefers-color-scheme: dark) {
-  .ink {
-    box-shadow: inset 0 0 0 1px var(--border);
-  }
 }
 
 /*
