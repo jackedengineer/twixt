@@ -1,29 +1,18 @@
 /*
   The landing page only. Colours and type come from tokens.css; what is
-  defined here is the teal stage the fallback demo stands on.
+  defined here is the ink stage the fallback demo stands on.
 */
 .landing {
-  --stage: #0b5a53;
+  --stage: var(--ink);
   --stage-text: #ffffff;
-  --stage-soft: #cde8e4;
-  --stage-dim: #3f857e;
-  --stage-line: rgb(255 255 255 / 0.18);
-  --stage-miss: #ffd58a;
+  --stage-soft: #c3c9da;
+  --stage-dim: #3a4260;
+  --stage-line: rgb(255 255 255 / 0.14);
+  --stage-miss: #ffc46b;
   --stage-chip: #ffffff;
-  --stage-chip-text: #0b3f3a;
-  --fail: #b42318;
+  --stage-chip-text: #0b1020;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-}
-@media (prefers-color-scheme: dark) {
-  .landing {
-    --stage: #0a3632;
-    --stage-soft: #b3d3ce;
-    --stage-dim: #2f645e;
-    --stage-line: rgb(255 255 255 / 0.13);
-    --stage-chip: #d9f5f0;
-    --fail: #ff9b8f;
-  }
 }
 
 .landing .sr-only {
@@ -40,34 +29,39 @@
 .landing p {
   margin: 0;
 }
+.landing h1,
+.landing h2 {
+  font-family: var(--font-display);
+}
 .landing h1 {
-  font-size: clamp(44px, 8vw, 88px);
+  font-size: clamp(44px, 6.4vw, 80px);
   line-height: 0.98;
-  letter-spacing: -0.05em;
+  letter-spacing: -0.04em;
   font-weight: 600;
   text-wrap: balance;
 }
 .landing h2 {
-  font-size: clamp(28px, 4vw, 42px);
+  font-size: clamp(30px, 4vw, 44px);
   line-height: 1.08;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.03em;
   font-weight: 600;
   text-wrap: balance;
 }
 .landing .sub {
   margin-top: 16px;
-  max-width: 36em;
-  color: var(--muted);
-  font-size: 17px;
+  max-width: 34em;
+  color: var(--body);
+  font-size: 18px;
   text-wrap: pretty;
 }
 .landing .button {
   transition: transform 160ms var(--ease-out);
 }
 .landing .actions .button {
-  height: 46px;
-  padding-inline: 20px;
-  font-size: 16px;
+  height: 54px;
+  padding-inline: 26px;
+  border-radius: 12px;
+  font-size: 17px;
 }
 .landing .button:active,
 .landing .replay:active {
@@ -76,127 +70,188 @@
 .landing .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 12px;
 }
 
 /*
-  Hero. The problem and the fix in words on the left; on the right, what
-  the fix looks like to the person waiting for a code. The card plays once
-  (one channel misses, the next lands, the code is checked) and settles.
+  Hero. The promise in words on the left; on the right, what it looks like
+  to the person waiting for a code, and what Twixt can tell you afterwards.
+  The art plays once (one channel misses, the next lands, the code is
+  checked) and settles.
 */
 .landing .hero {
   display: grid;
   gap: 40px;
   align-items: center;
-  padding-block: 56px 56px;
-}
-.landing .hero-copy {
-  max-width: 600px;
+  padding-block: 48px 56px;
 }
 .landing .eyebrow {
+  display: inline-block;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-hover);
   font-size: 14px;
   font-weight: 500;
-  color: var(--accent);
 }
 .landing .hero h1 {
-  margin-top: 14px;
-  font-size: clamp(38px, 5.4vw, 64px);
-  line-height: 1.04;
-  letter-spacing: -0.035em;
+  margin-top: 24px;
+}
+.landing .hero h1 .line {
+  display: block;
+}
+.landing .hero h1 em {
+  font-style: normal;
+  color: var(--accent);
 }
 .landing .lede {
-  margin-top: 20px;
-  max-width: 32em;
-  font-size: clamp(17px, 1.5vw, 19px);
-  line-height: 1.55;
-  color: var(--muted);
+  margin-top: 24px;
+  max-width: 30em;
+  font-size: clamp(18px, 1.6vw, 20px);
+  line-height: 1.5;
+  color: var(--body);
   text-wrap: pretty;
 }
 .landing .hero .actions {
   margin-top: 28px;
 }
-.landing .fine {
-  margin-top: 16px;
-  max-width: 34em;
+.landing .facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
   font-size: 14px;
-  color: var(--muted);
-  text-wrap: pretty;
+  color: var(--body);
 }
-.landing .hero-card {
-  justify-self: center;
-  width: 100%;
-  max-width: 400px;
-  padding: 28px;
+.landing .facts li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.landing .facts li::before {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--warn);
+  box-sizing: border-box;
+}
+.landing .facts [data-state="yes"]::before {
+  border: 0;
+  background: var(--ok)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 7.2l2.4 2.4 4.6-5'/%3E%3C/svg%3E")
+    center / 14px no-repeat;
+}
+.landing .facts a {
+  color: inherit;
+}
+
+.landing .hero-art {
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+  border-radius: 28px;
+  background: var(--sunken);
+}
+.landing .phone,
+.landing .happened {
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 20px;
   background: var(--surface);
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.04),
-    0 24px 48px -24px color-mix(in srgb, var(--accent) 35%, transparent);
+  padding: 24px;
+  box-shadow: 0 24px 48px -28px rgb(11 16 32 / 0.35);
 }
 .landing .card-title {
-  font-size: 18px;
+  font-family: var(--font-display);
+  font-size: 24px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 .landing .card-sub {
-  margin-top: 4px;
+  margin-top: 8px;
   font-size: 14px;
+  line-height: 1.45;
   color: var(--muted);
 }
 .landing .otp {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
-  gap: 8px;
+  gap: 6px;
   margin-top: 20px;
   font-family: var(--font-mono);
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 500;
 }
 .landing .otp-cell {
   display: grid;
   place-items: center;
   aspect-ratio: 5 / 6;
-  border: 1px solid var(--border-strong);
+  border: 1.5px solid var(--border-strong);
   border-radius: 8px;
-  color: var(--accent);
   animation: cell-proven 400ms var(--ease-out) 2500ms both;
 }
 .landing .otp-cell span {
   display: inline-block;
   animation: digit-in 300ms var(--ease-out) calc(1500ms + var(--i) * 120ms) both;
 }
+.landing .proved {
+  margin-top: 20px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--ok-soft);
+  color: var(--ok-text);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+  animation: trail-in 320ms var(--ease-out) 2700ms both;
+}
+.landing .happened-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
 .landing .trail {
   display: grid;
-  gap: 10px;
-  margin: 22px 0 0;
-  padding: 18px 0 0;
-  border-top: 1px solid var(--border);
+  gap: 12px;
+  margin: 14px 0 0;
+  padding: 0;
   list-style: none;
-  font-size: 14px;
+  font-size: 15px;
 }
 .landing .trail li {
   display: grid;
-  grid-template-columns: 8px 1fr auto;
+  grid-template-columns: 10px 1fr auto;
   align-items: center;
   gap: 10px;
   animation: trail-in 320ms var(--ease-out) var(--at) both;
 }
 .landing .trail .dot {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--ok);
 }
 .landing .trail .how {
-  font-weight: 500;
-  color: var(--accent);
+  color: var(--ok);
 }
 .landing .trail .miss .dot {
-  background: var(--fail);
+  background: #c77700;
 }
 .landing .trail .miss .how {
-  color: var(--fail);
+  color: var(--warn);
+}
+.landing .happened-note {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
 }
 @keyframes digit-in {
   from {
@@ -215,19 +270,50 @@
     transform: translateY(6px);
   }
 }
-@media (min-width: 900px) {
+@media (min-width: 960px) {
   .landing .hero {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-    gap: 64px;
-    padding-block: 88px 84px;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: 56px;
+    padding-block: 64px 80px;
   }
-  .landing .hero-card {
-    justify-self: end;
+  /* The phone runs off the bottom of the panel; the card overlaps it. */
+  .landing .hero-art {
+    position: relative;
+    display: block;
+    height: 560px;
+    padding: 0;
+    overflow: hidden;
+  }
+  .landing .phone {
+    position: absolute;
+    right: 48px;
+    top: 48px;
+    width: 280px;
+    height: 560px;
+    padding: 48px 24px 24px;
+    border-color: var(--border-strong);
+    border-radius: 40px 40px 0 0;
+  }
+  .landing .proved {
+    position: absolute;
+    left: 24px;
+    right: 24px;
+    top: 432px;
+    margin: 0;
+  }
+  .landing .happened {
+    position: absolute;
+    left: 40px;
+    top: 252px;
+    width: 300px;
+    padding: 20px;
+    border-radius: 16px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .landing .otp-cell,
   .landing .otp-cell span,
+  .landing .proved,
   .landing .trail li {
     animation: none;
   }
@@ -236,11 +322,45 @@
   }
 }
 
+/* The prompt for a coding agent, straight after the first screen. */
+.landing .agent {
+  border-block: 1px solid var(--border);
+  background: var(--sunken);
+}
+.landing .agent-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  padding-block: 20px;
+}
+.landing .agent-ask {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.landing .agent-line {
+  flex: 1 1 320px;
+  min-width: 0;
+  padding: 11px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+.landing .agent-more {
+  font-size: 14px;
+  color: var(--body);
+}
+
 /* The stage */
 .landing .stage {
   background: var(--stage);
   color: var(--stage-text);
-  padding-block: 40px 36px;
+  padding-block: 64px 56px;
 }
 .landing .stage :focus-visible,
 .landing .picks label:has(:focus-visible) {
@@ -253,21 +373,21 @@
   gap: 20px;
 }
 .landing .stage h2 {
-  font-size: 20px;
-  line-height: 1.3;
-  letter-spacing: -0.015em;
+  font-size: clamp(26px, 3.4vw, 36px);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
 }
 .landing .stage-head p {
-  margin-top: 2px;
+  margin-top: 10px;
   color: var(--stage-soft);
-  font-size: 15px;
+  font-size: 17px;
 }
 .landing .replay {
   flex: none;
-  height: 36px;
-  padding: 0 14px;
-  border: 1px solid var(--stage-soft);
-  border-radius: 6px;
+  height: 44px;
+  padding: 0 16px;
+  border: 1px solid #4a5270;
+  border-radius: 10px;
   background: transparent;
   color: var(--stage-text);
   font: inherit;
@@ -296,9 +416,9 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: 9px 14px 10px;
+  padding: 11px 16px 12px;
   border: 1px solid var(--stage-line);
-  border-radius: 8px;
+  border-radius: 12px;
   cursor: pointer;
 }
 .landing .picks input {
@@ -470,7 +590,7 @@
 
 .landing .log {
   overflow: hidden;
-  border-radius: 10px;
+  border-radius: 16px;
   background: var(--surface);
   color: var(--text);
   font-size: 14px;
@@ -707,111 +827,136 @@
 
 /* The rest of the page */
 .landing .band {
-  margin-top: 112px;
+  margin-top: 96px;
 }
+.landing .tint {
+  padding-block: 96px;
+  border-bottom: 1px solid var(--border);
+  background: var(--sunken);
+}
+/* Code always sits on ink, so it reads the same everywhere on the page. */
 .landing .pane {
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
+  border-radius: 16px;
+  background: var(--ink);
+  color: #e6e9f2;
 }
 .landing .pane-label {
-  padding: 12px 16px 0;
-  color: var(--muted);
+  padding: 16px 20px 0;
+  color: #aab2c8;
   font-size: 13px;
   font-weight: 500;
 }
 .landing .pane pre {
   margin: 0;
-  padding: 12px 16px 16px;
+  padding: 12px 20px 20px;
   overflow-x: auto;
   background: transparent !important;
-  font-size: 13px;
-  line-height: 1.65;
+  font-size: 13.5px;
+  line-height: 1.7;
 }
 .landing .pane pre:focus-visible {
+  outline-color: #ffffff;
   outline-offset: -2px;
 }
 .landing .astro-code span {
-  color: var(--shiki-light);
+  color: var(--shiki-dark);
 }
-@media (prefers-color-scheme: dark) {
-  .landing .astro-code span {
-    color: var(--shiki-dark);
-  }
+.landing .sub code {
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--sunken);
+  color: var(--ink);
 }
 
 .landing .requests {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-  margin-top: 36px;
-}
-.landing .requests-pair {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-}
-@media (min-width: 960px) {
-  .landing .requests {
-    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
-  }
 }
 
+.landing .today {
+  overflow-x: auto;
+}
 .landing table {
   width: 100%;
-  margin-top: 32px;
-  border-collapse: collapse;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: clip;
   text-align: left;
+  font-size: 15px;
 }
 .landing th,
 .landing td {
-  padding: 13px 12px 13px 0;
+  padding: 16px 20px;
   border-bottom: 1px solid var(--border);
   font-weight: 400;
   vertical-align: top;
 }
+.landing tbody tr:last-child > * {
+  border-bottom: 0;
+}
 .landing thead th {
+  background: var(--sunken);
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13px;
+  font-weight: 600;
 }
 .landing tbody th {
   font-weight: 500;
 }
 .landing th:not(:first-child),
 .landing td {
-  width: 27%;
+  width: 24%;
 }
 .landing td {
   white-space: nowrap;
+  font-weight: 500;
 }
-.landing th:last-child,
-.landing td:last-child {
-  padding-right: 0;
+.landing thead th {
+  white-space: nowrap;
+}
+@media (max-width: 639px) {
+  .landing table {
+    font-size: 14px;
+  }
+  .landing th,
+  .landing td {
+    padding: 14px;
+  }
+  .landing th:not(:first-child),
+  .landing td {
+    width: auto;
+  }
 }
 .landing td[data-state="yes"] {
   color: var(--ok);
 }
 .landing td[data-state="soon"] {
-  color: var(--strip-text);
+  color: var(--warn);
 }
 .landing td[data-state="no"] {
   color: var(--muted);
+  font-weight: 400;
 }
 
 .landing .shot {
-  margin: 36px 0 0;
+  margin: 40px 0 0;
 }
 .landing .shot img {
   display: block;
   width: 100%;
   height: auto;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 16px;
+  box-shadow: 0 40px 80px -48px rgb(11 16 32 / 0.4);
 }
 .landing .shot figcaption {
-  margin-top: 10px;
+  margin-top: 12px;
   color: var(--muted);
   font-size: 14px;
 }
@@ -819,79 +964,111 @@
 .landing .split {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 28px;
+  gap: 32px;
   align-items: start;
 }
 @media (min-width: 960px) {
   .landing .split {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-    gap: 64px;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 56px;
   }
 }
 .landing .more {
   margin-top: 20px;
+  font-weight: 600;
+}
+.landing .more a {
+  text-decoration: none;
+}
+.landing .more a::after {
+  content: " →";
 }
 .landing .links {
   list-style: none;
   margin: 24px 0 0;
   padding: 0;
-  color: var(--muted);
+  color: var(--body);
 }
 .landing .links li {
-  padding: 10px 0;
+  padding: 12px 0;
   border-top: 1px solid var(--border);
 }
 .landing .prompt-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 10px 8px 16px;
-  border-bottom: 1px solid var(--border);
+  padding: 10px 12px 10px 20px;
+  border-bottom: 1px solid #2a3148;
 }
 .landing .prompt-head .pane-label {
   padding: 0;
 }
 .landing .prompt pre {
-  padding-top: 14px;
+  padding-top: 16px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 @media (scripting: none) {
-  .landing [data-copy] {
+  .landing [data-copy],
+  .landing .agent-more {
     display: none;
   }
 }
 
 .landing .parts {
-  margin: 36px 0 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  margin: 40px 0 0;
 }
 .landing .parts > div {
-  display: grid;
-  gap: 4px 64px;
-  padding: 20px 0;
-  border-top: 1px solid var(--border);
+  padding: 28px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
 }
 .landing .parts dt {
+  font-family: var(--font-display);
   font-size: 20px;
-  font-weight: 500;
-  letter-spacing: -0.02em;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 .landing .parts dd {
-  margin: 0;
-  max-width: 36em;
-  color: var(--muted);
+  margin: 10px 0 0;
+  color: var(--body);
 }
-@media (min-width: 960px) {
-  .landing .parts > div {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+@media (min-width: 720px) {
+  .landing .parts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-.landing .close h2 {
-  font-size: clamp(40px, 7vw, 76px);
-  line-height: 1;
-  letter-spacing: -0.05em;
+.landing .close {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 32px;
+  padding: clamp(32px, 6vw, 72px) clamp(24px, 5vw, 56px);
+  border-radius: 28px;
+  background: var(--ink);
+  color: #ffffff;
 }
-.landing .close .actions {
-  margin-top: 28px;
+.landing .close h2 {
+  color: #ffffff;
+}
+.landing .close .sub {
+  color: #c3c9da;
+}
+.landing .close :focus-visible {
+  outline-color: #ffffff;
+}
+.landing .button.ghost {
+  background: transparent;
+  border-color: #4a5270;
+  color: #ffffff;
+}
+.landing .button.ghost:hover {
+  background: rgb(255 255 255 / 0.08);
 }

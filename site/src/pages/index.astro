@@ -1,20 +1,17 @@
 ---
 import { getImage } from "astro:assets";
 import { Code } from "astro:components";
-import timelineDark from "../assets/timeline-dark.png";
 import timelineLight from "../assets/timeline-light.png";
 import Fallback from "../components/landing/Fallback.astro";
 import Page from "../layouts/Page.astro";
 import { site } from "../site";
 import "../styles/landing.css";
 
+// Code sits on the dark ink panes, so only the dark colours are used.
 const themes = { light: "github-light", dark: "github-dark" } as const;
 
-// Real screenshots of the dashboard, one per colour scheme.
-const shot = {
-  light: await getImage({ src: timelineLight, format: "webp", width: 1800 }),
-  dark: await getImage({ src: timelineDark, format: "webp", width: 1800 }),
-};
+// A real screenshot of the dashboard.
+const shot = await getImage({ src: timelineLight, format: "webp", width: 1800 });
 
 const send = `curl ${site.api}/v1/verifications \\
   -H "Authorization: Bearer $TWIXT_API_KEY" \\
@@ -98,62 +95,83 @@ const parts = [
     <section class="hero wrap">
       <div class="hero-copy">
         <p class="eyebrow">Verification codes and transactional email</p>
-        <h1>A lost code is a lost sign-up.</h1>
+        <h1>Send the code. <span class="line">Know it <em>arrived.</em></span></h1>
         <p class="lede">
-          Twixt is one API for one-time codes. It sends the code, switches channel when one fails, and tells you
-          why. Two requests verify a user. Transactional email runs on the same key.
+          One API for one-time codes. When a channel fails, Twixt moves to the next one and tells you why. Two requests
+          verify a user. Transactional email runs on the same key.
         </p>
         <div class="actions">
           <a class="button" href={site.dashboard}>Get a test key</a>
           <a class="button plain" href="/docs/quickstart/">Read the quickstart</a>
         </div>
-        <p class="fine">
-          Test mode is free, no card. Live codes by email work today; SMS and WhatsApp are <a href="#today">not here yet</a>.
-        </p>
+        <ul class="facts">
+          <li data-state="yes">Free test mode, no card</li>
+          <li data-state="yes">Live codes by email today</li>
+          <li data-state="no"><a href="#today">Live SMS and WhatsApp: not yet</a></li>
+        </ul>
       </div>
 
-      <div class="hero-card" aria-hidden="true">
-        <p class="card-title">Confirm it's you</p>
-        <p class="card-sub">Enter the code we sent to +91 ••••• 4821</p>
-        <div class="otp">
-          {
-            ["4", "8", "2", "9", "1", "7"].map((digit, i) => (
-              <span class="otp-cell" style={`--i:${i}`}>
-                <span>{digit}</span>
-              </span>
-            ))
-          }
+      <div class="hero-art" aria-hidden="true">
+        <div class="phone">
+          <p class="card-title">Confirm it's you</p>
+          <p class="card-sub">Enter the code we sent to +91 ••••• 4821</p>
+          <div class="otp">
+            {
+              ["4", "8", "2", "9", "1", "7"].map((digit, i) => (
+                <span class="otp-cell" style={`--i:${i}`}>
+                  <span>{digit}</span>
+                </span>
+              ))
+            }
+          </div>
+          <p class="proved">Verified</p>
         </div>
-        <ol class="trail">
-          <li class="miss" style="--at:300ms">
-            <span class="dot"></span>
-            <span class="what">SMS</span>
-            <span class="how">Not delivered</span>
-          </li>
-          <li style="--at:900ms">
-            <span class="dot"></span>
-            <span class="what">WhatsApp</span>
-            <span class="how">Delivered</span>
-          </li>
-          <li style="--at:2500ms">
-            <span class="dot"></span>
-            <span class="what">Code checked</span>
-            <span class="how">Verified</span>
-          </li>
-        </ol>
+        <div class="happened">
+          <p class="happened-title">What happened</p>
+          <ol class="trail">
+            <li class="miss" style="--at:300ms">
+              <span class="dot"></span>
+              <span class="what">SMS</span>
+              <span class="how">Not delivered</span>
+            </li>
+            <li style="--at:900ms">
+              <span class="dot"></span>
+              <span class="what">WhatsApp</span>
+              <span class="how">Delivered</span>
+            </li>
+            <li style="--at:2500ms">
+              <span class="dot"></span>
+              <span class="what">Code checked</span>
+              <span class="how">Verified</span>
+            </li>
+          </ol>
+          <p class="happened-note">The SMS could not be delivered, so Twixt tried WhatsApp.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="agent" aria-label="For coding agents">
+      <div class="wrap agent-row">
+        <p class="agent-ask">Building with a coding agent?</p>
+        <p class="agent-line">Add Twixt to this project. Read {site.url.replace("https://", "")}/llms.txt first.</p>
+        <button type="button" class="button dark" data-copy={prompt}>Copy prompt</button>
+        <a class="agent-more" href="#agents">See the whole prompt</a>
       </div>
     </section>
 
     <Fallback />
 
-    <section class="wrap band">
-      <h2>Two requests, start to finish.</h2>
-      <p class="sub">
-        Ask Twixt to verify someone, then send back what they typed. It makes the code, picks the channel and counts
-        the guesses.
-      </p>
-      <div class="requests">
-        <div class="requests-pair">
+    <section class="tint">
+      <div class="wrap split">
+        <div>
+          <h2>Two requests, start to finish.</h2>
+          <p class="sub">
+            Ask Twixt to verify someone, then send back what they typed. It makes the code, picks the channel and
+            counts the guesses.
+          </p>
+          <p class="more"><a href="/docs/quickstart/">Read the quickstart</a></p>
+        </div>
+        <div class="requests">
           <div class="pane">
             <p class="pane-label">1. Send a code</p>
             <Code code={send} lang="bash" themes={themes} defaultColor={false} />
@@ -162,41 +180,12 @@ const parts = [
             <p class="pane-label">2. Check what the person typed</p>
             <Code code={check} lang="bash" themes={themes} defaultColor={false} />
           </div>
-        </div>
-        <div class="pane">
-          <p class="pane-label">The answer, shortened</p>
-          <Code code={checked} lang="json" themes={themes} defaultColor={false} />
+          <div class="pane">
+            <p class="pane-label">The answer, shortened</p>
+            <Code code={checked} lang="json" themes={themes} defaultColor={false} />
+          </div>
         </div>
       </div>
-    </section>
-
-    <section class="wrap band" id="today">
-      <h2>What works today</h2>
-      <p class="sub">Twixt is new. This is exactly where it stands, so you can plan around it.</p>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Feature</th>
-            <th scope="col">Test mode</th>
-            <th scope="col">Live</th>
-          </tr>
-        </thead>
-        <tbody>
-          {
-            today.map((row) => (
-              <tr>
-                <th scope="row">{row.what}</th>
-                <td data-state="yes">{row.test}</td>
-                <td data-state={row.state}>{row.live}</td>
-              </tr>
-            ))
-          }
-        </tbody>
-      </table>
-      <p class="sub">
-        Test mode simulates every channel and sends nothing. Live email needs no approval: a new project can send within
-        a small daily limit. <a href="/docs/guides/going-live/">What going live needs</a>.
-      </p>
     </section>
 
     <section class="wrap band">
@@ -205,10 +194,7 @@ const parts = [
         Every message keeps a timeline: what was tried, on which channel, when, what it cost and, if it failed, why.
       </p>
       <figure class="shot">
-        <picture>
-          <source srcset={shot.dark.src} media="(prefers-color-scheme: dark)" />
-          <img src={shot.light.src} width="1800" height="1200" loading="lazy" decoding="async" alt="The Twixt dashboard showing one verification: accepted, SMS sent, SMS delivered and verified, each with its time, followed by the webhooks sent for it." />
-        </picture>
+        <img src={shot.src} width="1800" height="1200" loading="lazy" decoding="async" alt="The Twixt dashboard showing one verification: accepted, SMS sent, SMS delivered and verified, each with its time, followed by the webhooks sent for it." />
         <figcaption>A verification in the dashboard, in test mode.</figcaption>
       </figure>
     </section>
@@ -227,7 +213,7 @@ const parts = [
       </div>
     </section>
 
-    <section class="wrap band split">
+    <section class="wrap band split" id="agents">
       <div>
         <h2>Hand it to your coding agent.</h2>
         <p class="sub">
@@ -264,12 +250,49 @@ const parts = [
       </dl>
     </section>
 
-    <section class="wrap band close">
-      <h2>Verify a test number in a few minutes.</h2>
-      <p class="sub">Get a test key, make two requests and read the timeline. No card, and nothing is sent.</p>
-      <div class="actions">
-        <a class="button" href={site.dashboard}>Get a test key</a>
-        <a class="button plain" href="/docs/">Read the docs</a>
+    <section class="wrap band split" id="today">
+      <div>
+        <h2>What works today.</h2>
+        <p class="sub">Twixt is new. This is exactly where it stands, so you can plan around it.</p>
+        <p class="sub">
+          Test mode simulates every channel and sends nothing. Live email needs no approval: a new project can send
+          within a small daily limit. <a href="/docs/guides/going-live/">What going live needs</a>.
+        </p>
+      </div>
+      <div class="today">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Feature</th>
+              <th scope="col">Test mode</th>
+              <th scope="col">Live</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              today.map((row) => (
+                <tr>
+                  <th scope="row">{row.what}</th>
+                  <td data-state="yes">{row.test}</td>
+                  <td data-state={row.state}>{row.live}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="wrap band">
+      <div class="close">
+        <div>
+          <h2>Verify a test number in a few minutes.</h2>
+          <p class="sub">Get a test key, make two requests and read the timeline. No card, and nothing is sent.</p>
+        </div>
+        <div class="actions">
+          <a class="button" href={site.dashboard}>Get a test key</a>
+          <a class="button ghost" href="/docs/">Read the docs</a>
+        </div>
       </div>
     </section>
   </div>
