@@ -6,6 +6,10 @@ import starlightOpenAPI, { openAPISidebarGroups } from "starlight-openapi";
 // reference generated from the same contract the server is tested against.
 export default defineConfig({
   site: process.env.SITE_URL ?? "https://twixt.jacked.dev",
+  // Every asset is a file. Vite would otherwise fold small ones into the
+  // stylesheet as data: addresses, and the site's content policy allows
+  // fonts only from the site itself, so a small font file would be refused.
+  vite: { build: { assetsInlineLimit: 0 } },
   integrations: [
     starlight({
       title: "Twixt",
