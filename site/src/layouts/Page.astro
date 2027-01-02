@@ -1,6 +1,6 @@
 ---
 // The frame for pages outside the docs: the landing page and the legal
-// pages. It follows the system's light or dark setting.
+// pages. One light theme.
 import "../styles/tokens.css";
 import "../styles/page.css";
 import { site } from "../site";
@@ -35,9 +35,10 @@ const canonical = new URL(Astro.url.pathname, site.url);
         <a class="wordmark" href="/">Twixt</a>
         <nav aria-label="Site">
           <a href="/docs/">Docs</a>
-          <a href="/docs/api/">API reference</a>
-          <a href={site.repo}>GitHub</a>
-          <a class="button quiet" href={site.dashboard}>Sign in</a>
+          <a class="wide" href="/docs/api/">API reference</a>
+          <a class="wide" href={site.repo}>GitHub</a>
+          <a class="wide" href={site.dashboard}>Sign in</a>
+          <a class="button dark" href={site.dashboard}>Get a test key</a>
         </nav>
       </div>
     </header>

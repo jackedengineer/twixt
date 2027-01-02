@@ -22,6 +22,15 @@ importers:
       '@fontsource-variable/geist-mono':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource-variable/inter':
+        specifier: ^6.0.3
+        version: 6.0.3
+      '@fontsource-variable/inter-tight':
+        specifier: ^6.0.3
+        version: 6.0.3
+      '@fontsource-variable/jetbrains-mono':
+        specifier: ^6.0.3
+        version: 6.0.3
       astro:
         specifier: ^7.5.3
         version: 7.5.3(@types/node@26.6.12)(yaml@2.9.1)
@@ -400,6 +409,15 @@ packages:
 
   '@fontsource-variable/geist@5.3.1':
     resolution: {integrity: sha512-s87HOQJ5W0CjbcUleorSPFCZHs/P8i/a3Pl/OWU6U0LAKJAY01HuwVe2JRshu0agZCQnuf8SYDZDp0RuBWN38w==}
+
+  '@fontsource-variable/inter-tight@6.0.3':
+    resolution: {integrity: sha512-dHlLkyAcMyrUIzqLxXb4zJpN79WQ5arvl4Cjm6YrJg2hV/Ss2QkLTd2p0qgmvLeMIGqtB9JVjEEztV1fcmRoaQ==}
+
+  '@fontsource-variable/inter@6.0.3':
+    resolution: {integrity: sha512-QzlUocp2GxMmIfps17LnUZytDXffgL7UM+1t2h36j0am6bKF1WMsyaBspS5/J3vTF6me+IIyvO0xzKwE82dkDw==}
+
+  '@fontsource-variable/jetbrains-mono@6.0.3':
+    resolution: {integrity: sha512-XZiuWH+HXF2s0GmKXoNvMbKD7bMDPa027GpRsRdb6oly4OrgXtQ8lx0D0vXd8JGXi6jEZwIUTDYZsYE142bIkQ==}
 
   '@humanwhocodes/momoa@2.0.4':
     resolution: {integrity: sha512-RE815I4arJFtt+FVeU1Tgp9/Xvecacji8w/V6XtXsWWH/wz/eNkNbhb+ny/+PlVZjV0rxQpRSQKNKE3lcktHEA==}
@@ -2780,6 +2798,12 @@ snapshots:
   '@fontsource-variable/geist-mono@5.3.1': {}
 
   '@fontsource-variable/geist@5.3.1': {}
+
+  '@fontsource-variable/inter-tight@6.0.3': {}
+
+  '@fontsource-variable/inter@6.0.3': {}
+
+  '@fontsource-variable/jetbrains-mono@6.0.3': {}
 
   '@humanwhocodes/momoa@2.0.4': {}
 
