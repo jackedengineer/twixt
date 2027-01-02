@@ -51,7 +51,7 @@ function Form({ project, onClose }: { project: Project; onClose: () => void }) {
         }}
         placeholder="Acme"
         aria-describedby="project-name-help"
-        className="h-8 w-full rounded-control border border-border-strong bg-surface px-2.5 placeholder:text-muted"
+        className="h-9 w-full rounded-control border border-border-strong bg-surface px-2.5 placeholder:text-muted"
       />
       <p id="project-name-help" className="mt-1 text-[12px] text-muted">
         Use the name of your app. The people you verify see it in the code email.

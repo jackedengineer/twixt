@@ -8,11 +8,11 @@ import { type AdminProject, type AdminSummary, type Page, api } from "../lib/api
 import { exact, rupees, when, words } from "../lib/format";
 import { useSession } from "../lib/session";
 
-const head = "h-9 px-4 text-left text-[12px] font-medium whitespace-nowrap text-muted";
+const head = "h-10 px-4 text-left text-[11px] font-semibold whitespace-nowrap text-muted";
 const cell = "px-4 py-2.5 whitespace-nowrap";
 /** Columns a narrow screen leaves out. The buttons move under the account; the rest is in Manage. */
 const wide = "hidden lg:table-cell";
-const field = "h-8 w-full rounded-control border border-border-strong bg-surface px-2.5 placeholder:text-muted";
+const field = "h-9 w-full rounded-control border border-border-strong bg-surface px-2.5 placeholder:text-muted";
 const presets = ["10", "50", "100", "200"];
 
 /** Whose project it is: people recognise an address before a project's name. */
@@ -35,7 +35,7 @@ export function Admin() {
       <title>Admin · Twixt</title>
       <header className="border-b border-border bg-sunken">
         <div className="mx-auto flex h-12 max-w-[1040px] items-center gap-4 px-4 md:px-8">
-          <span className="text-[15px] font-semibold tracking-[-0.01em]">Twixt</span>
+          <span className="font-display text-[20px] leading-none font-semibold tracking-[-0.03em]">twixt</span>
           <Link to="/" className="ml-auto inline-flex h-9 items-center gap-1.5 font-medium text-muted hover:text-text">
             <ArrowLeft size={14} strokeWidth={1.75} aria-hidden />
             Your projects

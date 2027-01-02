@@ -8,8 +8,8 @@ import { type Page, type TwixtEvent, type WebhookEndpoint, api, eventTypes } fro
 import { exact, when, words } from "../lib/format";
 import { useScope } from "../lib/session";
 
-const head = "h-9 px-4 text-left text-[12px] font-medium whitespace-nowrap text-muted";
-const cell = "h-9 px-4 whitespace-nowrap";
+const head = "h-10 px-4 text-left text-[11px] font-semibold whitespace-nowrap text-muted";
+const cell = "h-12 px-4 whitespace-nowrap";
 
 /** The host of a URL, which is enough to tell endpoints apart in a row. */
 function hostOf(url: string | undefined): string | undefined {
@@ -204,7 +204,7 @@ export function Webhooks() {
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://example.com/webhooks/twixt"
-              className="h-8 w-full rounded-control border border-border-strong bg-surface px-2.5 font-mono text-[12px] placeholder:text-muted"
+              className="h-9 w-full rounded-control border border-border-strong bg-surface px-2.5 font-mono text-[12px] placeholder:text-muted"
             />
             <p className="mt-1 text-[12px] text-muted">Must be HTTPS and reachable from the internet.</p>
 

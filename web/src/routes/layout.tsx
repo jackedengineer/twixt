@@ -66,7 +66,7 @@ export function Layout() {
           Test mode. Nothing is sent and nothing is charged.
         </div>
       )}
-      <header className="flex h-12 items-center gap-2 border-b border-border bg-sunken px-3 md:hidden">
+      <header className="flex h-12 items-center gap-2 border-b border-border bg-surface px-3 md:hidden">
         <button
           ref={menuButton}
           type="button"
@@ -74,11 +74,11 @@ export function Layout() {
           aria-expanded={menuOpen}
           aria-controls="sidebar"
           onClick={() => setMenuOpen(true)}
-          className="inline-flex size-9 items-center justify-center rounded-control text-muted hover:bg-surface hover:text-text"
+          className="inline-flex size-9 items-center justify-center rounded-control text-muted hover:bg-sunken hover:text-text"
         >
           <Menu size={18} strokeWidth={1.75} aria-hidden />
         </button>
-        <span className="text-[15px] font-semibold tracking-[-0.01em]">Twixt</span>
+        <span className="font-display text-[20px] leading-none font-semibold tracking-[-0.03em]">twixt</span>
         <span className="min-w-0 flex-1 truncate text-right text-muted">{project.name}</span>
       </header>
       <div className="flex min-h-0 flex-1">
@@ -86,11 +86,11 @@ export function Layout() {
         <aside
           id="sidebar"
           ref={drawer}
-          className={`${menuOpen ? "fixed inset-y-0 left-0 z-40 flex w-[min(280px,85vw)]" : "hidden"} shrink-0 flex-col border-r border-border bg-sunken md:static md:z-auto md:flex md:w-60`}
+          className={`${menuOpen ? "fixed inset-y-0 left-0 z-40 flex w-[min(280px,85vw)]" : "hidden"} shrink-0 flex-col border-r border-border bg-surface md:static md:z-auto md:flex md:w-60`}
         >
-          <div className="border-b border-border p-3">
-            <div className="mb-2 flex items-center justify-between px-1">
-              <p className="text-[15px] font-semibold tracking-[-0.01em]">Twixt</p>
+          <div className="p-3 pt-4">
+            <div className="mb-4 flex items-center justify-between px-1">
+              <p className="font-display text-[20px] leading-none font-semibold tracking-[-0.03em]">twixt</p>
               <button
                 type="button"
                 aria-label="Close menu"
@@ -98,7 +98,7 @@ export function Layout() {
                   setMenuOpen(false);
                   menuButton.current?.focus();
                 }}
-                className="inline-flex size-7 items-center justify-center rounded-control text-muted hover:bg-surface hover:text-text md:hidden"
+                className="inline-flex size-7 items-center justify-center rounded-control text-muted hover:bg-sunken hover:text-text md:hidden"
               >
                 <X size={16} strokeWidth={1.75} aria-hidden />
               </button>
@@ -111,7 +111,7 @@ export function Layout() {
                 id="project"
                 value={projectId}
                 onChange={(e) => go(e.target.value, mode)}
-                className="h-10 min-w-0 flex-1 rounded-control border border-border-strong bg-surface px-2 font-medium md:h-8"
+                className="h-10 min-w-0 flex-1 rounded-control border border-border-strong bg-surface px-2 font-medium md:h-9"
               >
                 {session.projects.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -124,19 +124,19 @@ export function Layout() {
                 aria-label="Rename project"
                 title="Rename project"
                 onClick={() => setRenaming(true)}
-                className="inline-flex size-10 shrink-0 items-center justify-center rounded-control text-muted hover:bg-surface hover:text-text md:size-8"
+                className="inline-flex size-10 shrink-0 items-center justify-center rounded-control text-muted hover:bg-sunken hover:text-text md:size-9"
               >
                 <Pencil size={14} strokeWidth={1.75} aria-hidden />
               </button>
             </div>
-            <div role="group" aria-label="Mode" className="mt-2 grid grid-cols-2 gap-0.5 rounded-control border border-border-strong bg-surface p-0.5">
+            <div role="group" aria-label="Mode" className="mt-2 grid grid-cols-2 gap-0.5 rounded-control bg-sunken p-[3px]">
               {(["test", "live"] as const).map((m) => (
                 <button
                   key={m}
                   type="button"
                   aria-pressed={mode === m}
                   onClick={() => go(projectId, m)}
-                  className={`h-8 rounded-[4px] text-[12px] font-medium capitalize md:h-6 ${mode === m ? "bg-text text-bg" : "text-muted hover:text-text"}`}
+                  className={`h-8 rounded-[6px] text-[13px] font-semibold capitalize md:h-7 ${mode === m ? `bg-surface shadow-[0_1px_2px_rgb(11_16_32/0.14)] ${m === "live" ? "text-ok" : "text-text"}` : "text-muted hover:text-text"}`}
                 >
                   {m}
                 </button>
@@ -149,7 +149,7 @@ export function Layout() {
                 key={to}
                 to={`${home}/${to}`}
                 className={({ isActive }) =>
-                  `flex h-10 items-center gap-2 rounded-control px-2 font-medium md:h-8 ${isActive ? "bg-surface text-text shadow-[inset_0_0_0_1px_var(--border)]" : "text-muted hover:text-text"}`
+                  `mb-0.5 flex h-10 items-center gap-2.5 rounded-control px-2.5 font-medium md:h-9 ${isActive ? "bg-[color-mix(in_srgb,var(--accent)_10%,var(--surface))] text-accent-hover" : "text-muted hover:bg-sunken hover:text-text"}`
                 }
               >
                 <Icon size={16} strokeWidth={1.5} aria-hidden />
@@ -159,7 +159,7 @@ export function Layout() {
           </nav>
           {session.operator && (
             <div className="p-2">
-              <Link to="/admin" className="flex h-10 items-center gap-2 rounded-control px-2 font-medium text-muted hover:text-text md:h-8">
+              <Link to="/admin" className="flex h-10 items-center gap-2.5 rounded-control px-2.5 font-medium text-muted hover:bg-sunken hover:text-text md:h-9">
                 <ShieldCheck size={16} strokeWidth={1.5} aria-hidden />
                 Admin
               </Link>
@@ -174,14 +174,14 @@ export function Layout() {
               aria-label="Sign out"
               title="Sign out"
               onClick={() => signOut().then(() => navigate("/sign-in"))}
-              className="inline-flex size-9 items-center justify-center rounded-control text-muted hover:bg-surface hover:text-text md:size-6"
+              className="inline-flex size-9 items-center justify-center rounded-control text-muted hover:bg-sunken hover:text-text md:size-6"
             >
               <LogOut size={14} strokeWidth={1.75} aria-hidden />
             </button>
           </div>
         </aside>
         <main className="min-w-0 flex-1 overflow-auto">
-          <div className="mx-auto max-w-[1040px] px-4 py-6 md:px-8 md:py-8">
+          <div className="mx-auto max-w-[1120px] px-4 py-6 md:px-10 md:py-9">
             <Outlet />
           </div>
         </main>

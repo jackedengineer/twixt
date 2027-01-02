@@ -129,7 +129,7 @@ function Form({ options, onReady, onClose }: { options: TopUpOptions; onReady: (
             type="button"
             aria-pressed={amount === p}
             onClick={() => choose(p)}
-            className="h-8 rounded-control border border-border-strong font-medium tabular-nums transition-colors duration-100 hover:bg-sunken aria-pressed:border-accent aria-pressed:text-accent"
+            className="h-9 rounded-control border border-border-strong font-medium tabular-nums transition-colors duration-100 hover:bg-sunken aria-pressed:border-accent aria-pressed:text-accent"
           >
             {whole(p)}
           </button>

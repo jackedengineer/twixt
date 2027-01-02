@@ -13,7 +13,7 @@ export function DetailHeader({ back, title, id, status, mono }: { back: string; 
         <ArrowLeft size={14} aria-hidden /> Messages
       </Link>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <h1 className={mono ? "font-mono text-[18px] leading-7 font-medium" : "text-[20px] leading-7 font-semibold tracking-[-0.01em]"}>{title}</h1>
+        <h1 className={mono ? "font-mono text-[20px] leading-8 font-medium" : "text-[26px] leading-8 font-semibold tracking-[-0.025em]"}>{title}</h1>
         <Status value={status} />
       </div>
       <div className="mt-1 flex items-center gap-1 text-muted">
@@ -31,7 +31,7 @@ export function Facts({ items }: { items: { label: string; value: ReactNode }[] 
       {items.map((f) => (
         <div key={f.label} className="min-w-0 px-4 py-3">
           <p className="text-[12px] text-muted">{f.label}</p>
-          <div className="mt-0.5 truncate font-medium">{f.value}</div>
+          <div className="mt-0.5 truncate text-[15px] font-semibold">{f.value}</div>
         </div>
       ))}
     </Card>
@@ -79,7 +79,7 @@ export function Timeline({ steps }: { steps: Step[] }) {
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Card className="mb-6">
-      <h2 className="border-b border-border px-4 py-2.5 text-[12px] font-medium text-muted">{title}</h2>
+      <h2 className="border-b border-border px-4 py-3 text-[11px] font-semibold tracking-[0.05em] text-muted uppercase">{title}</h2>
       {children}
     </Card>
   );
@@ -97,18 +97,18 @@ export function Webhooks({ events }: { events: TwixtEvent[] | undefined }) {
           <tbody>
             {rows.map(({ e, d }) => (
               <tr key={d.id} className="border-b border-border last:border-b-0">
-                <td className="h-9 px-4 whitespace-nowrap">
+                <td className="h-12 px-4 whitespace-nowrap">
                   <Mono>{e.type}</Mono>
                 </td>
-                <td className="h-9 px-4 whitespace-nowrap">
+                <td className="h-12 px-4 whitespace-nowrap">
                   <Status value={d.status} />
                 </td>
-                <td className="h-9 px-4 whitespace-nowrap text-muted">
+                <td className="h-12 px-4 whitespace-nowrap text-muted">
                   {d.attempts} {d.attempts === 1 ? "attempt" : "attempts"}
                   {d.last_error && `, last: ${words(d.last_error)}`}
                   {d.next_attempt_at && `, next ${when(d.next_attempt_at)}`}
                 </td>
-                <td className="h-9 px-4 text-right text-muted">
+                <td className="h-12 px-4 text-right text-muted">
                   <Mono>{d.endpoint_id}</Mono>
                 </td>
               </tr>

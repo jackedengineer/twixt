@@ -11,8 +11,8 @@ const kinds = {
 } as const;
 type Kind = keyof typeof kinds;
 
-const head = "h-9 px-4 text-left text-[12px] font-medium whitespace-nowrap text-muted";
-const cell = "h-9 px-4 whitespace-nowrap";
+const head = "h-10 px-4 text-left text-[11px] font-semibold whitespace-nowrap text-muted";
+const cell = "h-12 px-4 whitespace-nowrap";
 
 export function Messages() {
   const { base, home, mode } = useScope();
@@ -40,14 +40,14 @@ export function Messages() {
     <>
       <PageHeader title="Messages" description="Every verification and email, newest first. Open one to see what happened to it, step by step." />
       <div className="mb-3 flex items-center gap-3">
-        <div role="group" aria-label="Kind of message" className="flex gap-0.5 rounded-control border border-border bg-sunken p-0.5">
+        <div role="group" aria-label="Kind of message" className="flex gap-0.5 rounded-control bg-sunken p-[3px]">
           {(Object.keys(kinds) as Kind[]).map((k) => (
             <button
               key={k}
               type="button"
               aria-pressed={kind === k}
               onClick={() => setParams(k === "verifications" ? {} : { kind: k })}
-              className={`h-7 rounded-[4px] px-3 font-medium ${kind === k ? "bg-surface text-text shadow-[inset_0_0_0_1px_var(--border)]" : "text-muted hover:text-text"}`}
+              className={`h-[30px] rounded-[6px] px-3 font-medium ${kind === k ? "bg-surface text-text shadow-[0_1px_2px_rgb(11_16_32/0.14)]" : "text-muted hover:text-text"}`}
             >
               {kinds[k].label}
             </button>
@@ -65,7 +65,7 @@ export function Messages() {
             else next.delete("status");
             setParams(next);
           }}
-          className="h-8 rounded-control border border-border-strong bg-surface px-2"
+          className="h-9 rounded-control border border-border-strong bg-surface px-2"
         >
           <option value="">Any status</option>
           {kinds[kind].statuses.map((s) => (

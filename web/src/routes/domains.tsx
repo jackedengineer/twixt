@@ -6,7 +6,7 @@ import { type Domain, type Page, api } from "../lib/api";
 import { exact, when } from "../lib/format";
 import { useScope } from "../lib/session";
 
-const head = "h-8 px-4 text-left text-[12px] font-medium whitespace-nowrap text-muted";
+const head = "h-10 px-4 text-left text-[11px] font-semibold whitespace-nowrap text-muted";
 
 const guidance: Record<Domain["status"], string> = {
   pending: "Add these records with your DNS host, exactly as shown. Twixt looks for them about once a minute; DNS changes can take from minutes to a few hours to show.",
@@ -27,11 +27,11 @@ function Records({ domain }: { domain: Domain }) {
       <tbody>
         {domain.dns_records.map((r) => (
           <tr key={r.name} className="border-b border-border last:border-b-0">
-            <td className="h-9 px-4">
+            <td className="h-12 px-4">
               <Mono>{r.type}</Mono>
             </td>
             {[r.name, r.value].map((v, i) => (
-              <td key={i} className="h-9 px-4">
+              <td key={i} className="h-12 px-4">
                 <div className="flex items-center gap-1">
                   <span className="min-w-0 truncate" title={v}>
                     <Mono>{v}</Mono>
@@ -186,7 +186,7 @@ export function Domains() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="acme.com"
-            className="h-8 w-full rounded-control border border-border-strong bg-surface px-2.5 font-mono text-[12px] placeholder:text-muted"
+            className="h-9 w-full rounded-control border border-border-strong bg-surface px-2.5 font-mono text-[12px] placeholder:text-muted"
           />
           <p className="mt-1 text-[12px] text-muted">
             The part after the @ in your sender address. A subdomain such as mail.acme.com keeps this mail separate from your other email.
