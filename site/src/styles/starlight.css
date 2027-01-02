@@ -1,7 +1,7 @@
 /*
   Starlight in the site's design: near-black navy text, one blue, Inter
-  Tight headings, Inter text and JetBrains Mono code. Starlight keeps its
-  own light/dark switch, so the palette is set per theme here rather than
+  Tight headings, Inter text and JetBrains Mono code. The docs open in light and
+  keep a switch to dark, so the palette is set per theme here rather than
   taken from tokens.css. Code blocks sit on ink in both themes; that is
   set in astro.config.mjs.
 */
