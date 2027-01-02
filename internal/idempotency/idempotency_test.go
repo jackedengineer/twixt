@@ -169,19 +169,33 @@ func TestConcurrentDuplicatesExecuteOnce(t *testing.T) {
 	close(release)
 	wg.Wait()
 
-	var created, inProgress int
+	// A duplicate that arrived while the first was running is told so. One
+	// that a busy machine delivered after the first had finished gets the
+	// first's response instead: how many of each there are is a matter of
+	// timing, and not what this test is about.
+	var first, replays, inProgress int
+	var body string
 	for _, r := range results {
 		switch {
+		case r.status == http.StatusCreated && !r.replayed:
+			first++
+			body = r.body
 		case r.status == http.StatusCreated:
-			created++
+			replays++
 		case r.status == http.StatusConflict && r.code == "idempotency_request_in_progress":
 			inProgress++
 		default:
 			t.Errorf("unexpected response %+v", r)
 		}
 	}
-	if f.calls.Load() != 1 || created != 1 || inProgress != n-1 {
-		t.Errorf("calls=%d created=%d in_progress=%d; want 1, 1, %d", f.calls.Load(), created, inProgress, n-1)
+	if f.calls.Load() != 1 || first != 1 || replays+inProgress != n-1 {
+		t.Errorf("calls=%d first=%d replays=%d in_progress=%d; want 1, 1, and %d between the last two",
+			f.calls.Load(), first, replays, inProgress, n-1)
+	}
+	for _, r := range results {
+		if r.replayed && r.body != body {
+			t.Errorf("a replay answered %q, want the first response %q", r.body, body)
+		}
 	}
 
 	// Once the first has finished, a retry gets its response.
