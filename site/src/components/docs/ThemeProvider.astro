@@ -1,0 +1,11 @@
+{/*
+  The docs open in light, like the rest of the site, whatever the system is
+  set to. A reader who picks dark in the menu keeps it. Inlined so the page
+  never flashes the other theme.
+*/}
+<script is:inline>
+  (() => {
+    const stored = typeof localStorage !== "undefined" && localStorage.getItem("starlight-theme");
+    document.documentElement.dataset.theme = stored === "dark" ? "dark" : "light";
+  })();
+</script>

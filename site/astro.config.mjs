@@ -41,6 +41,8 @@ export default defineConfig({
       components: {
         Head: "./src/components/docs/Head.astro",
         PageTitle: "./src/components/docs/PageTitle.astro",
+        ThemeProvider: "./src/components/docs/ThemeProvider.astro",
+        ThemeSelect: "./src/components/docs/ThemeSelect.astro",
       },
       plugins: [
         starlightOpenAPI([

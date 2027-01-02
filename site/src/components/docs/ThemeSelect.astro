@@ -1,0 +1,57 @@
+---
+// Starlight's theme menu without "Auto": the docs are light unless the
+// reader chooses dark, and the choice is remembered.
+import { Icon } from "@astrojs/starlight/components";
+import Select from "@astrojs/starlight/components/Select.astro";
+---
+
+<twixt-theme-select>
+  <Select
+    label={Astro.locals.t("themeSelect.accessibleLabel")}
+    options={[
+      { label: Astro.locals.t("themeSelect.light"), selected: true, value: "light" },
+      { label: Astro.locals.t("themeSelect.dark"), selected: false, value: "dark" },
+    ]}
+    width="6.25em"
+  >
+    <Fragment slot="icon">
+      <Icon name="sun" class="theme-icon-light" />
+      <Icon name="moon" class="theme-icon-dark" />
+    </Fragment>
+  </Select>
+</twixt-theme-select>
+
+{/* Inlined so the menu shows the stored choice before scripts load. */}
+<script is:inline>
+  (() => {
+    const dark = typeof localStorage !== "undefined" && localStorage.getItem("starlight-theme") === "dark";
+    if (dark) document.querySelectorAll("twixt-theme-select select").forEach((s) => (s.value = "dark"));
+  })();
+</script>
+
+<style>
+  twixt-theme-select:has([value="dark"]:not(:checked)) :global(.theme-icon-dark),
+  twixt-theme-select:has([value="light"]:not(:checked)) :global(.theme-icon-light) {
+    display: none;
+  }
+</style>
+
+<script>
+  const key = "starlight-theme";
+
+  function apply(theme: "light" | "dark"): void {
+    for (const select of document.querySelectorAll<HTMLSelectElement>("twixt-theme-select select")) select.value = theme;
+    document.documentElement.dataset.theme = theme;
+    if (typeof localStorage !== "undefined") localStorage.setItem(key, theme);
+  }
+
+  class TwixtThemeSelect extends HTMLElement {
+    constructor() {
+      super();
+      this.querySelector("select")?.addEventListener("change", (event) => {
+        if (event.currentTarget instanceof HTMLSelectElement) apply(event.currentTarget.value === "dark" ? "dark" : "light");
+      });
+    }
+  }
+  customElements.define("twixt-theme-select", TwixtThemeSelect);
+</script>
