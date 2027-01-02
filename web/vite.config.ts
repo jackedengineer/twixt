@@ -87,6 +87,10 @@ export default defineConfig(({ command, mode }) => {
   }
   return {
     plugins,
+    // Every asset is a file. Vite would otherwise fold small ones into the
+    // stylesheet as data: addresses, and the content policy allows fonts
+    // only from the app itself, so a small font file would be refused.
+    build: { assetsInlineLimit: 0 },
     server: {
       port: 5173,
       strictPort: true,

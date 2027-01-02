@@ -36,7 +36,7 @@ test("the production build works from its own origin under its security headers"
 
   // Styles and fonts loaded: the accent colour is applied, not the browser default.
   const font = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
-  expect(font).toContain("Geist");
+  expect(font).toContain("Inter");
 
   expect(problems, "console errors and blocked resources").toEqual([]);
 });
