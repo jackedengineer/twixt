@@ -68,6 +68,12 @@ RETURNING slot;
 -- messages. Deliveries are counted from the later of @since and the moment
 -- its live sending was last switched on; codes, which need time to be
 -- used, between @codes_since and @codes_before.
+--
+-- This runs every half minute, so it must read the recent messages and no
+-- others. Each date bound is stated twice: the plain one is what an index
+-- on created_at can answer, and the one that depends on the project cannot
+-- be. OFFSET 0 keeps the attempts a lookup per verification; without it
+-- the planner reads every attempt ever made to join a week of them.
 SELECT r.project_id,
        sum(r.sent)::bigint AS sent, sum(r.bounced)::bigint AS bounced, sum(r.complained)::bigint AS complained,
        sum(r.codes)::bigint AS codes, sum(r.codes_used)::bigint AS codes_used
@@ -79,8 +85,12 @@ FROM (
            0::bigint AS codes, 0::bigint AS codes_used
     FROM verifications v
     JOIN projects p ON p.id = v.project_id
-    JOIN verification_attempts a ON a.verification_id = v.id
-    WHERE v.mode = 'live' AND p.suspended_at IS NULL AND a.channel = 'email'
+    CROSS JOIN LATERAL (
+        SELECT a.status, a.reason FROM verification_attempts a
+        WHERE a.verification_id = v.id AND a.channel = 'email'
+        OFFSET 0) a
+    WHERE v.mode = 'live' AND p.suspended_at IS NULL
+      AND v.created_at >= @since::timestamptz
       AND v.created_at >= greatest(@since::timestamptz, p.live_enabled_at)
     GROUP BY v.project_id
   UNION ALL
@@ -95,6 +105,7 @@ FROM (
     FROM emails e
     JOIN projects p ON p.id = e.project_id
     WHERE e.mode = 'live' AND p.suspended_at IS NULL
+      AND e.created_at >= @since::timestamptz
       AND e.created_at >= greatest(@since::timestamptz, p.live_enabled_at)
     GROUP BY e.project_id
   UNION ALL
@@ -105,7 +116,9 @@ FROM (
     WHERE v.mode = 'live' AND p.suspended_at IS NULL
       -- Sent to somebody: a blocked one never was.
       AND EXISTS (SELECT 1 FROM verification_attempts a
-                  WHERE a.verification_id = v.id AND a.status IN ('sent', 'delivered', 'undelivered'))
+                  WHERE a.verification_id = v.id AND a.status IN ('sent', 'delivered', 'undelivered')
+                  OFFSET 0)
+      AND v.created_at >= @codes_since::timestamptz
       AND v.created_at >= greatest(@codes_since::timestamptz, p.live_enabled_at)
       AND v.created_at < @codes_before::timestamptz
     GROUP BY v.project_id
