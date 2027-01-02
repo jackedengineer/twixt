@@ -26,6 +26,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 - Live verifications requested at the same moment in one project are all
   accepted. Some of them used to fail with a 500 after a delay.
 - Sending live no longer gets slower as a project's history grows.
+- A list filtered to something rare, such as `status=failed` on
+  verifications or emails, or one `type` of event, no longer reads the
+  project's whole history to answer. On a large project it took seconds.
 - A webhook endpoint that does not answer no longer delays verification
   codes, emails or other customers' webhooks. Twixt opens at most two
   requests to one endpoint at a time, and sends nothing for 30 seconds to
