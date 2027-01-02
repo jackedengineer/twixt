@@ -29,6 +29,10 @@ const (
 	Production  Env = "production"
 )
 
+// defaultSESSendRate is what SES allows an account that has just left its
+// sandbox: 14 emails a second.
+const defaultSESSendRate = 14
+
 // Config is the validated process configuration.
 type Config struct {
 	Env         Env
@@ -57,6 +61,8 @@ type Config struct {
 	SESEventsQueueURL string
 	// SESConfigurationSet is attached to every message sent through SES.
 	SESConfigurationSet string
+	// SESSendRate is the most messages to hand to SES in a second.
+	SESSendRate float64
 	// DashboardOrigin is where the web app is served from. Only it may use
 	// the dashboard routes from a browser.
 	DashboardOrigin string
@@ -156,6 +162,14 @@ func Load() (Config, error) {
 	cfg.EmailProvider = os.Getenv("TWIXT_EMAIL_PROVIDER")
 	cfg.SESConfigurationSet = os.Getenv("TWIXT_SES_CONFIGURATION_SET")
 	cfg.SESEventsQueueURL = os.Getenv("TWIXT_SES_EVENTS_QUEUE_URL")
+	cfg.SESSendRate = defaultSESSendRate
+	if raw := os.Getenv("TWIXT_SES_SEND_RATE"); raw != "" {
+		rate, err := strconv.ParseFloat(raw, 64)
+		if err != nil || rate < 1 || rate > 10000 {
+			errs = append(errs, errors.New("TWIXT_SES_SEND_RATE must be the maximum send rate of your SES account in emails a second, such as 14: the SES console shows it under Account dashboard"))
+		}
+		cfg.SESSendRate = rate
+	}
 	switch cfg.EmailProvider {
 	case "":
 	case "ses", "dev":

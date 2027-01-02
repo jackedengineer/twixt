@@ -29,6 +29,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until
 - A list filtered to something rare, such as `status=failed` on
   verifications or emails, or one `type` of event, no longer reads the
   project's whole history to answer. On a large project it took seconds.
+- A burst of live messages is handed to the mail provider at the rate it
+  accepts. Sent faster, some were refused and only tried again seconds
+  later.
 - A webhook endpoint that does not answer no longer delays verification
   codes, emails or other customers' webhooks. Twixt opens at most two
   requests to one endpoint at a time, and sends nothing for 30 seconds to

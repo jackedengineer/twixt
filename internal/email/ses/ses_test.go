@@ -8,7 +8,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
@@ -137,5 +140,64 @@ func TestAnUnreachableProviderIsTemporary(t *testing.T) {
 	var rejected *email.RejectedError
 	if err == nil || errors.As(err, &rejected) || strings.Contains(err.Error(), "@") {
 		t.Fatalf("err = %v, want a temporary error with no address", err)
+	}
+}
+
+// paced returns a Sender limited to perSecond and a count of what reached SES.
+func paced(t *testing.T, perSecond float64) (*ses.Sender, *atomic.Int64) {
+	t.Helper()
+	var reached atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		reached.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"MessageId": "ses-message-1"})
+	}))
+	t.Cleanup(srv.Close)
+	return ses.NewFromConfig(aws.Config{
+		Region:           "ap-south-1",
+		Credentials:      credentials.NewStaticCredentialsProvider("AKIDEXAMPLE", "example-secret", ""),
+		BaseEndpoint:     aws.String(srv.URL),
+		RetryMaxAttempts: 1,
+	}, ses.Options{SendRate: perSecond}), &reached
+}
+
+// Ten messages handed over at once, at 50 a second, cannot all have left
+// before nine gaps of a fiftieth of a second have passed.
+func TestSendsLeaveNoFasterThanTheSendRate(t *testing.T) {
+	sender, reached := paced(t, 50)
+	start := time.Now()
+	var wg sync.WaitGroup
+	for range 10 {
+		wg.Go(func() {
+			if _, err := sender.Send(context.Background(), message); err != nil {
+				t.Errorf("Send: %v", err)
+			}
+		})
+	}
+	wg.Wait()
+	if took := time.Since(start); took < 9*20*time.Millisecond {
+		t.Errorf("ten sends took %v, want at least 180ms at 50 a second", took)
+	}
+	if n := reached.Load(); n != 10 {
+		t.Errorf("%d messages reached SES, want 10", n)
+	}
+}
+
+// A message whose time runs out while it waits its turn is not sent: the
+// caller has given up on it and will try again.
+func TestASendThatRunsOutOfTimeWaitingIsNotSent(t *testing.T) {
+	sender, reached := paced(t, 1)
+	if _, err := sender.Send(context.Background(), message); err != nil {
+		t.Fatalf("first Send: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	_, err := sender.Send(ctx, message)
+	var rejected *email.RejectedError
+	if err == nil || errors.As(err, &rejected) {
+		t.Fatalf("Send = %v, want an error worth trying again", err)
+	}
+	if n := reached.Load(); n != 1 {
+		t.Errorf("%d messages reached SES, want 1", n)
 	}
 }

@@ -146,6 +146,7 @@ The API and the worker read the same variables. Give both the same values.
 | `TWIXT_CODE_SECRET` | Secret. |
 | `TWIXT_SES_CONFIGURATION_SET` | The configuration set's name |
 | `TWIXT_SES_EVENTS_QUEUE_URL` | The SQS queue's URL |
+| `TWIXT_SES_SEND_RATE` | Optional. Your SES account's maximum send rate in emails a second, from the SES console's account dashboard. Defaults to 14. Raise it when SES raises your limit. |
 
 A wrong or missing setting stops the process at start with a message that
 names every problem at once. [.env.example](.env.example) explains each.

@@ -28,7 +28,7 @@ var all = []string{
 	"TWIXT_ENV", "TWIXT_HTTP_ADDR", "DATABASE_URL", "TWIXT_DASHBOARD_ORIGIN", "TWIXT_PUBLIC_URL",
 	"TWIXT_GOOGLE_CLIENT_ID", "TWIXT_GOOGLE_CLIENT_SECRET", "TWIXT_GITHUB_CLIENT_ID", "TWIXT_GITHUB_CLIENT_SECRET",
 	"TWIXT_TRUSTED_PROXIES", "TWIXT_EMAIL_PROVIDER", "TWIXT_EMAIL_PRICE", "TWIXT_VERIFY_EMAIL_PRICE",
-	"TWIXT_VERIFY_FROM", "TWIXT_CODE_SECRET", "TWIXT_SES_CONFIGURATION_SET", "TWIXT_SES_EVENTS_QUEUE_URL",
+	"TWIXT_VERIFY_FROM", "TWIXT_CODE_SECRET", "TWIXT_SES_CONFIGURATION_SET", "TWIXT_SES_EVENTS_QUEUE_URL", "TWIXT_SES_SEND_RATE",
 	"TWIXT_SECRETS_KEYS", "TWIXT_RAZORPAY_KEY_ID", "TWIXT_RAZORPAY_KEY_SECRET", "TWIXT_RAZORPAY_WEBHOOK_SECRET", "TWIXT_RAZORPAY_API_URL",
 	"TWIXT_SIGNUP_CREDIT", "TWIXT_SIGNUP_CREDIT_SLOTS", "TWIXT_OPERATORS",
 }
@@ -188,6 +188,22 @@ func TestOperatorsAreAddresses(t *testing.T) {
 	}
 	for _, bad := range []string{"asha", "asha@example.com,", "Asha <asha@example.com>", "*"} {
 		if _, err := load(t, production, map[string]string{"TWIXT_OPERATORS": bad}); err == nil {
+			t.Errorf("%q was accepted", bad)
+		}
+	}
+}
+
+func TestTheSESSendRateDefaultsToANewAccounts(t *testing.T) {
+	cfg, err := load(t, production, nil)
+	if err != nil || cfg.SESSendRate != 14 {
+		t.Fatalf("send rate = %v, err = %v; want 14", cfg.SESSendRate, err)
+	}
+	cfg, err = load(t, production, map[string]string{"TWIXT_SES_SEND_RATE": "50"})
+	if err != nil || cfg.SESSendRate != 50 {
+		t.Fatalf("send rate = %v, err = %v; want 50", cfg.SESSendRate, err)
+	}
+	for _, bad := range []string{"fast", "0", "-1", "0.5", "100000"} {
+		if _, err := load(t, production, map[string]string{"TWIXT_SES_SEND_RATE": bad}); err == nil {
 			t.Errorf("%q was accepted", bad)
 		}
 	}
