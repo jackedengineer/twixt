@@ -3,7 +3,7 @@ import { CircleAlert } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { AddMoney, type Outcome, PaymentNotice } from "../components/add-money";
-import { Facts, Section } from "../components/detail";
+import { Section } from "../components/detail";
 import { Button, Empty, ErrorNote, Mono, PageHeader, SkeletonRows } from "../components/ui";
 import { type Balance, type BalanceTransaction, type Page, api } from "../lib/api";
 import { exact, rupees, when, words } from "../lib/format";
@@ -64,6 +64,10 @@ export function Wallet() {
   // Emails are charged in live mode only, so that is where their pages are.
   const liveHome = home.replace(/\/test$/, "/live");
   const b = balance.data;
+  // How far through the day's limit the project is, for the bar.
+  const spent = Number(b?.spent_today.amount ?? 0);
+  const limit = Number(b?.daily_spend_limit.amount ?? 0);
+  const spentShare = limit > 0 ? Math.min(100, Math.max(spent > 0 ? 2 : 0, (spent / limit) * 100)) : 0;
 
   return (
     <>
@@ -84,14 +88,32 @@ export function Wallet() {
           <ErrorNote error={balance.error} onRetry={() => balance.refetch()} />
         </div>
       ) : (
-        <Facts
-          items={[
-            { label: "Available", value: b ? rupees(b.available.amount) : "…" },
-            { label: "Held for queued", value: b ? rupees(b.reserved.amount) : "…" },
-            { label: "Spent today", value: b ? `${rupees(b.spent_today.amount)} of ${rupees(b.daily_spend_limit.amount)}` : "…" },
-            { label: "Live sending", value: b ? (b.live ? "On" : "Suspended") : "…" },
-          ]}
-        />
+        <div className="mb-6 grid gap-4 md:grid-cols-[1.25fr_1fr_1fr]">
+          <section className="ink rounded-card p-6">
+            <p className="text-muted">Available balance</p>
+            <p className="mt-1 font-display text-[40px] leading-none font-semibold tracking-[-0.03em] tabular-nums">{b ? rupees(b.available.amount) : "…"}</p>
+            <p className="mt-4 text-muted">
+              <span>Live sending</span> <span className={`font-semibold ${b && !b.live ? "text-[#ffb4ab]" : "text-text"}`}>{b ? (b.live ? "On" : "Suspended") : "…"}</span>
+            </p>
+          </section>
+          <section className="rounded-card border border-border bg-surface p-6">
+            <p className="text-muted">Spent today</p>
+            <p className="mt-1 font-display text-[26px] leading-8 font-semibold tracking-[-0.02em] tabular-nums">
+              {b ? rupees(b.spent_today.amount) : "…"} <span className="font-sans text-[13px] font-normal tracking-normal text-muted">of {b ? rupees(b.daily_spend_limit.amount) : "…"}</span>
+            </p>
+            {/* Drawn as a picture: the content policy refuses inline styles, so a width cannot be set on a div. */}
+            <svg aria-hidden viewBox="0 0 100 6" preserveAspectRatio="none" className="mt-3 h-1.5 w-full rounded-full">
+              <rect width="100" height="6" className="fill-sunken" />
+              <rect width={spentShare} height="6" className="fill-accent" />
+            </svg>
+            <p className="mt-3 text-[12px] text-muted">The most this project can spend on live messages in a day.</p>
+          </section>
+          <section className="rounded-card border border-border bg-surface p-6">
+            <p className="text-muted">Held for queued messages</p>
+            <p className="mt-1 font-display text-[26px] leading-8 font-semibold tracking-[-0.02em] tabular-nums">{b ? rupees(b.reserved.amount) : "…"}</p>
+            <p className="mt-3 text-[12px] text-muted">Returned to the balance if a message is not sent.</p>
+          </section>
+        </div>
       )}
 
       <Section title="Activity">

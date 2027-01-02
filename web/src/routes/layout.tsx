@@ -1,9 +1,11 @@
 import { Ban, Globe, KeyRound, ListTree, LogOut, Menu, Pencil, Rocket, ShieldCheck, WalletMinimal, Webhook, X } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { RenameProject } from "../components/rename-project";
 import { ErrorNote } from "../components/ui";
-import type { Mode } from "../lib/api";
+import { type Balance, type Mode, api } from "../lib/api";
+import { rupees } from "../lib/format";
 import { useScope, useSession, useSignOut } from "../lib/session";
 
 const nav = [
@@ -18,10 +20,12 @@ const nav = [
 
 export function Layout() {
   const { data: session, isPending, error, refetch } = useSession();
-  const { projectId, mode, home } = useScope();
+  const { projectId, mode, home, base } = useScope();
   const navigate = useNavigate();
   const location = useLocation();
   const signOut = useSignOut();
+  // The same query the Wallet screen keeps fresh, so the two never disagree.
+  const balance = useQuery({ queryKey: [base, "balance"], queryFn: () => api<Balance>("GET", `${base}/balance`), enabled: Boolean(projectId) });
 
   // On a narrow screen the sidebar is a drawer, closed until asked for. It
   // closes when you pick a destination, press Escape or tap outside it,
@@ -165,6 +169,10 @@ export function Layout() {
               </Link>
             </div>
           )}
+          <Link to={`${home}/wallet`} className="mx-2 mb-2 block rounded-control px-2.5 py-2 hover:bg-sunken">
+            <span className="block text-[12px] text-muted">Balance</span>
+            <span className="block font-display text-[20px] leading-7 font-semibold tracking-[-0.02em] tabular-nums">{balance.data ? rupees(balance.data.available.amount) : "…"}</span>
+          </Link>
           <div className="flex items-center gap-2 border-t border-border p-3">
             <span className="min-w-0 flex-1 truncate text-muted" title={session.user.email}>
               {session.user.email}

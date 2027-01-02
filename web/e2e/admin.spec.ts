@@ -34,7 +34,8 @@ test("an operator adds credit and the person sees it in their wallet", async ({ 
 
   await page.goto(account.path("live", "wallet"));
   await expect(page.getByRole("row").filter({ hasText: "Credit from Twixt" })).toHaveCount(2);
-  await expect(page.getByText("₹107.50")).toBeVisible();
+  // The balance is in the side menu too; this is the Wallet screen's own.
+  await expect(page.getByRole("main").getByText("₹107.50")).toBeVisible();
 });
 
 test("an operator sets a limit, and suspends and resumes a project", async ({ page, account, browser }) => {
